@@ -12,6 +12,7 @@ import SurfaceRecovery, {RecoveryKind} from './SurfaceRecovery.web';
 import "./surface.css";
 import EmailAccess from './EmailAccess.web';
 import DownloadPage from "../landing/DownloadPage.web";
+import ClearSlotsPage from "./ClearSlotsPage.web";
 import { initFrontendBackendWakeup } from "../utils/backendWakeup";
 
 function GateContent({ children }: { children: ReactNode }) {
@@ -36,6 +37,13 @@ function GateContent({ children }: { children: ReactNode }) {
   }, []);
 
   const normalizedPath=path.length>1?path.replace(/\/+$/,''):path;
+  if (normalizedPath === '/clearslots') {
+    return (
+      <div className="web-surface">
+        <ClearSlotsPage />
+      </div>
+    );
+  }
   if (normalizedPath === '/reset-password' || normalizedPath === '/verify-email') return <EmailAccess key={normalizedPath} purpose={normalizedPath === '/reset-password' ? 'reset' : 'verify'} />;
   if (normalizedPath === '/application-status') return <ApplicationStatus />;
   if (/^\/pricing\/?$/.test(path) || new URLSearchParams(window.location.search).has('subscription_resume')) return <PricingJourney />;
@@ -84,7 +92,7 @@ export default function PortalGate({ children }: { children: ReactNode }) {
     const synchronizeAccount = (event: StorageEvent) => {
       const pathname = window.location.pathname;
       const isOperator = /^\/(platform|super-admin)(\/|$)/.test(pathname);
-      const isStaff = /^\/(admin|staff|caregiver|front-desk)(\/|$)/.test(pathname);
+      const isStaff = /^\/(admin|staff|caregiver|front-desk|clearslots)(\/|$)/.test(pathname);
       const isParentApp = /^\/(app|parent)(\/|$)/.test(pathname);
 
       let targetKey: string | null = null;

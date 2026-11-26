@@ -1,6 +1,7 @@
 import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { Row, initials, label, exportCsv } from "./model";
 import { motion, useReducedMotion, useAnimate } from "motion/react";
+import { prepareImageUpload } from "./imageUpload";
 const paths: Record<string, string> = {
   home: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
   chart: "M4 20V10m8 10V4m8 16v-7",
@@ -77,6 +78,7 @@ export function Button({
   type = "button",
   style,
   className = "",
+  title,
 }: {
   children: ReactNode;
   icon?: string;
@@ -86,6 +88,7 @@ export function Button({
   type?: "button" | "submit";
   style?: React.CSSProperties;
   className?: string;
+  title?: string;
 }) {
   return (
     <motion.button whileHover={disabled ? undefined : { y: -1 }} whileTap={disabled ? undefined : { scale: .98 }}
@@ -94,6 +97,7 @@ export function Button({
       onClick={onClick}
       disabled={disabled}
       style={style}
+      title={title}
     >
       {icon && <Icon name={icon} size={17} />} {children}
     </motion.button>
@@ -437,6 +441,7 @@ export type FieldSpec = {
   min?: string;
   max?: string;
   step?: string;
+  allowUrl?: boolean;
 };
 export function openDataUrlSafe(dataUrl?: string | null, fileName = "document") {
   if (!dataUrl) return;
@@ -480,6 +485,7 @@ export function ImageDropzone({
   allowPdf = false,
   label = "",
   allowUrl = false,
+  onProcessingChange,
 }: {
   value?: string;
   onChange: (val: string) => void;
@@ -492,69 +498,31 @@ export function ImageDropzone({
   allowPdf?: boolean;
   label?: string;
   allowUrl?: boolean;
+  onProcessingChange?: (processing: boolean) => void;
 }) {
   const [isDragging, setIsDragging] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlDraft, setUrlDraft] = useState("");
   const [optimizing, setOptimizing] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const processingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const processFile = (file: File) => {
-    if (!file) return;
-    const isImage = file.type.startsWith("image/");
-    const isPdf = allowPdf && file.type === "application/pdf";
-    if (!isImage && !isPdf) return;
-
+  const processFile = async (file: File) => {
+    if (!file || disabled || processingRef.current) return;
+    processingRef.current = true;
+    setUploadError("");
     setOptimizing(true);
-    const reader = new FileReader();
-
-    if (isPdf) {
-      reader.onload = (event) => {
-        const src = event.target?.result as string;
-        onChange(src);
-        setOptimizing(false);
-      };
-      reader.onerror = () => setOptimizing(false);
-      reader.readAsDataURL(file);
-      return;
+    onProcessingChange?.(true);
+    try {
+      onChange(await prepareImageUpload(file, allowPdf));
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "Could not process this file. Please try again.");
+    } finally {
+      processingRef.current = false;
+      setOptimizing(false);
+      onProcessingChange?.(false);
     }
-
-    reader.onload = (event) => {
-      const src = event.target?.result as string;
-      const img = new window.Image();
-      img.onload = () => {
-        const maxDim = 800;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
-          onChange(dataUrl);
-        } else {
-          onChange(src);
-        }
-        setOptimizing(false);
-      };
-      img.onerror = () => {
-        onChange(src);
-        setOptimizing(false);
-      };
-      img.src = src;
-    };
-    reader.onerror = () => setOptimizing(false);
-    reader.readAsDataURL(file);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -592,6 +560,7 @@ export function ImageDropzone({
       <input
         ref={fileInputRef}
         type="file"
+        aria-label={label || "Upload picture or document"}
         accept={allowPdf ? "image/png,image/jpeg,image/webp,image/gif,application/pdf" : "image/png,image/jpeg,image/webp,image/gif"}
         style={{ display: "none" }}
         disabled={disabled || optimizing}
@@ -659,6 +628,7 @@ export function ImageDropzone({
                 onClick={() => {
                   onChange("");
                   setUrlDraft("");
+                  setUploadError("");
                 }}
               >
                 Remove
@@ -680,9 +650,10 @@ export function ImageDropzone({
           onDrop={handleDrop}
           onClick={() => !disabled && !optimizing && fileInputRef.current?.click()}
           role="button"
-          tabIndex={0}
+          aria-disabled={disabled || optimizing}
+          tabIndex={disabled || optimizing ? -1 : 0}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
+            if (!disabled && !optimizing && (e.key === "Enter" || e.key === " ")) {
               e.preventDefault();
               fileInputRef.current?.click();
             }
@@ -701,7 +672,7 @@ export function ImageDropzone({
                     <>Drop image here, or <span>browse files</span></>
                   )}
                 </strong>
-                <p>{promptSubtitle || (allowPdf ? "Supports PNG, JPG, WebP, PDF" : "Supports PNG, JPG, WebP · Auto-optimized")}</p>
+                <p>{promptSubtitle || (allowPdf ? "PNG, JPG, WebP, GIF or PDF · Up to 8 MB" : "PNG, JPG, WebP or GIF · Up to 8 MB · Auto-optimized")}</p>
               </>
             )}
           </div>
@@ -760,6 +731,8 @@ export function ImageDropzone({
           )}
         </div>
       )}
+      {optimizing && <small role="status" className="p-field-hint">Preparing file. Please wait before saving.</small>}
+      {uploadError && <div role="alert" className="p-error">{uploadError}</div>}
       {hint && <small className="p-field-hint">{hint}</small>}
     </div>
   );
@@ -783,18 +756,26 @@ export function RecordForm({
   submit?: string;
 }) {
   const [values, setValues] = useState(initial);
+  const processingFields = useRef(new Set<string>());
+  const [processing, setProcessing] = useState(false);
+  const trackProcessing = (key: string, pending: boolean) => {
+    if (pending) processingFields.current.add(key);
+    else processingFields.current.delete(key);
+    setProcessing(processingFields.current.size > 0);
+  };
   const change = (key: string, value: any) =>
     setValues((old) => ({ ...old, [key]: value }));
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (busy || processingFields.current.size > 0) return;
         const submitted = new FormData(e.currentTarget);
         onSave(
           Object.fromEntries(
             fields.map((field) => [
               field.key,
-              field.type === "image"
+              field.type === "image" || field.type === "document"
                 ? values[field.key] ?? ""
                 : field.type === "checkbox"
                   ? submitted.has(field.key)
@@ -822,9 +803,10 @@ export function RecordForm({
                 value={values[field.key]}
                 onChange={(val) => change(field.key, val)}
                 disabled={busy}
+                onProcessingChange={(pending) => trackProcessing(field.key, pending)}
                 hint={field.hint}
                 allowPdf={field.type === "document"}
-                allowUrl={field.type !== "document"}
+                allowUrl={field.type !== "document" && field.allowUrl !== false}
                 promptTitle={field.type === "document" ? "Choose a PDF or image file" : undefined}
               />
             ) : field.type === "select" ? (
@@ -891,8 +873,8 @@ export function RecordForm({
         <Button variant="secondary" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={busy}>
-          {busy ? "Saving…" : submit}
+        <Button type="submit" disabled={busy || processing}>
+          {busy ? "Saving…" : processing ? "Preparing file…" : submit}
         </Button>
       </div>
     </form>
@@ -900,7 +882,29 @@ export function RecordForm({
 }
 
 export function downloadRecords(rows: Row[], filename = 'ankelba-records') {
-  const keys = [...new Set(rows.flatMap(row => Object.keys(row)))].filter(key => rows.every(row => row[key] == null || typeof row[key] !== 'object') && !['password', 'password_hash'].includes(key));
-  const blob = new Blob(['\uFEFF' + exportCsv(keys, rows.map(row => keys.map(key => row[key])))], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename + '.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (!rows || rows.length === 0) return;
+  const excludeKeys = new Set(['password', 'password_hash', 'token', 'secret', 'auth_state']);
+  const keys = [...new Set(rows.flatMap(row => Object.keys(row)))].filter(k => !excludeKeys.has(k));
+  const formatCell = (val: unknown) => {
+    if (val == null) return '';
+    if (typeof val === 'string' && val.startsWith('data:') && val.length > 500) {
+      return val.startsWith('data:application/pdf') ? '[Attached PDF]' : '[Attached document]';
+    }
+    if (Array.isArray(val)) {
+      return val.map(item => (typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item))).join('; ');
+    }
+    if (typeof val === 'object') {
+      return JSON.stringify(val);
+    }
+    return String(val);
+  };
+  const blob = new Blob(['\uFEFF' + exportCsv(keys, rows.map(row => keys.map(key => formatCell(row[key]))))], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename + '.csv';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

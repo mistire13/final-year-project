@@ -333,7 +333,7 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
       // Admin A attempts to enroll biometrics for unauthorized link -> 400
       await assert.rejects(
         () => mod.biometricService.enroll(
-          { guardian_link_id: f.linkA.id, reference_data: 'bio-ref-data-1' },
+          { guardian_link_id: f.linkA.id, slot_id: 1 },
           f.adminA
         ),
         (err) => {
@@ -350,7 +350,7 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
       await db('users').where({ id: f.parentA.id }).update({ status: 'suspended' });
       await assert.rejects(
         () => mod.biometricService.enroll(
-          { guardian_link_id: f.linkA.id, reference_data: 'bio-ref-data-2' },
+          { guardian_link_id: f.linkA.id, slot_id: 1 },
           f.adminA
         ),
         (err) => {
@@ -366,7 +366,7 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
       // 3. Admin B (from Daycare B) attempts to enroll biometrics for Daycare A guardian link -> 404
       await assert.rejects(
         () => mod.biometricService.enroll(
-          { guardian_link_id: f.linkA.id, reference_data: 'bio-ref-data-3' },
+          { guardian_link_id: f.linkA.id, slot_id: 1 },
           f.adminB
         ),
         (err) => {
@@ -377,7 +377,7 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
 
       // 4. Admin A successfully enrolls biometric reference
       const enrolled = await mod.biometricService.enroll(
-        { guardian_link_id: f.linkA.id, reference_data: 'bio-template-parent-a' },
+        { guardian_link_id: f.linkA.id, slot_id: 1 },
         f.adminA
       );
       assert.ok(enrolled.id);

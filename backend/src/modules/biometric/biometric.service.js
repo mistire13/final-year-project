@@ -4,8 +4,19 @@
  * Business logic for Biometric Enrollment & Guardian Verification.
  * SRS Refs: FR-BIO-01–10, FR-AUD-03
  */
+const bcrypt = require('bcryptjs');
 const db = require('../../config/db');
 const { auditedWrite } = require('../../utils/auditedWrite');
+
+// Existing installations may contain either a JSON number or an object.
+// Parse them consistently across slot allocation, enrollment, and lookup.
+const storedSlot = value => {
+  try {
+    const parsed = JSON.parse(value);
+    const slot = typeof parsed === 'number' ? parsed : parsed?.slot_id;
+    return Number.isInteger(slot) && slot >= 1 && slot <= 300 ? slot : null;
+  } catch { return null; }
+};
 
 /**
  * Enroll biometric reference for an authorized adult guardian link (Admin only).
@@ -16,22 +27,36 @@ const enroll = async (body, user) => {
   if (!daycareId || user?.role !== 'admin') {
     throw Object.assign(new Error('Daycare administrator required'), { statusCode: 403 });
   }
+  if (!Number.isSafeInteger(body.guardian_link_id) || body.guardian_link_id < 1 ||
+      !Number.isInteger(body.slot_id) || body.slot_id < 1 || body.slot_id > 300 ||
+      Object.hasOwn(body, 'reference_data') ||
+      (body.device_id != null && (typeof body.device_id !== 'string' || !body.device_id.trim() || body.device_id.trim().length > 64))) {
+    throw Object.assign(new Error('A valid guardian and sensor slot are required; biometric templates cannot be submitted.'), {statusCode:422});
+  }
 
-  const refData = body.reference_data || JSON.stringify({
+  const refData = JSON.stringify({
     device_type: 'R307S',
-    device_id: body.device_id || 'R307S',
-    slot_id: parseInt(body.slot_id, 10),
+    device_id: body.device_id?.trim() || 'R307S',
+    slot_id: body.slot_id,
     enrolled_at: new Date().toISOString()
   });
 
-  return auditedWrite(user, 'BIOMETRIC_ENROLLED', 'biometric_references', async client => {
+  if (body.recover_existing && body.identity_confirmed !== true) {
+    throw Object.assign(new Error('Confirm the guardian identity before linking an existing fingerprint.'), {statusCode:422});
+  }
+  return auditedWrite(user, body.recover_existing ? 'BIOMETRIC_LINK_RECOVERED' : 'BIOMETRIC_ENROLLED', 'biometric_references', async client => {
+    const {rows:[actor]} = await client.query(`SELECT u.daycare_id, u.status, r.name AS role
+      FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=$1 FOR SHARE OF u`, [user.id]);
+    if (!actor || actor.status !== 'active' || actor.role !== 'admin' || actor.daycare_id !== daycareId) {
+      throw Object.assign(new Error('An active daycare administrator is required'), {statusCode:403});
+    }
     // 1. Verify guardian link exists with child tenant and guardian user status
     const { rows: linkRows } = await client.query(
       `SELECT gl.id, gl.user_id, gl.child_id, gl.pickup_authorized, c.daycare_id, u.status AS user_status
        FROM guardian_links gl
        JOIN children c ON c.id = gl.child_id
        JOIN users u ON u.id = gl.user_id
-       WHERE gl.id = $1 FOR UPDATE OF gl,u`,
+       WHERE gl.id = $1 FOR SHARE OF gl,u`,
       [linkId]
     );
 
@@ -61,6 +86,23 @@ const enroll = async (body, user) => {
       throw err;
     }
 
+    // Checkout takes guardian locks before this same daycare lock. Keep that
+    // order and serialize decisions about slot ownership across administrators.
+    await client.query('SELECT pg_advisory_xact_lock($1, $2)', [daycareId, 17123]);
+    const { rows: existing } = await client.query(
+      'SELECT * FROM biometric_references WHERE daycare_id=$1 AND active=TRUE',
+      [daycareId]
+    );
+    if (existing.some(ref => ref.user_id !== link.user_id && storedSlot(ref.reference_data) === body.slot_id)) {
+      throw Object.assign(new Error('This fingerprint slot is already assigned to another guardian.'), {statusCode:409});
+    }
+    const guardianRefs = existing.filter(ref => ref.user_id === link.user_id);
+    const current = guardianRefs.find(ref => ref.guardian_link_id === linkId);
+    if (current && storedSlot(current.reference_data) === body.slot_id) return current;
+    if (current || (guardianRefs.length && !guardianRefs.some(ref => storedSlot(ref.reference_data) === body.slot_id))) {
+      throw Object.assign(new Error('This guardian already has an active fingerprint. Review that enrollment before using a different slot.'), {statusCode:409});
+    }
+
     // 2. Upsert biometric reference
     const { rows } = await client.query(
       `INSERT INTO biometric_references (guardian_link_id, user_id, reference_data, enrolled_by, active)
@@ -72,41 +114,66 @@ const enroll = async (body, user) => {
     );
 
     return rows[0];
-  }, { guardian_link_id: linkId }, daycareId);
+  }, { guardian_link_id: linkId, ...(body.recover_existing ? {slot_id: body.slot_id, identity_confirmed: true, evidence_source: 'browser_reported_scanner'} : {}) }, daycareId);
 };
 
 /**
  * Get available slots on the R307S optical sensor for this daycare.
  */
-const getAvailableSlots = async (user) => {
+const getAvailableSlots = async (user, guardianLinkId) => {
   const daycareId = user?.daycare_id || null;
-  if (!daycareId) {
-    throw Object.assign(new Error('Authenticated daycare user required'), { statusCode: 403 });
+  if (!daycareId || user.role !== 'admin') {
+    throw Object.assign(new Error('Daycare administrator required'), { statusCode: 403 });
+  }
+
+  let guardian;
+  if (guardianLinkId !== undefined) {
+    if (!['number', 'string'].includes(typeof guardianLinkId) ||
+        !/^[1-9]\d*$/.test(String(guardianLinkId)) || Number(guardianLinkId) > 2147483647) {
+      throw Object.assign(new Error('A valid guardian link is required.'), {statusCode:422});
+    }
+    const {rows} = await db.query(
+      `SELECT gl.user_id, gl.pickup_authorized, u.status
+       FROM guardian_links gl JOIN users u ON u.id=gl.user_id AND u.daycare_id=gl.daycare_id
+       WHERE gl.id=$1 AND gl.daycare_id=$2`, [Number(guardianLinkId), daycareId]
+    );
+    [guardian] = rows;
+    if (!guardian) throw Object.assign(new Error('Guardian link not found.'), {statusCode:404});
+    if (!guardian.pickup_authorized || guardian.status !== 'active') {
+      throw Object.assign(new Error('An active guardian approved for pickup is required.'), {statusCode:400});
+    }
   }
 
   const { rows } = await db.query(
-    `SELECT br.reference_data
+    `SELECT br.guardian_link_id, br.user_id, br.reference_data, br.enrolled_at,
+            u.name AS guardian_name, gl.child_id, c.full_name AS child_name
      FROM biometric_references br
      JOIN users u ON u.id = br.user_id
-     JOIN guardian_links gl ON gl.id = br.guardian_link_id
-     JOIN children c ON c.id = gl.child_id
-     WHERE c.daycare_id = $1 AND u.daycare_id = $1 AND br.active = TRUE`,
+     LEFT JOIN guardian_links gl ON gl.id = br.guardian_link_id
+     LEFT JOIN children c ON c.id = gl.child_id
+     WHERE u.daycare_id = $1 AND br.active = TRUE`,
     [daycareId]
   );
 
   const occupied = new Set();
+  const enrollments = [];
   for (const row of rows) {
     if (!row.reference_data) continue;
-    try {
-      const parsed = JSON.parse(row.reference_data);
-      if (parsed && typeof parsed.slot_id === 'number') {
-        occupied.add(parsed.slot_id);
-      }
-    } catch {
-      const num = parseInt(row.reference_data, 10);
-      if (!isNaN(num)) occupied.add(num);
+    const slot = storedSlot(row.reference_data);
+    if (slot !== null) {
+      occupied.add(slot);
+      enrollments.push({
+        guardian_link_id: row.guardian_link_id,
+        user_id: row.user_id,
+        guardian_name: row.guardian_name || 'Guardian',
+        child_id: row.child_id ?? null,
+        child_name: row.child_name || null,
+        slot_id: slot,
+        enrolled_at: row.enrolled_at || null,
+      });
     }
   }
+  enrollments.sort((a, b) => a.slot_id - b.slot_id);
 
   const occupied_slots = Array.from(occupied).sort((a, b) => a - b);
   let next_slot = 1;
@@ -114,10 +181,13 @@ const getAvailableSlots = async (user) => {
     next_slot++;
   }
 
+  const guardianSlots = new Set(guardian ? rows.filter(ref => ref.user_id === guardian.user_id).map(ref => storedSlot(ref.reference_data)) : []);
   return {
     occupied_slots,
+    enrollments,
     next_slot: next_slot <= 300 ? next_slot : null,
     capacity: 300,
+    ...(guardian ? {guardian_enrolled: guardianSlots.size > 0, linked_slot: guardianSlots.size === 1 ? [...guardianSlots][0] : null} : {}),
   };
 };
 
@@ -142,96 +212,24 @@ const identifyGuardianBySlot = async (childIdParam, slotIdParam, user) => {
     throw Object.assign(new Error('Child not found in this daycare'), { statusCode: 403 });
   }
 
-  // 2. Find all active biometric references in this daycare
-  const { rows: bioRows } = await db.query(
-    `SELECT br.id, br.guardian_link_id, br.user_id, br.reference_data,
-            u.name AS guardian_name, u.phone AS guardian_phone, u.status AS user_status,
-            gl.child_id, gl.pickup_authorized, gl.relationship
-     FROM biometric_references br
-     JOIN users u ON u.id = br.user_id
-     JOIN guardian_links gl ON gl.id = br.guardian_link_id
-     JOIN children c ON c.id = gl.child_id
-     WHERE c.daycare_id = $1 AND u.daycare_id = $1 AND br.active = TRUE`,
-    [daycareId]
-  );
-
-  let matchedRef = null;
-  for (const bio of bioRows) {
-    let bioSlot = null;
-    try {
-      const parsed = JSON.parse(bio.reference_data);
-      if (parsed && typeof parsed.slot_id === 'number') bioSlot = parsed.slot_id;
-    } catch {
-      const num = parseInt(bio.reference_data, 10);
-      if (!isNaN(num)) bioSlot = num;
-    }
-    if (bioSlot === slotId) {
-      matchedRef = bio;
-      break;
-    }
+  // A serial slot supplied by the browser is only a lookup hint. It is not a
+  // verified scan and must never authorize pickup on its own.
+  const { rows } = await db.query(`SELECT br.user_id, br.reference_data
+    FROM biometric_references br JOIN users u ON u.id=br.user_id
+    WHERE u.daycare_id=$1 AND br.active=TRUE`, [daycareId]);
+  const users = new Set();
+  for (const row of rows) {
+    if (storedSlot(row.reference_data) === slotId) users.add(row.user_id);
   }
-
-  if (!matchedRef) {
-    return {
-      matched: false,
-      authorized: false,
-      reason: 'No enrolled guardian matches this fingerprint scan',
-    };
-  }
-
-  // 3. Check if the matched guardian is authorized for THIS child
-  const { rows: linkRows } = await db.query(
-    `SELECT gl.id, gl.user_id, gl.child_id, gl.pickup_authorized, gl.relationship, u.status AS user_status
-     FROM guardian_links gl
-     JOIN users u ON u.id = gl.user_id
-     WHERE gl.child_id = $1 AND gl.user_id = $2`,
-    [childId, matchedRef.user_id]
-  );
-
-  if (linkRows.length === 0) {
-    return {
-      matched: true,
-      authorized: false,
-      slot_id: slotId,
-      guardian: { id: matchedRef.user_id, name: matchedRef.guardian_name },
-      reason: `Fingerprint belongs to ${matchedRef.guardian_name}, but they are not an authorized pickup contact for ${child.full_name}.`,
-    };
-  }
-
-  const link = linkRows[0];
-  if (!link.pickup_authorized) {
-    return {
-      matched: true,
-      authorized: false,
-      slot_id: slotId,
-      guardian: { id: matchedRef.user_id, name: matchedRef.guardian_name, relationship: link.relationship },
-      reason: `${matchedRef.guardian_name} is registered but not authorized for pickup of ${child.full_name}.`,
-    };
-  }
-
-  if (link.user_status !== 'active') {
-    return {
-      matched: true,
-      authorized: false,
-      slot_id: slotId,
-      guardian: { id: matchedRef.user_id, name: matchedRef.guardian_name },
-      reason: `Guardian account is ${link.user_status}.`,
-    };
-  }
-
-  return {
-    matched: true,
-    authorized: true,
-    slot_id: slotId,
-    guardian: {
-      id: matchedRef.user_id,
-      name: matchedRef.guardian_name,
-      relationship: link.relationship || 'Guardian',
-      phone: matchedRef.guardian_phone,
-    },
-    guardian_link_id: link.id,
-    match_score: 0.95,
-  };
+  if (users.size === 0) return { candidate: null, reason_code: 'unlinked_slot', slot_id: slotId, reason: `No active guardian record in this daycare is linked to scanner slot #${slotId}.` };
+  if (users.size > 1) return { candidate: null, reason_code: 'ambiguous_slot', slot_id: slotId, reason: `Scanner slot #${slotId} is linked to more than one guardian in this daycare. Ask an administrator to review the records.` };
+  const [userId] = users;
+  const { rows: matches } = await db.query(`SELECT u.id, u.name, gl.relationship
+    FROM guardian_links gl JOIN users u ON u.id=gl.user_id
+    WHERE gl.child_id=$1 AND gl.user_id=$2 AND gl.pickup_authorized=TRUE AND u.status='active' AND u.daycare_id=$3`,
+    [childId, userId, daycareId]);
+  if (matches.length !== 1) return { candidate: null, reason_code: 'guardian_not_authorized', slot_id: slotId, reason: 'This slot does not identify an approved adult for this child. Verify the adult manually.' };
+  return { candidate: matches[0], requires_manual_verification: true };
 };
 
 /**
@@ -239,40 +237,7 @@ const identifyGuardianBySlot = async (childIdParam, slotIdParam, user) => {
  * Records verification event in audit log (FR-AUD-03).
  */
 const verify = async (body, user) => {
-  const daycareId = user?.daycare_id || null;
-  if (!daycareId) {
-    throw Object.assign(new Error('Authenticated daycare user required'), { statusCode: 403 });
-  }
-  const linkId = parseInt(body?.guardian_link_id, 10);
-  if (!linkId) {
-    throw Object.assign(new Error('guardian_link_id is required'), { statusCode: 400 });
-  }
-  const { rows } = await db.query(
-    `SELECT br.*, gl.child_id, c.daycare_id, u.name AS guardian_name
-     FROM biometric_references br
-     JOIN guardian_links gl ON gl.id = br.guardian_link_id
-     JOIN children c ON c.id = gl.child_id
-     JOIN users u ON u.id = gl.user_id
-     WHERE br.guardian_link_id = $1 AND br.active = TRUE`,
-    [linkId]
-  );
-  if (rows.length === 0) {
-    throw Object.assign(new Error('No active biometric reference enrolled for this guardian'), { statusCode: 404 });
-  }
-  const ref = rows[0];
-  if (ref.daycare_id !== daycareId) {
-    throw Object.assign(new Error('Guardian reference not found'), { statusCode: 404 });
-  }
-  await require('../portal/portal.service').pickupChild(ref.child_id, user);
-  const matchScore = typeof body?.match_score === 'number' ? body.match_score : 0.95;
-  const verified = matchScore >= 0.85 && body?.match_failed !== true;
-  return {
-    verified,
-    match_score: matchScore,
-    guardian_name: ref.guardian_name,
-    guardian_link_id: linkId,
-    verified_at: new Date().toISOString(),
-  };
+  throw Object.assign(new Error('Fingerprint verification is unavailable until a trusted scanner provider is configured. Use the approved manual identity check.'), { statusCode: 503 });
 };
 
 /**
@@ -312,10 +277,76 @@ const getGuardianBiometric = async (guardianLinkIdParam, user = null) => {
   return bio;
 };
 
+/**
+ * Revoke (deactivate) an active biometric enrollment for a guardian so they can re-enroll cleanly.
+ * Requires administrator password verification, scoped to the admin's daycare, and audited (FR-BIO-02, FR-AUD-03).
+ */
+const revokeGuardianBiometric = async (guardianLinkIdParam, user, body = {}) => {
+  const linkId = parseInt(guardianLinkIdParam, 10);
+  const daycareId = user?.daycare_id || null;
+  if (!daycareId || user?.role !== 'admin') {
+    throw Object.assign(new Error('Daycare administrator required'), { statusCode: 403 });
+  }
+  if (!Number.isSafeInteger(linkId) || linkId < 1) {
+    throw Object.assign(new Error('A valid guardian link is required.'), { statusCode: 422 });
+  }
+  const password = typeof body?.admin_password === 'string'
+    ? body.admin_password
+    : (typeof body?.password === 'string' ? body.password : '');
+  if (!password) {
+    throw Object.assign(new Error('Administrator password is required to remove or re-enroll an existing fingerprint.'), { statusCode: 422 });
+  }
+
+  return auditedWrite(user, 'BIOMETRIC_REVOKED', 'biometric_references', async client => {
+    const { rows: [actor] } = await client.query(
+      `SELECT u.daycare_id, u.status, u.password_hash, r.name AS role
+       FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1 FOR SHARE OF u`,
+      [user.id]
+    );
+    if (!actor || actor.status !== 'active' || actor.role !== 'admin' || actor.daycare_id !== daycareId) {
+      throw Object.assign(new Error('An active daycare administrator is required'), { statusCode: 403 });
+    }
+    const passwordValid = actor.password_hash ? await bcrypt.compare(password, actor.password_hash) : false;
+    if (!passwordValid) {
+      throw Object.assign(new Error('Incorrect administrator password. The existing fingerprint was not deleted.'), { statusCode: 403 });
+    }
+
+    const { rows: linkRows } = await client.query(
+      `SELECT gl.id, gl.user_id, c.daycare_id
+       FROM guardian_links gl
+       JOIN children c ON c.id = gl.child_id
+       WHERE gl.id = $1 FOR SHARE OF gl`,
+      [linkId]
+    );
+    if (!linkRows.length || linkRows[0].daycare_id !== daycareId) {
+      throw Object.assign(new Error('Guardian link not found'), { statusCode: 404 });
+    }
+
+    await client.query('SELECT pg_advisory_xact_lock($1, $2)', [daycareId, 17123]);
+    const { rows: revokedRows } = await client.query(
+      `UPDATE biometric_references
+       SET active = FALSE
+       WHERE user_id = $1 AND daycare_id = $2 AND active = TRUE
+       RETURNING id, guardian_link_id, reference_data`,
+      [linkRows[0].user_id, daycareId]
+    );
+
+    const freedSlots = Array.from(new Set(revokedRows.map(r => storedSlot(r.reference_data)).filter(s => s !== null)));
+    return {
+      revoked: revokedRows.length > 0,
+      guardian_link_id: linkId,
+      slot_id: freedSlots.length === 1 ? freedSlots[0] : (freedSlots[0] ?? null),
+      freed_slots: freedSlots,
+    };
+  }, { guardian_link_id: linkId }, daycareId);
+};
+
 module.exports = {
+  storedSlot,
   enroll,
   getAvailableSlots,
   identifyGuardianBySlot,
   verify,
   getGuardianBiometric,
+  revokeGuardianBiometric,
 };

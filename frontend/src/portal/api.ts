@@ -115,24 +115,41 @@ export const portalApi = {
   async save(path: string, body: unknown, method: "post" | "patch" | "delete" = "post") {
     return (await (method === "delete" ? portalClient.delete(path,{data:body}) : portalClient[method](path, body))).data;
   },
-  async getBiometricSlots(): Promise<{ occupied_slots: number[]; next_slot: number | null; capacity: number }> {
-    const { data } = await portalClient.get("/biometric/slots");
+  async getBiometricSlots(guardianLinkId?: number): Promise<{
+    occupied_slots: number[];
+    enrollments?: Array<{ guardian_link_id: number; user_id: number; guardian_name: string; child_id: number | null; child_name: string | null; slot_id: number; enrolled_at: string | null }>;
+    next_slot: number | null;
+    capacity: number;
+    guardian_enrolled?: boolean;
+    linked_slot?: number | null;
+  }> {
+    const { data } = await portalClient.get("/biometric/slots", { params: guardianLinkId ? { guardian_link_id: guardianLinkId } : undefined });
     return data;
   },
   async identifyBiometricBySlot(childId: number, slotId: number) {
     const { data } = await portalClient.post("/biometric/identify", { child_id: childId, slot_id: slotId });
     return data;
   },
-  async enrollBiometricDevice(guardianLinkId: number, slotId: number, deviceId = "R307S") {
+  async enrollBiometricDevice(guardianLinkId: number, slotId: number, deviceId = "R307S", recoverExisting = false) {
     const { data } = await portalClient.post("/biometric/device-enroll", {
       guardian_link_id: guardianLinkId,
       slot_id: slotId,
       device_id: deviceId,
+      ...(recoverExisting ? { recover_existing: true, identity_confirmed: true } : {}),
     });
     return data;
   },
-  async checkoutPickup(body: { child_id: number; method: "biometric" | "manual"; guardian_user_id?: number | null; pickup_guardian_id?: number | null; identity_confirmed?: boolean; reason?: string; match_score?: number }) {
-    const { data } = await portalClient.post("/portal/pickup/checkout", body);
+  async revokeGuardianBiometric(
+    guardianLinkId: number,
+    adminPassword: string,
+  ): Promise<{ revoked: boolean; guardian_link_id: number; slot_id: number | null; freed_slots?: number[] }> {
+    const { data } = await portalClient.post(`/biometric/guardian/${guardianLinkId}/revoke`, {
+      admin_password: adminPassword,
+    });
+    return data;
+  },
+  async checkoutPickup(body: { child_id: number; method: "biometric" | "manual"; guardian_user_id?: number | null; pickup_guardian_id?: number | null; identity_confirmed?: boolean; reason?: string; slot_id?: number }) {
+    const { data } = await portalClient.post("/portal/checkout", body);
     return data;
   },
   async enrollFamily(payload: any) {

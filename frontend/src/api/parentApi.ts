@@ -95,6 +95,12 @@ export interface AttendanceRecord {
   event_time: string;
   notes?: string;
   recorded_by_name?: string;
+  picked_up_by_name?: string;
+  pickup_relationship?: string;
+  verified_by_name?: string;
+  checkout_method?: string;
+  verification_result?: string;
+  verification_reason?: string;
 }
 
 export const getChildAttendance = async (childId: number): Promise<AttendanceRecord[]> => {
@@ -107,6 +113,8 @@ export interface DailyReportSummary {
   id: number;
   child_id: number;
   report_date: string;
+  session?: string;
+  photo_url?: string;
   mood?: string;
   sleep_duration_min?: number;
   submitted_at: string;
@@ -123,6 +131,8 @@ export interface DetailedDailyReport {
   child_id: number;
   caregiver_id: number;
   report_date: string;
+  session?: string;
+  photo_url?: string;
   sleep_duration_min?: number;
   sleep_notes?: string;
   mood?: string;

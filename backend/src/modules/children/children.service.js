@@ -231,6 +231,8 @@ const getChild = async (id, user) => {
     throw err;
   }
 
+  if (user.role !== 'admin' && user.role !== 'super_admin') delete child.registration_details;
+
   // Query 2: Emergency contacts
   const { rows: contacts } = await db.query(
     `SELECT id, name, relationship, phone FROM emergency_contacts WHERE child_id = $1 ORDER BY id ASC`,
@@ -547,6 +549,13 @@ const enrollFamily = async (body, actor) => {
     ];
     const { rows: childRows } = await client.query(insertChildSql, childVals);
     const child = childRows[0];
+    if (body.registration_details) {
+      const { rows: [updated] } = await client.query(
+        'UPDATE children SET registration_details = $1::jsonb WHERE id = $2 RETURNING registration_details',
+        [JSON.stringify(body.registration_details), child.id]
+      );
+      child.registration_details = updated.registration_details;
+    }
 
     // 4. Link parent to child as primary authorized pickup guardian
     const rel = body.parent.relationship?.trim() || 'Parent';

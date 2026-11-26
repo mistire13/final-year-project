@@ -22,16 +22,30 @@ export interface EnrollResult {
   error?: string;
 }
 
+/** Suggest a database-free slot while retaining slots reported occupied by the sensor. */
+export function nextAvailableSlot(occupied: Iterable<number>, capacity = 300): number | null {
+  const taken = new Set(occupied);
+  for (let slot = 1; slot <= Math.min(capacity, 300); slot++) {
+    if (!taken.has(slot)) return slot;
+  }
+  return null;
+}
+
 type StatusListener = (status: SerialScannerStatus, detail?: string) => void;
 
 export class BiometricSerialManager {
   private port: any = null;
   private reader: any = null;
-  private writer: any = null;
+  private readTask: Promise<void> | null = null;
+  private closing = false;
+  private sensorCapacity: number | null = null;
+  private templatesUsed: number | null = null;
+  private occupiedHardwareSlots: Set<number> = new Set();
   private status: SerialScannerStatus = "disconnected";
   private statusListeners: Set<StatusListener> = new Set();
   private lineBuffer: string = "";
-  private pendingLineResolvers: ((line: string) => void)[] = [];
+  private pendingLineResolvers: Array<{resolve: (line: string) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>}> = [];
+  private queuedLines: string[] = [];
   private isProcessing = false;
 
   constructor() {
@@ -52,6 +66,27 @@ export class BiometricSerialManager {
     return this.status;
   }
 
+  public getSlotLimit(): number | null {
+    // The current Arduino sketch reserves slot zero and rejects id >= capacity.
+    return this.sensorCapacity === null ? null : Math.min(300, this.sensorCapacity - 1);
+  }
+
+  public getTemplateCount(): number | null {
+    return this.templatesUsed;
+  }
+
+  public getOccupiedHardwareSlots(): number[] {
+    return Array.from(this.occupiedHardwareSlots).sort((a, b) => a - b);
+  }
+
+  public markSlotOccupied(slotId: number): void {
+    if (Number.isInteger(slotId) && slotId >= 1) this.occupiedHardwareSlots.add(slotId);
+  }
+
+  public markSlotCleared(slotId: number): void {
+    this.occupiedHardwareSlots.delete(slotId);
+  }
+
   public subscribeStatus(listener: StatusListener): () => void {
     this.statusListeners.add(listener);
     listener(this.status);
@@ -67,15 +102,22 @@ export class BiometricSerialManager {
    * Automatically attempts to reconnect to an already authorized USB serial device (e.g. on page reload).
    */
   public async autoConnect(): Promise<boolean> {
-    if (!this.isSupported() || this.port) return !!this.port;
+    if (!this.isSupported() || this.status === "connecting" || this.closing) return false;
+    if (this.port) return this.status === "ready";
+    this.setStatus("connecting");
     try {
       const ports = await (navigator as any).serial.getPorts();
-      if (ports && ports.length > 0) {
+      if (ports?.length === 1) {
         return await this.openPort(ports[0]);
+      }
+      if (ports?.length > 1) {
+        this.setStatus("disconnected", "Select the scanner because multiple serial devices are available.");
+        return false;
       }
     } catch {
       // User hasn't granted or device not plugged in
     }
+    if (!this.port && this.getStatus() === "connecting") this.setStatus("disconnected");
     return false;
   }
 
@@ -84,8 +126,13 @@ export class BiometricSerialManager {
    */
   public async requestPort(): Promise<boolean> {
     if (!this.isSupported()) {
-      throw new Error("Web Serial is not supported in this browser. Please use Google Chrome or Microsoft Edge.");
+      throw new Error(typeof window !== "undefined" && window.isSecureContext === false
+        ? "USB scanning requires HTTPS or localhost in Chrome or Edge."
+        : "Web Serial is not supported in this browser. Please use Google Chrome or Microsoft Edge.");
     }
+    if (this.closing) throw new Error("The scanner is disconnecting. Please try again.");
+    if (this.port) return this.status === "ready";
+    if (this.status === "connecting") throw new Error("Scanner connection is already in progress.");
     try {
       this.setStatus("connecting");
       const port = await (navigator as any).serial.requestPort();
@@ -103,51 +150,93 @@ export class BiometricSerialManager {
     try {
       this.port = port;
       await this.port.open({ baudRate: 115200 });
+      if (!this.port.readable || !this.port.writable) throw new Error("The serial port cannot be read or written.");
 
       // Start continuous background read loop
-      this.startReading();
+      this.readTask = this.startReading();
 
+      const deadline = Date.now() + 8000;
+      let nextProbe = 0;
+      while (true) {
+        const now = Date.now();
+        if (now >= deadline) throw new Error("Scanner did not respond to the status check.");
+        if (now >= nextProbe) {
+          await this.writeLine("STATUS");
+          nextProbe = Date.now() + 2000;
+        }
+        let line: string;
+        try {
+          line = await this.nextLine(Math.max(1, Math.min(deadline, nextProbe) - Date.now()));
+        } catch (error) {
+          if (error instanceof Error && error.message === "Scanner operation timed out.") continue;
+          throw error;
+        }
+        const ready = /^READY (\d+) (\d+)$/.exec(line);
+        if (ready) {
+          const capacity = Number(ready[1]);
+          const used = Number(ready[2]);
+          if (!Number.isSafeInteger(capacity) || capacity < 2 || capacity > 65535 || !Number.isSafeInteger(used) || used > capacity) {
+            throw new Error("Scanner returned invalid capacity information.");
+          }
+          this.sensorCapacity = capacity;
+          this.templatesUsed = used;
+          this.occupiedHardwareSlots.clear();
+          break;
+        }
+        if (line.startsWith("ERROR ")) throw new Error(`Scanner not ready: ${line.slice(6)}`);
+      }
       this.setStatus("ready");
-
-      // Check device readiness
-      this.writeLine("STATUS").catch(() => {});
-
       return true;
     } catch (err: any) {
-      this.port = null;
+      await this.disconnect().catch(() => {});
       this.setStatus("error", err?.message || "Failed to open serial port.");
       return false;
     }
   }
 
   public async disconnect(): Promise<void> {
+    if (this.closing) return;
+    this.closing = true;
+    const activePort = this.port;
+    const activeReader = this.reader;
+    const readTask = this.readTask;
+    this.port = null;
+    this.sensorCapacity = null;
+    this.templatesUsed = null;
+    this.occupiedHardwareSlots.clear();
+    this.reader = null;
+    this.readTask = null;
+    this.rejectPendingLines("Scanner disconnected.");
+    this.queuedLines = [];
+    this.lineBuffer = "";
+    let closeFailed = false;
     try {
-      if (this.reader) {
-        await this.reader.cancel().catch(() => {});
-        this.reader = null;
-      }
-      if (this.writer) {
-        await this.writer.close().catch(() => {});
-        this.writer = null;
-      }
-      if (this.port) {
-        await this.port.close().catch(() => {});
-        this.port = null;
-      }
+      if (activeReader) await activeReader.cancel().catch(() => {});
+      if (readTask) await readTask;
+      if (activePort) await activePort.close();
+    } catch (error) {
+      closeFailed = true;
+      this.setStatus("error", "Could not close the scanner connection. Reconnect the USB device and try again.");
+      throw error;
     } finally {
-      this.setStatus("disconnected");
+      this.closing = false;
+      if (!closeFailed) this.setStatus("disconnected");
     }
   }
 
   private async startReading() {
     if (!this.port || !this.port.readable) return;
+    const activePort = this.port;
+    let activeReader: any = null;
+    let pipeTask: Promise<void> | null = null;
     try {
       const textDecoder = new TextDecoderStream();
-      this.port.readable.pipeTo(textDecoder.writable).catch(() => {});
-      this.reader = textDecoder.readable.getReader();
+      pipeTask = activePort.readable.pipeTo(textDecoder.writable).catch(() => {});
+      activeReader = textDecoder.readable.getReader();
+      this.reader = activeReader;
 
-      while (this.port && this.reader) {
-        const { value, done } = await this.reader.read();
+      while (this.port === activePort && this.reader === activeReader) {
+        const { value, done } = await activeReader.read();
         if (done) break;
         if (value) {
           this.handleIncomingChunk(value);
@@ -156,9 +245,19 @@ export class BiometricSerialManager {
     } catch {
       // Disconnection or stream cancel
     } finally {
-      this.port = null;
-      this.reader = null;
-      this.setStatus("disconnected");
+      activeReader?.releaseLock();
+      if (pipeTask) await pipeTask;
+      if (this.port === activePort) {
+        this.port = null;
+        this.sensorCapacity = null;
+        this.templatesUsed = null;
+        this.occupiedHardwareSlots.clear();
+        this.reader = null;
+        this.readTask = null;
+        this.rejectPendingLines("Scanner disconnected.");
+        await activePort.close().catch(() => {});
+        this.setStatus("disconnected");
+      }
     }
   }
 
@@ -174,7 +273,10 @@ export class BiometricSerialManager {
       // Resolve any pending line listeners
       if (this.pendingLineResolvers.length > 0) {
         const resolver = this.pendingLineResolvers.shift();
-        if (resolver) resolver(line);
+        if (resolver) { clearTimeout(resolver.timer); resolver.resolve(line); }
+      } else {
+        this.queuedLines.push(line);
+        if (this.queuedLines.length > 100) this.queuedLines.shift();
       }
     }
   }
@@ -194,18 +296,24 @@ export class BiometricSerialManager {
   }
 
   private nextLine(timeoutMs = 35000): Promise<string> {
+    if (this.queuedLines.length) return Promise.resolve(this.queuedLines.shift()!);
     return new Promise((resolve, reject) => {
+      const pending = { resolve, reject, timer: undefined as unknown as ReturnType<typeof setTimeout> };
       const timer = setTimeout(() => {
-        const idx = this.pendingLineResolvers.indexOf(resolve);
+        const idx = this.pendingLineResolvers.indexOf(pending);
         if (idx >= 0) this.pendingLineResolvers.splice(idx, 1);
         reject(new Error("Scanner operation timed out."));
       }, timeoutMs);
-
-      this.pendingLineResolvers.push((line: string) => {
-        clearTimeout(timer);
-        resolve(line);
-      });
+      pending.timer = timer;
+      this.pendingLineResolvers.push(pending);
     });
+  }
+
+  private rejectPendingLines(message: string) {
+    for (const pending of this.pendingLineResolvers.splice(0)) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error(message));
+    }
   }
 
   /**
@@ -221,6 +329,7 @@ export class BiometricSerialManager {
 
     this.isProcessing = true;
     this.setStatus("busy");
+    this.queuedLines = [];
 
     try {
       await this.writeLine("SCAN");
@@ -235,9 +344,11 @@ export class BiometricSerialManager {
 
         if (line.startsWith("MATCH ")) {
           // Format: MATCH <slotId> <confidence>
-          const parts = line.split(" ");
-          const slotId = parseInt(parts[1], 10);
-          const confidence = parseInt(parts[2], 10);
+          const match = /^MATCH (\d+) (\d+)$/.exec(line);
+          if (!match) throw new Error("Scanner returned an invalid match response.");
+          const slotId = Number(match[1]);
+          const confidence = Number(match[2]);
+          if (!Number.isSafeInteger(slotId) || slotId < 1 || slotId > 300 || !Number.isSafeInteger(confidence)) throw new Error("Scanner returned an invalid match response.");
           return { match: true, slotId, confidence };
         }
 
@@ -254,9 +365,12 @@ export class BiometricSerialManager {
           return { match: false, error: `Scanner error: ${reason}` };
         }
       }
+    } catch (error) {
+      await this.disconnect();
+      throw error;
     } finally {
       this.isProcessing = false;
-      this.setStatus("ready");
+      if (this.getStatus() !== "error") this.setStatus(this.port ? "ready" : "disconnected");
     }
   }
 
@@ -267,6 +381,7 @@ export class BiometricSerialManager {
     slotId: number,
     onPrompt?: (stage: ScanPrompt) => void
   ): Promise<EnrollResult> {
+    if (!Number.isInteger(slotId) || slotId < 1 || slotId > (this.getSlotLimit() ?? 300)) throw new Error("A valid fingerprint sensor slot is required.");
     if (this.status !== "ready") {
       throw new Error("Scanner is not connected or is currently busy.");
     }
@@ -276,6 +391,7 @@ export class BiometricSerialManager {
 
     this.isProcessing = true;
     this.setStatus("busy");
+    this.queuedLines = [];
 
     try {
       await this.writeLine(`ENROLL ${slotId}`);
@@ -299,6 +415,9 @@ export class BiometricSerialManager {
         }
 
         if (line.startsWith("ENROLLED ")) {
+          if (line !== `ENROLLED ${slotId}`) throw new Error("Scanner confirmed a different enrollment slot.");
+          this.occupiedHardwareSlots.add(slotId);
+          if (this.templatesUsed !== null) this.templatesUsed += 1;
           return { success: true, slotId };
         }
 
@@ -308,12 +427,18 @@ export class BiometricSerialManager {
 
         if (line.startsWith("ERROR ")) {
           const reason = line.replace("ERROR ", "");
+          if (reason.includes("SLOT_OCCUPIED")) {
+            this.occupiedHardwareSlots.add(slotId);
+          }
           return { success: false, slotId, error: `Enrollment error: ${reason}` };
         }
       }
+    } catch (error) {
+      await this.disconnect();
+      throw error;
     } finally {
       this.isProcessing = false;
-      this.setStatus("ready");
+      if (this.getStatus() !== "error") this.setStatus(this.port ? "ready" : "disconnected");
     }
   }
 
@@ -321,7 +446,7 @@ export class BiometricSerialManager {
    * Delete an enrolled slot from the sensor.
    */
   public async deleteSlot(slotId: number): Promise<boolean> {
-    if (!Number.isInteger(slotId) || slotId < 1) {
+    if (!Number.isInteger(slotId) || slotId < 1 || slotId > (this.getSlotLimit() ?? 300)) {
       throw new Error("A valid fingerprint sensor slot is required.");
     }
     if (this.status !== "ready") {
@@ -333,19 +458,88 @@ export class BiometricSerialManager {
 
     this.isProcessing = true;
     this.setStatus("busy");
+    this.queuedLines = [];
     try {
       await this.writeLine(`DELETE ${slotId}`);
       while (true) {
         const line = await this.nextLine(5000);
-        if (line === `DELETED ${slotId}`) return true;
+        if (line === `DELETED ${slotId}`) {
+          this.occupiedHardwareSlots.delete(slotId);
+          return true;
+        }
         if (line.startsWith("ERROR ")) {
           throw new Error(`Sensor slot could not be cleared: ${line.replace("ERROR ", "")}`);
         }
       }
+    } catch (error) {
+      await this.disconnect();
+      throw error;
     } finally {
       this.isProcessing = false;
-      this.setStatus("ready");
+      if (this.getStatus() !== "error") this.setStatus(this.port ? "ready" : "disconnected");
     }
+  }
+
+  /**
+   * Refresh sensor template count & capacity while already connected.
+   */
+  public async refreshStatus(): Promise<{ capacity: number; used: number }> {
+    if (this.status !== "ready") {
+      throw new Error("Scanner is not connected or is currently busy.");
+    }
+    if (this.isProcessing) {
+      throw new Error("Another scanner operation is already in progress.");
+    }
+    this.isProcessing = true;
+    this.setStatus("busy");
+    this.queuedLines = [];
+    try {
+      await this.writeLine("STATUS");
+      const deadline = Date.now() + 5000;
+      while (true) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new Error("Scanner did not respond to status check.");
+        const line = await this.nextLine(remaining);
+        const ready = /^READY (\d+) (\d+)$/.exec(line);
+        if (ready) {
+          const capacity = Number(ready[1]);
+          const used = Number(ready[2]);
+          this.sensorCapacity = capacity;
+          this.templatesUsed = used;
+          return { capacity, used };
+        }
+        if (line.startsWith("ERROR ")) {
+          throw new Error(`Scanner error: ${line.replace("ERROR ", "")}`);
+        }
+      }
+    } finally {
+      this.isProcessing = false;
+      if (this.getStatus() !== "error") this.setStatus(this.port ? "ready" : "disconnected");
+    }
+  }
+
+  /**
+   * Clear a list of slots on the sensor (used when resetting unlinked test slots across daycares).
+   */
+  public async clearSlots(
+    slotIds: number[],
+    onProgress?: (completed: number, total: number, slotId: number) => void,
+  ): Promise<number[]> {
+    const limit = this.getSlotLimit() ?? 300;
+    const validSlots = Array.from(
+      new Set(slotIds.filter((s) => Number.isInteger(s) && s >= 1 && s <= limit)),
+    );
+    const cleared: number[] = [];
+    for (let i = 0; i < validSlots.length; i++) {
+      const slot = validSlots[i];
+      await this.deleteSlot(slot);
+      cleared.push(slot);
+      onProgress?.(i + 1, validSlots.length, slot);
+    }
+    if (this.status === "ready") {
+      await this.refreshStatus().catch(() => {});
+    }
+    return cleared;
   }
 
   /**

@@ -1998,7 +1998,8 @@
   max-height: 120px;
   resize: vertical;
   padding: 11px 13px;
-  color: var(--navy);
+  color: #061224 !important;
+  font-size: 14px;
   background: var(--cream-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, ActivityIndicator, Pressable } from "react-native";
+import { View, ActivityIndicator, Pressable, Image } from "react-native";
 import { SignIn } from "phosphor-react-native/src/icons/SignIn";
 import { SignOut } from "phosphor-react-native/src/icons/SignOut";
 import { ForkKnife } from "phosphor-react-native/src/icons/ForkKnife";
@@ -172,16 +172,35 @@ export function FullDailyReportScreen({ navigation, route }: any) {
       <Card tint="#F2F0F8">
         <View style={s.row}>
           <Avatar source={reportChild?.photo_url?{uri:reportChild.photo_url}:undefined} initials={childName.slice(0,2).toUpperCase()} />
-          <View style={{ flex: 1 }}>
-            <Text size={18} weight="semibold">
-              {childName}
-            </Text>
-            <Text size={13} color="#7B7F89">
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <View style={[s.between, { flexWrap: "wrap", gap: 6 }]}>
+              <Text size={18} weight="semibold">
+                {childName}
+              </Text>
+              <Badge
+                title={report.session === "midday" ? "Midday Check-in" : "End of Day Summary"}
+                tone={report.session === "midday" ? "neutral" : "green"}
+              />
+            </View>
+            <Text size={13} color="#7B7F89" style={{ marginTop: 2 }}>
               {groupName} · Caregiver: {report.caregiver_name || "Staff"}
             </Text>
           </View>
         </View>
       </Card>
+
+      {report.photo_url ? (
+        <>
+          <Section title="Activity Photograph" />
+          <Card style={{ padding: 0, overflow: "hidden", borderRadius: 16 }}>
+            <Image
+              source={{ uri: report.photo_url }}
+              style={{ width: "100%", height: 230, borderRadius: 16 }}
+              resizeMode="cover"
+            />
+          </Card>
+        </>
+      ) : null}
 
       {/* Meals & Nutrition Section */}
       <Section title="Meals & Nutrition" />

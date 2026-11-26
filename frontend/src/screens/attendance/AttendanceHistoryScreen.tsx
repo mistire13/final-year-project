@@ -335,14 +335,29 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
                   </Text>
                 </View>
 
-                {item.recorded_by_name && (
+                {item.event_type === "checkout" && item.picked_up_by_name ? (
+                  <View style={{ marginTop: 8, padding: 8, backgroundColor: "#F0F4F8", borderRadius: 8, borderLeftWidth: 3, borderLeftColor: "#0A4E7A" }}>
+                    <View style={s.row}>
+                      <User size={15} color="#0A4E7A" weight="bold" />
+                      <Text size={13} weight="bold" color="#0A4E7A" style={{ marginLeft: 6 }}>
+                        Collected by {item.picked_up_by_name} {item.pickup_relationship ? `(${item.pickup_relationship})` : ""}
+                      </Text>
+                    </View>
+                    <View style={[s.row, { marginTop: 4 }]}>
+                      <ShieldCheck size={14} color="#556070" />
+                      <Text size={11} color="#556070" style={{ marginLeft: 5 }}>
+                        Verified by {item.verified_by_name || item.recorded_by_name || "Staff"} · {item.checkout_method === "biometric" ? "Fingerprint Verified" : "Manual ID Confirmed"}
+                      </Text>
+                    </View>
+                  </View>
+                ) : item.recorded_by_name ? (
                   <View style={[s.row, { marginTop: 4 }]}>
                     <User size={14} color="#7E8793" />
-                    <Text size={12} color="#858D9A" style={{ flexShrink: 1 }}>
-                      {item.recorded_by_name}
+                    <Text size={12} color="#858D9A" style={{ marginLeft: 6, flexShrink: 1 }}>
+                      Recorded by {item.recorded_by_name}
                     </Text>
                   </View>
-                )}
+                ) : null}
 
                 {item.notes ? (
                   <Text

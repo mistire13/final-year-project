@@ -173,6 +173,8 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
         const login = await request('/auth/login', { email: f.caregiverA1.email, password });
         assert.equal(login.status, 200);
         const token = login.body.token;
+        assert.equal((await request('/portal/checkout', { child_id: f.childA1.id, guardian_user_id: f.parentA.id,
+          method: 'manual', reason: 'Checked identification document' }, token)).status, 422);
         const workspace = await request('/portal/workspace', null, token);
         assert.equal(workspace.status, 200);
         assert.deepEqual(workspace.body.children.map(child => child.id), [f.childA1.id]);
@@ -184,6 +186,36 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
         }
         assert.equal((await request('/portal/checkout', { child_id: f.childA1.id, guardian_user_id: f.parentA.id,
           method: 'manual', identity_confirmed: true, reason: 'Checked identification document' }, token)).status, 403);
+        const pickup = { child_id: f.childA1.id, guardian_user_id: f.parentA.id,
+          method: 'manual', identity_confirmed: true, reason: 'Checked identification document' };
+        assert.equal((await request('/portal/checkout', pickup)).status, 401);
+        assert.equal((await request('/portal/checkout', pickup, 'invalid-session-token')).status, 401);
+        const adminLogin = await request('/auth/login', { email: f.adminA.email, password });
+        assert.equal(adminLogin.status, 200);
+        const recover = {guardian_link_id:f.linkA1.id,slot_id:5,recover_existing:true,identity_confirmed:true};
+        assert.equal((await request('/biometric/device-enroll', recover, token)).status, 403);
+        const unconfirmed = {...recover}; delete unconfirmed.identity_confirmed;
+        assert.equal((await request('/biometric/device-enroll', unconfirmed, adminLogin.body.token)).status, 422);
+        const recovered = await request('/biometric/device-enroll', recover, adminLogin.body.token);
+        assert.equal(recovered.status, 201, JSON.stringify(recovered.body));
+        assert.equal((await request('/biometric/device-enroll', {...recover,slot_id:6}, adminLogin.body.token)).status, 409);
+        const biometricPickup = {child_id:f.childA1.id,guardian_user_id:f.parentA.id,method:'biometric',slot_id:5,reason:'Fingerprint scan reported at front desk'};
+        const missingSlot = {...biometricPickup}; delete missingSlot.slot_id;
+        assert.equal((await request('/portal/checkout', missingSlot, adminLogin.body.token)).status, 422);
+        assert.equal((await request('/portal/checkout', {...biometricPickup,slot_id:9}, adminLogin.body.token)).status, 403);
+        for (const plan of ['standard','premium']) {
+          await db('daycares').where({id:f.daycareA.id}).update({subscription_plan:plan});
+          const scanned = await request('/portal/checkout', biometricPickup, adminLogin.body.token);
+          assert.equal(scanned.status, 200, JSON.stringify(scanned.body));
+          assert.equal(scanned.body.verification.method, 'biometric');
+          await db('guardian_verification_events').where({attendance_id:scanned.body.attendance.id}).delete();
+          await db('attendance').where({id:scanned.body.attendance.id}).delete();
+        }
+        const released = await request('/portal/checkout', pickup, adminLogin.body.token);
+        assert.equal(released.status, 200, JSON.stringify(released.body));
+        assert.equal(released.body.attendance.event_type, 'checkout');
+        await db('guardian_verification_events').where({ attendance_id: released.body.attendance.id }).delete();
+        await db('attendance').where({ id: released.body.attendance.id }).delete();
         await db('attendance').where({ id: result.body.id }).delete();
       } finally {
         server.closeAllConnections();

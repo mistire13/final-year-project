@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { PageContext } from "./pages.web";
-import { Card, Button, Empty } from "./ui.web";
+import { Card, Button, Empty, ImageDropzone } from "./ui.web";
 import { portalClient, apiError } from "./api";
 import CommunicationWorkspace from "./CommunicationWorkspace.web";
 export function CaregiverPage({
@@ -24,27 +24,44 @@ export function CaregiverPage({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [detail, setDetail] = useState<any>(null);
+  const [photoUrl, setPhotoUrl] = useState<string>("");
+  const [photoProcessing, setPhotoProcessing] = useState(false);
+  const photoProcessingRef = useRef(false);
+  const [session, setSession] = useState<string>("end_of_day");
+  const [meals, setMeals] = useState<Array<{ meal_type: string; description: string; portion: string }>>([
+    { meal_type: "breakfast", description: "", portion: "good" },
+    { meal_type: "lunch", description: "", portion: "good" },
+    { meal_type: "afternoon_snack", description: "", portion: "good" },
+  ]);
   useEffect(() => { setReports(ctx.data.reports); }, [ctx.data.reports]);
   useEffect(() => { setHealth(ctx.data.health); }, [ctx.data.health]);
   const send = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (busy || photoProcessingRef.current) return;
     const form = e.currentTarget;
     const values = Object.fromEntries(new FormData(form));
     setBusy(true);
     setMessage("");
     try {
       const child_id = Number(values.child_id);
+      const activeMeals = meals
+        .filter((m) => m.description.trim().length > 0)
+        .map((m) => ({
+          meal_type: m.meal_type,
+          description: m.description.trim(),
+          portion: m.portion || "good",
+        }));
       const body =
         page === "reports"
             ? {
                 child_id,
                 report_date: values.date,
+                session: session || "end_of_day",
+                photo_url: photoUrl || null,
                 mood: values.mood,
                 sleep_duration_min: values.sleep ? Number(values.sleep) : null,
                 general_observations: values.notes,
-                meals: values.meal
-                  ? [{ meal_type: values.meal_type, description: values.meal }]
-                  : [],
+                meals: activeMeals,
                 activities: values.activity
                   ? [
                       {
@@ -70,6 +87,12 @@ export function CaregiverPage({
         ...rows.filter((r) => r.id !== data.id),
       ]);
       form.reset();
+      setPhotoUrl("");
+      setMeals([
+        { meal_type: "breakfast", description: "", portion: "good" },
+        { meal_type: "lunch", description: "", portion: "good" },
+        { meal_type: "afternoon_snack", description: "", portion: "good" },
+      ]);
       setMessage("Record saved.");
     } catch (error) {
       setMessage(apiError(error));
@@ -303,6 +326,17 @@ export function CaregiverPage({
               {page === "reports" ? (
                 <>
                   <label>
+                    Report Session
+                    <select
+                      value={session}
+                      onChange={(e) => setSession(e.target.value)}
+                      style={{ fontWeight: 600 }}
+                    >
+                      <option value="end_of_day">End of Day Summary</option>
+                      <option value="midday">Midday Check-in (Lunch &amp; Nap - Optional)</option>
+                    </select>
+                  </label>
+                  <label>
                     Report date
                     <input
                       name="date"
@@ -322,27 +356,89 @@ export function CaregiverPage({
                     </select>
                   </label>
                   <label>
-                    Rest (minutes)
-                    <input name="sleep" type="number" min="0" max="1440" />
+                    Rest / Nap (minutes)
+                    <input name="sleep" type="number" min="0" max="1440" placeholder="e.g. 60" />
                   </label>
-                  <label>
-                    Meal type
-                    <select name="meal_type">
-                      {[
-                        "breakfast",
-                        "morning_snack",
-                        "lunch",
-                        "afternoon_snack",
-                        "dinner",
-                      ].map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Meal description
-                    <input name="meal" maxLength={1000} />
-                  </label>
+
+                  {/* Multi-Meal Detailed Reporting */}
+                  <div className="care-wide" style={{ marginTop: 12, marginBottom: 12, padding: "14px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                      <strong style={{ fontSize: 13, color: "var(--navy)" }}>Detailed Meal Logs (Breakfast, Lunch, Snacks)</strong>
+                      <button
+                        type="button"
+                        onClick={() => setMeals(m => [...m, { meal_type: "morning_snack", description: "", portion: "good" }])}
+                        style={{ fontSize: 11, padding: "4px 10px", background: "#fff", border: "1px solid #cbd5e1", borderRadius: 6, cursor: "pointer", fontWeight: 600 }}
+                      >
+                        + Add Meal Row
+                      </button>
+                    </div>
+                    {meals.map((m, idx) => (
+                      <div key={idx} style={{ display: "grid", gridTemplateColumns: "130px 1fr 110px 24px", gap: 8, alignItems: "center", marginBottom: 8 }}>
+                        <select
+                          value={m.meal_type}
+                          onChange={e => {
+                            const next = [...meals];
+                            next[idx].meal_type = e.target.value;
+                            setMeals(next);
+                          }}
+                          style={{ fontSize: 12, padding: "6px" }}
+                        >
+                          <option value="breakfast">Breakfast</option>
+                          <option value="morning_snack">Morning Snack</option>
+                          <option value="lunch">Lunch</option>
+                          <option value="afternoon_snack">Afternoon Snack</option>
+                          <option value="dinner">Dinner</option>
+                        </select>
+                        <input
+                          placeholder="Food description (e.g., Oatmeal &amp; banana)"
+                          value={m.description}
+                          onChange={e => {
+                            const next = [...meals];
+                            next[idx].description = e.target.value;
+                            setMeals(next);
+                          }}
+                          style={{ fontSize: 12, padding: "6px 8px" }}
+                        />
+                        <select
+                          value={m.portion}
+                          onChange={e => {
+                            const next = [...meals];
+                            next[idx].portion = e.target.value;
+                            setMeals(next);
+                          }}
+                          style={{ fontSize: 12, padding: "6px" }}
+                        >
+                          <option value="good">All / Good</option>
+                          <option value="fair">Most / Fair</option>
+                          <option value="poor">Some / Poor</option>
+                          <option value="none">None / Refused</option>
+                        </select>
+                        {meals.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setMeals(m => m.filter((_, i) => i !== idx))}
+                            style={{ background: "none", border: "none", color: "#e11d48", cursor: "pointer", fontWeight: "bold", fontSize: 16 }}
+                            title="Remove meal"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="care-wide" style={{ marginBottom: 12 }}>
+                    <ImageDropzone
+                      label="Report picture (optional)"
+                      value={photoUrl}
+                      onChange={setPhotoUrl}
+                      onProcessingChange={pending => { photoProcessingRef.current = pending; setPhotoProcessing(pending); }}
+                      disabled={busy}
+                      promptTitle="Drop report picture here, or browse files"
+                      promptSubtitle="JPG, PNG, or WebP · Optional photo shared with parents"
+                    />
+                  </div>
+
                   <label>
                     Activity type
                     <select name="activity_type">
@@ -352,7 +448,7 @@ export function CaregiverPage({
                   </label>
                   <label>
                     Activity description
-                    <input name="activity" maxLength={1000} />
+                    <input name="activity" maxLength={1000} placeholder="e.g. Finger painting and alphabet blocks" />
                   </label>
                 </>
               ) : (
@@ -392,11 +488,11 @@ export function CaregiverPage({
           )}
           <Button
             type="submit"
-            disabled={busy || !child}
+            disabled={busy || photoProcessing || !child}
           >
             {busy
               ? "Saving…"
-              : "Save record"}
+              : photoProcessing ? "Preparing picture…" : "Save record"}
           </Button>
         </form>
         {page === "health" && detail?.id && (

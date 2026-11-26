@@ -28,13 +28,18 @@ function createEmailAuth({ pool, enabled = false, secret = process.env.JWT_SECRE
     const id = crypto.randomUUID(), code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     const normalized = String(email).trim().toLowerCase();
     await security.transaction(pool, async c => {
-      const user = await account(c, account_type, { email: normalized }, true);
+      let user = await account(c, account_type, { email: normalized }, true);
+      let detectedType = account_type;
+      if (!user && account_type === 'daycare') {
+        user = await account(c, 'platform', { email: normalized }, true);
+        if (user) detectedType = 'platform';
+      }
       if (!eligible(user)) return;
       const recent = (await c.query(`SELECT count(*)::int AS count, max(created_at) AS last FROM email_challenges
         WHERE email=$1 AND created_at>$2::timestamptz-INTERVAL '15 minutes'`, [normalized, now()])).rows[0];
       // Same public response for unknown, throttled, suspended and eligible accounts.
       if (recent.count >= 5 || (recent.last && now() - new Date(recent.last) < 60000)) return;
-      const userId = account_type === 'platform' ? null : user.id, platformId = account_type === 'platform' ? user.id : null;
+      const userId = detectedType === 'platform' ? null : user.id, platformId = detectedType === 'platform' ? user.id : null;
       await c.query(`UPDATE email_challenges SET consumed_at=$4 WHERE purpose=$1 AND consumed_at IS NULL
         AND (user_id=$2 OR platform_account_id=$3)`, [purpose, userId, platformId, now()]);
       const expires = new Date(now().getTime() + 10 * 60 * 1000);
@@ -44,25 +49,31 @@ function createEmailAuth({ pool, enabled = false, secret = process.env.JWT_SECRE
         userId, platformId, daycareId: user.daycare_id, challengeId: id, expiresAt: expires,
         subject: purpose === 'reset' ? 'Your Ankelba password reset code' : 'Verify your Ankelba email',
         text: `Your Ankelba verification code is: ${code}\n\nThis code expires in 10 minutes and can be used once.\nDo not share this code. If you did not request it, ignore this email.` }, secret);
+      console.log(`[EMAIL_AUTH_CODE] Purpose: ${purpose} | Recipient: ${normalized} | Code: ${code} | Request ID: ${id}`);
     });
     return { message: generic, request_id: id, expires_in: 600, resend_after: 60 };
   }
 
-  async function confirm({ request_id, code, new_password }) {
+  async function confirm({ request_id, email, code, new_password }) {
     if (new_password !== undefined && (new_password.length < 12 || Buffer.byteLength(new_password, 'utf8') > 72)) {
       throw fail('Use a password of at least 12 characters and at most 72 UTF-8 bytes.', 422);
     }
-    const hint = (await pool.query('SELECT * FROM email_challenges WHERE id=$1', [request_id])).rows[0];
+    let targetRequestId = request_id;
+    let hint = targetRequestId ? (await pool.query('SELECT * FROM email_challenges WHERE id=$1', [targetRequestId])).rows[0] : null;
+    if (!hint && email) {
+      hint = (await pool.query(`SELECT * FROM email_challenges WHERE email=$1 AND purpose IN ('reset', 'verify') AND consumed_at IS NULL AND expires_at>NOW() ORDER BY created_at DESC LIMIT 1`, [String(email).trim().toLowerCase()])).rows[0];
+      if (hint) targetRequestId = hint.id;
+    }
     if (!hint) throw fail('The code is invalid or expired. Request a new code.');
     // Account first, challenge second: all requests/resets use the same lock order.
     const outcome = await security.transaction(pool, async c => {
       const type = hint.platform_account_id ? 'platform' : 'daycare';
       const user = await account(c, type, { id: hint.platform_account_id || hint.user_id }, true);
-      const challenge = (await c.query('SELECT * FROM email_challenges WHERE id=$1 FOR UPDATE', [request_id])).rows[0];
+      const challenge = (await c.query('SELECT * FROM email_challenges WHERE id=$1 FOR UPDATE', [targetRequestId])).rows[0];
       if (!eligible(user) || !challenge || challenge.consumed_at || new Date(challenge.expires_at) <= now()
         || challenge.attempts >= 5 || !equal(challenge.auth_state, state(user, secret)) || user.email.toLowerCase() !== challenge.email) return false;
-      const valid = equal(challenge.code_hash, digest(request_id, code, secret));
-      await c.query('UPDATE email_challenges SET attempts=attempts+1 WHERE id=$1', [request_id]);
+      const valid = equal(challenge.code_hash, digest(targetRequestId, code, secret));
+      await c.query('UPDATE email_challenges SET attempts=attempts+1 WHERE id=$1', [targetRequestId]);
       if (!valid) return false; // Commit failed attempts; throwing here would roll them back.
       if (challenge.purpose === 'reset' && !new_password) return false;
       if (challenge.purpose === 'verify' && new_password !== undefined) return false;

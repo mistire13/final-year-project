@@ -83,23 +83,27 @@ export function Summary({ value, showPlanBreakdown = false }: { value: any; show
   {value.expiry_policy && <p>{value.expiry_policy}</p>}<ScheduledPackageSummary change={value.scheduled_change}/></>;
 }
 
-function printDaycareRecords(data: any) {
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) {
-    alert('Please allow popups to open the printable daycare archive.');
-    return;
-  }
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function buildDaycareReportHtml(data: any): string {
   const dc = data.daycare || {};
   const staff = data.staff || [];
   const children = data.children || [];
   const guardians = data.guardians || [];
   const financials = data.financials || { invoices: [], payments: [] };
 
-  const html = `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>${dc.name || 'Daycare'} - Official Archive Export</title>
+  <title>${escapeHtml(dc.name || 'Daycare')} - Official Archive Export</title>
   <style>
     @page { size: A4; margin: 15mm; }
     body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; margin: 0; padding: 24px; font-size: 12px; line-height: 1.5; }
@@ -131,13 +135,13 @@ function printDaycareRecords(data: any) {
 
   <div class="header">
     <div class="header-left">
-      <h1>${dc.name || 'Daycare Center'}</h1>
-      <p>License: ${dc.license_number || 'N/A'} · Contact: ${dc.phone || 'N/A'} · ${dc.contact_email || ''}</p>
-      <p>Address: ${dc.address || 'Addis Ababa, Ethiopia'}</p>
+      <h1>${escapeHtml(dc.name || 'Daycare Center')}</h1>
+      <p>License: ${escapeHtml(dc.license_number || 'N/A')} · Contact: ${escapeHtml(dc.contact_phone || dc.phone || 'N/A')} · ${escapeHtml(dc.contact_email || '')}</p>
+      <p>Address: ${escapeHtml(dc.address || 'Addis Ababa, Ethiopia')}</p>
     </div>
     <div class="header-right">
-      <p><strong>Export Date:</strong> ${new Date(data.exported_at).toLocaleString()}</p>
-      <p><strong>Subscription Plan:</strong> ${dc.subscription_plan || 'Standard'} (${dc.subscription_status || 'active'})</p>
+      <p><strong>Export Date:</strong> ${escapeHtml(new Date(data.exported_at).toLocaleString())}</p>
+      <p><strong>Subscription Plan:</strong> ${escapeHtml(dc.subscription_plan || 'Standard')} (${escapeHtml(dc.subscription_status || 'active')})</p>
     </div>
   </div>
 
@@ -152,7 +156,7 @@ function printDaycareRecords(data: any) {
   <table>
     <thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Status</th></tr></thead>
     <tbody>
-      ${staff.map((s: any) => `<tr><td><strong>${s.name}</strong></td><td>${s.role}</td><td>${s.email}</td><td>${s.phone || 'N/A'}</td><td>${s.status}</td></tr>`).join('') || '<tr><td colspan="5">No staff records.</td></tr>'}
+      ${staff.map((s: any) => `<tr><td><strong>${escapeHtml(s.name)}</strong></td><td>${escapeHtml(s.role)}</td><td>${escapeHtml(s.email)}</td><td>${escapeHtml(s.phone || 'N/A')}</td><td>${escapeHtml(s.status)}</td></tr>`).join('') || '<tr><td colspan="5">No staff records.</td></tr>'}
     </tbody>
   </table>
 
@@ -160,7 +164,11 @@ function printDaycareRecords(data: any) {
   <table>
     <thead><tr><th>Full Name</th><th>DOB</th><th>Gender</th><th>Status</th><th>Emergency Contact</th><th>Medical Notes / Allergies</th></tr></thead>
     <tbody>
-      ${children.map((c: any) => `<tr><td><strong>${c.first_name} ${c.last_name}</strong></td><td>${c.date_of_birth ? new Date(c.date_of_birth).toLocaleDateString() : 'N/A'}</td><td>${c.gender || 'N/A'}</td><td>${c.enrollment_status}</td><td>${c.emergency_contact_name || ''} ${c.emergency_contact_phone ? '(' + c.emergency_contact_phone + ')' : ''}</td><td>${[c.medical_conditions, c.allergies].filter(Boolean).join('; ') || 'None reported'}</td></tr>`).join('') || '<tr><td colspan="6">No children records.</td></tr>'}
+      ${children.map((c: any) => {
+        const name = c.full_name || [c.first_name, c.last_name].filter(Boolean).join(' ') || `Child #${c.id}`;
+        const birth = c.dob || c.date_of_birth;
+        return `<tr><td><strong>${escapeHtml(name)}</strong></td><td>${birth ? escapeHtml(new Date(birth).toLocaleDateString()) : 'N/A'}</td><td>${escapeHtml(c.gender || 'N/A')}</td><td>${escapeHtml(c.enrollment_status)}</td><td>${escapeHtml(c.emergency_contact_name || '')} ${c.emergency_contact_phone ? '(' + escapeHtml(c.emergency_contact_phone) + ')' : ''}</td><td>${escapeHtml([c.medical_conditions, c.allergies].filter(Boolean).join('; ') || 'None reported')}</td></tr>`;
+      }).join('') || '<tr><td colspan="6">No children records.</td></tr>'}
     </tbody>
   </table>
 
@@ -168,15 +176,22 @@ function printDaycareRecords(data: any) {
   <table>
     <thead><tr><th>Guardian Name</th><th>Child</th><th>Relationship</th><th>Phone</th><th>Email</th><th>Pickup Authorized</th></tr></thead>
     <tbody>
-      ${guardians.map((g: any) => `<tr><td><strong>${g.name}</strong></td><td>${g.child_name || 'N/A'}</td><td>${g.relationship || 'Guardian'}</td><td>${g.phone || 'N/A'}</td><td>${g.email || 'N/A'}</td><td>${g.pickup_authorized ? 'YES' : 'NO'}</td></tr>`).join('') || '<tr><td colspan="6">No guardian records.</td></tr>'}
+      ${guardians.map((g: any) => `<tr><td><strong>${escapeHtml(g.name)}</strong></td><td>${escapeHtml(g.child_name || 'N/A')}</td><td>${escapeHtml(g.relationship || 'Guardian')}</td><td>${escapeHtml(g.phone || 'N/A')}</td><td>${escapeHtml(g.email || 'N/A')}</td><td>${g.pickup_authorized ? 'YES' : 'NO'}</td></tr>`).join('') || '<tr><td colspan="6">No guardian records.</td></tr>'}
     </tbody>
   </table>
 
-  <h2>4. Financial Ledger (Invoices & Billing)</h2>
+  <h2>4. Financial Ledger (Invoices & Payments)</h2>
   <table>
     <thead><tr><th>Invoice ID</th><th>Child</th><th>Amount</th><th>Status</th><th>Due Date</th></tr></thead>
     <tbody>
-      ${(financials.invoices || []).map((inv: any) => `<tr><td>#${inv.id}</td><td>${inv.child_name || 'Child #' + inv.child_id}</td><td><strong>${Number(inv.amount).toLocaleString()} ETB</strong></td><td>${inv.status}</td><td>${inv.due_date ? new Date(inv.due_date).toLocaleDateString() : 'N/A'}</td></tr>`).join('') || '<tr><td colspan="5">No invoices recorded.</td></tr>'}
+      ${(financials.invoices || []).map((inv: any) => `<tr><td>#${escapeHtml(inv.id)}</td><td>${escapeHtml(inv.child_name || 'Child #' + inv.child_id)}</td><td><strong>${Number(inv.amount).toLocaleString()} ETB</strong></td><td>${escapeHtml(inv.status)}</td><td>${inv.due_date ? escapeHtml(new Date(inv.due_date).toLocaleDateString()) : 'N/A'}</td></tr>`).join('') || '<tr><td colspan="5">No invoices recorded.</td></tr>'}
+    </tbody>
+  </table>
+
+  <table>
+    <thead><tr><th>Payment ID</th><th>Receipt #</th><th>Child</th><th>Amount Paid</th><th>Method</th><th>Date</th></tr></thead>
+    <tbody>
+      ${(financials.payments || []).map((pay: any) => `<tr><td>#${escapeHtml(pay.id)}</td><td>${escapeHtml(pay.receipt_number || 'N/A')}</td><td>${escapeHtml(pay.child_name || 'N/A')}</td><td><strong>${Number(pay.amount || 0).toLocaleString()} ETB</strong></td><td>${escapeHtml(pay.payment_method || 'N/A')}</td><td>${pay.verified_at || pay.created_at ? escapeHtml(new Date(pay.verified_at || pay.created_at).toLocaleDateString()) : 'N/A'}</td></tr>`).join('') || '<tr><td colspan="6">No payments recorded.</td></tr>'}
     </tbody>
   </table>
 
@@ -186,10 +201,45 @@ function printDaycareRecords(data: any) {
   </div>
 </body>
 </html>`;
+}
 
-  printWindow.document.open();
-  printWindow.document.write(html);
-  printWindow.document.close();
+function printDaycareRecords(data: any, preOpenedWindow: Window | null = null) {
+  const html = buildDaycareReportHtml(data);
+  if (preOpenedWindow && !preOpenedWindow.closed) {
+    preOpenedWindow.document.open();
+    preOpenedWindow.document.write(html);
+    preOpenedWindow.document.close();
+    setTimeout(() => {
+      try {
+        preOpenedWindow.focus();
+        preOpenedWindow.print();
+      } catch {
+        // User can click the in-page Print button
+      }
+    }, 250);
+    return;
+  }
+
+  // Popup-blocker safe fallback: print via hidden iframe
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.srcdoc = html;
+  iframe.onload = () => {
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        setTimeout(() => iframe.remove(), 2000);
+      }
+    }, 200);
+  };
+  document.body.appendChild(iframe);
 }
 
 export function SubscriptionNotice({ value, onOpen }: { value: any; onOpen: () => void }) {
@@ -256,6 +306,8 @@ export function DaycareSubscription() {
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [exportNotice, setExportNotice] = useState('');
   useEffect(() => { let active = true; portalApi.publicPaymentSettings().then(result => { if (active) { const accounts = result.accounts.filter((account: any) => ['telebirr', 'cbe', 'abyssinia'].includes(account.provider)); setBankAccounts(accounts); setProvider(accounts[0]?.provider || ''); } }).catch(reason => { if (active) setError(apiError(reason)); }); return () => { active = false; }; }, []);
   const load = async () => {
     try {
@@ -314,22 +366,39 @@ export function DaycareSubscription() {
 
   const handleExportData = async (format: 'pdf' | 'json') => {
     setExporting(true);
-    setError('');
+    setExportError('');
+    setExportNotice('');
+    // Open popup synchronously inside click handler so browsers do not block it
+    const printWindow = format === 'pdf' ? window.open('', '_blank') : null;
+    if (printWindow) {
+      printWindow.document.open();
+      printWindow.document.write('<html><body style="font-family:sans-serif;padding:32px;"><p>Generating official daycare archive…</p></body></html>');
+      printWindow.document.close();
+    }
     try {
       const data = await portalApi.exportDaycareData();
       if (format === 'pdf') {
-        printDaycareRecords(data);
+        printDaycareRecords(data, printWindow);
+        setExportNotice('Complete printable PDF archive opened.');
       } else {
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+        const json = JSON.stringify(data, null, 2);
+        const blob = new Blob([json], { type: "application/json;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
         a.download = `${data.daycare?.slug || 'daycare'}_full_archive_${new Date().toISOString().slice(0, 10)}.json`;
+        a.style.display = "none";
+        document.body.appendChild(a);
         a.click();
-        URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        setExportNotice(`Downloaded ${a.download}`);
       }
     } catch (err) {
-      setError(apiError(err));
+      if (printWindow && !printWindow.closed) {
+        try { printWindow.close(); } catch {}
+      }
+      setExportError(apiError(err));
     } finally {
       setExporting(false);
     }
@@ -376,7 +445,7 @@ export function DaycareSubscription() {
         <p>
           You have full ownership of your daycare records. You can download and archive your entire dataset (students, guardians, staff directory, and financial records) at any time.
         </p>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
           <Button variant="secondary" disabled={exporting} onClick={() => void handleExportData('pdf')}>
             {exporting ? 'Generating Report…' : 'Print / Save Complete PDF Records'}
           </Button>
@@ -384,6 +453,8 @@ export function DaycareSubscription() {
             {exporting ? 'Exporting Archive…' : 'Download JSON Data Archive'}
           </Button>
         </div>
+        {exportError && <p role="alert" className="j-error" style={{ marginBottom: 14 }}>{exportError}</p>}
+        {exportNotice && <p role="status" style={{ marginBottom: 14, color: '#065F46', fontWeight: 600 }}>{exportNotice}</p>}
 
         <div style={{ borderTop: '1px solid #eeece6', paddingTop: 16 }}>
           <h4 style={{ margin: '0 0 6px 0', fontSize: 15 }}>Subscription Cancellation &amp; Offboarding</h4>

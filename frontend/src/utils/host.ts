@@ -13,11 +13,6 @@ const FALLBACK_HOST = 'ankelba-api.onrender.com';
  */
 export const getDevServerHost = (): string => {
   if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.location?.hostname) {
-      const host = window.location.hostname;
-      if (host === 'localhost' || host === '127.0.0.1') return 'localhost';
-      return host;
-    }
     return 'localhost';
   }
 
@@ -26,7 +21,7 @@ export const getDevServerHost = (): string => {
     return process.env.EXPO_PUBLIC_LAN_HOST;
   }
 
-  // 1. In modern Expo Go, hostUri contains the exact IP Metro runs on (e.g. "192.168.8.104:8081")
+  // 1. In modern Expo Go, hostUri contains the exact IP Metro runs on
   const hostUri = Constants?.expoConfig?.hostUri 
     || (Constants as any)?.manifest2?.extra?.expoGo?.debuggerHost 
     || (Constants as any)?.manifest?.debuggerHost;
@@ -55,17 +50,25 @@ export const getDevServerHost = (): string => {
     }
   }
 
-  return FALLBACK_HOST;
+  return 'localhost';
 };
 
 /**
  * Resolves the backend API base URL dynamically.
  */
 export const getApiBaseUrl = (): string => {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location?.hostname) {
+      const host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1') {
+        return 'http://localhost:5000/api';
+      }
+    }
+  }
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
-  return 'https://ankelba-api.onrender.com/api';
+  return 'http://localhost:5000/api';
 };
 
 /**

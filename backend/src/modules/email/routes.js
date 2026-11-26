@@ -17,6 +17,10 @@ router.get('/status', require('../../middleware/auth'), async (req, res, next) =
 });
 router.post('/request-code', validate(Joi.object({ email: Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(255).required(),
   purpose: Joi.string().valid('reset', 'verify').default('reset'), account_type: Joi.string().valid('daycare', 'platform').default('daycare') })), action(service.request));
-router.post('/confirm-code', validate(Joi.object({ request_id: Joi.string().uuid().required(), code: Joi.string().pattern(/^\d{6}$/).required(),
-  new_password: Joi.string().min(12).max(72) })), action(service.confirm));
+router.post('/confirm-code', validate(Joi.object({
+  request_id: Joi.string().uuid().optional(),
+  email: Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(255).optional(),
+  code: Joi.string().pattern(/^\d{6}$/).required(),
+  new_password: Joi.string().min(12).max(72)
+}).or('request_id', 'email')), action(service.confirm));
 module.exports = router;

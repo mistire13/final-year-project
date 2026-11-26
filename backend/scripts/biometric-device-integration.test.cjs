@@ -126,25 +126,36 @@ test('Biometric device management: slots, R307S enrollment, and pickup identific
     const slotsAfter = await biometricService.getAvailableSlots(admin);
     assert.deepEqual(slotsAfter.occupied_slots, [5]);
     assert.equal(slotsAfter.next_slot, 1); // 1 is still free
+    await assert.rejects(biometricService.enroll({guardian_link_id:linkB.id,slot_id:5,device_id:'R307S'},admin), {statusCode:409});
+    // Legacy numeric records reserve the same slot as modern JSON records.
+    await db('biometric_references').where({id:enrolledA.id}).update({reference_data:'5'});
+    assert.deepEqual((await biometricService.getAvailableSlots(admin)).occupied_slots,[5]);
+    await assert.rejects(biometricService.enroll({guardian_link_id:linkB.id,slot_id:5},admin), {statusCode:409});
+    await assert.rejects(biometricService.enroll({guardian_link_id:linkB.id,slot_id:7,reference_data:'{"slot_id":5}'},admin), {statusCode:422});
+    await db('users').where({id:admin.id}).update({status:'suspended'});
+    await assert.rejects(biometricService.enroll({guardian_link_id:linkB.id,slot_id:7},admin), {statusCode:403});
+    await db('users').where({id:admin.id}).update({status:'active'});
 
-    // 4. Test identification by slot
-    // Parent A scans slot 5 for Child A -> authorized
-    const identifyOk = await biometricService.identifyGuardianBySlot(childA.id, 5, admin);
-    assert.equal(identifyOk.matched, true);
-    assert.equal(identifyOk.authorized, true);
-    assert.equal(identifyOk.guardian.name, 'Abebe Parent');
-    assert.equal(identifyOk.guardian.relationship, 'Father');
-
-    // Parent A scans slot 5 for Child B -> NOT authorized (Parent A cannot pick up Child B)
-    const identifyDenied = await biometricService.identifyGuardianBySlot(childB.id, 5, admin);
-    assert.equal(identifyDenied.matched, true);
-    assert.equal(identifyDenied.authorized, false);
-    assert.ok(identifyDenied.reason.includes('not an authorized pickup contact'));
-
-    // Unknown slot 99 -> not matched
-    const identifyUnknown = await biometricService.identifyGuardianBySlot(childA.id, 99, admin);
-    assert.equal(identifyUnknown.matched, false);
-    assert.equal(identifyUnknown.authorized, false);
+    // A browser-supplied slot can suggest a guardian, never prove a scan.
+    for (const plan of ['standard','premium']) {
+      await db('daycares').where({id:daycare.id}).update({subscription_plan:plan});
+      const found = await biometricService.identifyGuardianBySlot(childA.id,5,admin);
+      assert.equal(found.candidate.id,parentA.id);
+      assert.equal(found.requires_manual_verification,true);
+      assert.equal(found.authorized,undefined);
+    }
+    assert.equal((await biometricService.identifyGuardianBySlot(childB.id,5,admin)).candidate,null);
+    assert.equal((await biometricService.identifyGuardianBySlot(childA.id,99,admin)).candidate,null);
+    const [ambiguous] = await db('biometric_references').insert({guardian_link_id:linkB.id,user_id:parentB.id,reference_data:JSON.stringify({slot_id:5}),enrolled_by:admin.id,active:true}).returning('*');
+    assert.equal((await biometricService.identifyGuardianBySlot(childA.id,5,admin)).candidate,null);
+    await db('users').where({id:parentB.id}).update({status:'suspended'});
+    assert.equal((await biometricService.identifyGuardianBySlot(childA.id,5,admin)).candidate,null, 'inactive users still reserve their physical slots');
+    await db('users').where({id:parentB.id}).update({status:'active'});
+    await db('biometric_references').where({id:ambiguous.id}).delete();
+    await db('guardian_links').where({id:linkA.id}).update({pickup_authorized:false});
+    assert.equal((await biometricService.identifyGuardianBySlot(childA.id,5,admin)).candidate,null);
+    await db('guardian_links').where({id:linkA.id}).update({pickup_authorized:true});
+    await assert.rejects(biometricService.verify({guardian_link_id:linkA.id,match_score:1},admin), {statusCode:503});
 
     // 5. Check in Child A first so checkout is allowed
     await db('attendance').insert({
@@ -154,22 +165,34 @@ test('Biometric device management: slots, R307S enrollment, and pickup identific
       daycare_id: daycare.id,
     });
 
-    // 6. Complete biometric checkout for Child A
-    const checkoutResult = await portalService.checkout({
-      child_id: childA.id,
-      method: 'biometric',
-      guardian_user_id: parentA.id,
-      reason: 'Biometric scan verified at front desk via R307S (Slot #5)',
-      match_score: 0.95,
-    }, admin);
-
-    assert.equal(checkoutResult.attendance.event_type, 'checkout');
-    assert.equal(checkoutResult.verification.result, 'success');
-    assert.equal(checkoutResult.verification.method, 'biometric');
+    // A score alone cannot pick a guardian; the reported slot must be uniquely linked.
+    await assert.rejects(portalService.checkout({child_id:childA.id,method:'biometric',guardian_user_id:parentA.id,reason:'Claimed scanner result',match_score:1},admin), {statusCode:422});
+    await assert.rejects(portalService.checkout({child_id:childA.id,method:'biometric',guardian_user_id:parentA.id,slot_id:99,reason:'Claimed scanner result'},admin), {statusCode:403});
+    assert.equal(await db('attendance').where({child_id:childA.id,event_type:'checkout'}).first(),undefined);
+    for (const [index, plan] of ['standard','premium'].entries()) {
+      await db('daycares').where({id:daycare.id}).update({subscription_plan:plan});
+      if (index) await db('attendance').insert({child_id:childA.id,recorded_by:admin.id,event_type:'checkin',daycare_id:daycare.id});
+      const pickup = await portalService.checkout({child_id:childA.id,method:'biometric',guardian_user_id:parentA.id,slot_id:5,reason:'Fingerprint scan reported at desk'},admin);
+      assert.equal(pickup.verification.result,'success');
+      assert.equal(pickup.verification.method,'biometric');
+    }
+    await db('attendance').insert({child_id:childA.id,recorded_by:admin.id,event_type:'checkin',daycare_id:daycare.id});
+    const checkoutResult = await portalService.checkout({child_id:childA.id,method:'manual',guardian_user_id:parentA.id,identity_confirmed:true,reason:'Photo identity checked at front desk'},admin);
+    assert.equal(checkoutResult.verification.result, 'manual_fallback');
 
     // Verify audit log
     const auditLogs = await db('audit_logs')
       .where({ daycare_id: daycare.id, action: 'PICKUP_COMPLETED' });
     assert.ok(auditLogs.length >= 1);
+    await assert.rejects(biometricService.enroll({guardian_link_id:linkB.id,slot_id:7,recover_existing:true},admin), {statusCode:422});
+    await assert.rejects(biometricService.enroll({guardian_link_id:linkB.id,slot_id:5,recover_existing:true,identity_confirmed:true},admin), {statusCode:409});
+    const restored = await biometricService.enroll({guardian_link_id:linkB.id,slot_id:7,recover_existing:true,identity_confirmed:true},admin);
+    assert.equal(restored.user_id,parentB.id);
+    await assert.rejects(biometricService.enroll({guardian_link_id:linkB.id,slot_id:8,recover_existing:true,identity_confirmed:true},admin), {statusCode:409});
+    const recoveredAudit = await db('audit_logs').where({daycare_id:daycare.id,action:'BIOMETRIC_LINK_RECOVERED'}).first();
+    assert.ok(recoveredAudit);
+    const concurrent = await Promise.allSettled([linkA, linkB].map(link => biometricService.enroll({guardian_link_id:link.id,slot_id:6,device_id:'R307S'},admin)));
+    assert.equal(concurrent.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(concurrent.filter(result => result.status === 'rejected' && result.reason.statusCode === 409).length, 1);
   });
 });

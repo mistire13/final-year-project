@@ -223,8 +223,8 @@ export function CaregiverChatScreen({ navigation, route }: any) {
             <TextInput
               accessibilityLabel="Message"
               placeholder={isOffice ? "Ask the office a question…" : "Message caregiver…"}
-              placeholderTextColor="#9EA3AC"
-              style={[s.input, { flex: 1 }]}
+              placeholderTextColor="#6B7280"
+              style={[s.input, { flex: 1, color: "#111827" }]}
               value={input}
               onChangeText={changeInput}
               onSubmitEditing={handleSend}
@@ -321,7 +321,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
                   shadowRadius: 2,
                 }}
               >
-                <Text size={14} color={isMine ? "#FFFFFF" : "#323842"} style={{ lineHeight: 20, flexShrink: 1 }}>
+                <Text size={14} color={isMine ? "#FFFFFF" : "#111827"} style={{ lineHeight: 20, flexShrink: 1 }}>
                   {m.body}
                 </Text>
               </View>

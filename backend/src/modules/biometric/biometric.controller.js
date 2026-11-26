@@ -16,7 +16,7 @@ const enroll = async (req, res, next) => {
 
 const getSlots = async (req, res, next) => {
   try {
-    const result = await svc.getAvailableSlots(req.user);
+    const result = await svc.getAvailableSlots(req.user, req.query.guardian_link_id);
     res.json(result);
   } catch (e) {
     next(e);
@@ -50,10 +50,20 @@ const getGuardianBiometric = async (req, res, next) => {
   }
 };
 
+const revokeGuardianBiometric = async (req, res, next) => {
+  try {
+    const result = await svc.revokeGuardianBiometric(req.params.id, req.user, req.body);
+    res.json(result);
+  } catch (e) {
+    next(e);
+  }
+};
+
 module.exports = {
   enroll,
   getSlots,
   identify,
   verify,
   getGuardianBiometric,
+  revokeGuardianBiometric,
 };

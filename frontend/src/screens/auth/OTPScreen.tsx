@@ -43,8 +43,10 @@ export function OTPScreen({ navigation, route }: any) {
     setError("");
 
     try {
-      await apiClient.post(requestId ? '/email/confirm-code' : '/auth/reset-password', {
-        ...(requestId ? { request_id: requestId, code: trimmedToken } : { token: trimmedToken }),
+      await apiClient.post('/email/confirm-code', {
+        ...(requestId ? { request_id: requestId } : {}),
+        ...(initialEmail ? { email: initialEmail.trim().toLowerCase() } : {}),
+        code: trimmedToken,
         new_password: newPassword,
       });
 

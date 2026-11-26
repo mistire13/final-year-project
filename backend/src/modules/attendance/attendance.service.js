@@ -56,9 +56,20 @@ const getChildAttendance = async (childIdParam, query = {}, user) => {
 
   const { rows } = await db.query(
     `SELECT a.id, a.child_id, a.event_type, a.event_time, a.notes,
-            u.name AS recorded_by_name
+            u.name AS recorded_by_name,
+            COALESCE(gu.name, pg.name) AS picked_up_by_name,
+            COALESCE(gl.relationship, pg.relationship, 'Authorized Guardian') AS pickup_relationship,
+            vu.name AS verified_by_name,
+            gve.method AS checkout_method,
+            gve.result AS verification_result,
+            gve.manual_reason AS verification_reason
      FROM attendance a
      JOIN users u ON u.id = a.recorded_by
+     LEFT JOIN guardian_verification_events gve ON gve.attendance_id = a.id
+     LEFT JOIN users gu ON gu.id = gve.guardian_user_id
+     LEFT JOIN pickup_guardians pg ON pg.id = gve.pickup_guardian_id
+     LEFT JOIN guardian_links gl ON gl.child_id = a.child_id AND gl.user_id = gve.guardian_user_id
+     LEFT JOIN users vu ON vu.id = gve.verified_by
      WHERE a.child_id = $1
        AND ($2::timestamptz IS NULL OR a.event_time >= $2::timestamptz)
        AND ($3::timestamptz IS NULL OR a.event_time <= $3::timestamptz)

@@ -5,6 +5,7 @@
  * SRS Refs: FR-ECM-01–16
  */
 const { Joi } = require("../../middleware/validator");
+const productImage = require("../users/portrait.schema");
 
 const createProductSchema = Joi.object({
   name: Joi.string().max(200).required(),
@@ -13,7 +14,7 @@ const createProductSchema = Joi.object({
   category_id: Joi.number().integer().allow(null),
   stock_qty: Joi.number().integer().min(0).default(0),
   available: Joi.boolean().default(true),
-  image_url: Joi.string().allow(null, ""),
+  image_url: productImage,
 });
 
 const updateProductSchema = Joi.object({
@@ -24,7 +25,7 @@ const updateProductSchema = Joi.object({
   category_id: Joi.number().integer().allow(null),
   stock_qty: Joi.number().integer().min(0),
   available: Joi.boolean(),
-  image_url: Joi.string().allow(null, ""),
+  image_url: productImage,
 }).min(1);
 
 const crypto = require("crypto");

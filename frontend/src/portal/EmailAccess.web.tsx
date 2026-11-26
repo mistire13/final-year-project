@@ -26,7 +26,7 @@ export default function EmailAccess({ purpose }: { purpose: 'reset' | 'verify' }
   });
   const verify = () => perform(async () => {
     if (purpose === 'reset' && password !== confirm) throw Error('Passwords must match.');
-    const { data } = await publicClient.post('/email/confirm-code', { request_id: requestId, code, ...(purpose === 'reset' ? { new_password: password } : {}) });
+    const { data } = await publicClient.post('/email/confirm-code', { request_id: requestId, email: email.trim().toLowerCase(), code, ...(purpose === 'reset' ? { new_password: password } : {}) });
     setPassword(''); setConfirm(''); setCode(''); setDone(true); setMessage(data.message);
   });
   return <main className="ankelba-portal email-access">

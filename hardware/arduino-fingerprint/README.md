@@ -1,6 +1,6 @@
 # Arduino fingerprint reader prototype
 
-This sketch is a starting point for testing a fingerprint reader for Ankelba. It enrolls a fingerprint in the sensor's own storage and can report the stored slot that matches a subsequent scan. It does **not** connect the reader to Ankelba or authorize a child pickup. The sensor's slot number is not a guardian ID, and a match alone does not establish that someone is authorized to collect a particular child.
+This sketch supports the Ankelba web portal's experimental USB scanner connection. It enrolls a fingerprint in the sensor's own storage and reports the slot that matches a subsequent scan. The portal can use the reported slot to look up an authorized guardian and confirm pickup. The sensor's slot number is not a guardian ID, and a match alone does not establish authorization.
 
 ## Hardware assumed
 
@@ -26,6 +26,14 @@ Disconnect power before wiring. Do not rely on wire colors: confirm the pinout f
 3. Select the correct board and processor under **Tools > Board** and, for Nano boards, **Tools > Processor**. Select the Arduino's port under **Tools > Port**.
 4. Connect the wired sensor and upload the sketch. Open **Tools > Serial Monitor** at **115200 baud** and set the line ending to **Newline**. Close other programs that may be using the serial port. The sensor-side UART is configured separately at 57600 baud and uses the sensor's default password and address.
 
+## Using the web portal
+
+Close Arduino Serial Monitor and any other program using the port. Open the daycare portal in desktop Chrome or Edge over HTTPS, or use `localhost` for local development. Sign in as daycare staff, select **Connect Scanner**, and choose the Arduino's serial port in the browser dialog. The portal sends `STATUS` at 115200 baud and shows the scanner as ready only after the sensor responds. If more than one previously authorized port is present, choose the scanner explicitly.
+
+An administrator can open **Guardian verification** and select **Enroll fingerprint** for an active, approved guardian. Enrollment asks the adult to place, lift, and place the same finger again. If the sensor reports that a suggested slot is occupied, the portal suggests another slot; it does not delete the existing fingerprint. If a scan may have been stored but the database save did not finish, reconcile the sensor slot before trying again.
+
+To recover a fingerprint already stored on the sensor, an administrator can open the correct guardian's enrollment dialog, choose **Scan existing fingerprint**, have that adult scan the previously enrolled finger, verify the adult's identity, and explicitly confirm **Link scanned fingerprint**. This records the matched slot against the selected account without storing or deleting a sensor template. Recovery refuses to replace a different active slot or assign a slot belonging to a different guardian. Never guess which adult owns an occupied slot.
+
 ## Try enrollment and matching
 
 Use a consenting adult's test finger and an unused sensor slot; the project does not enroll children's fingerprints. The sensor stores the reference in its own memory, so record which person and sensor each slot belongs to in a secure administrative process; do not put names, child details, or other personal data into serial commands or logs. The sketch checks for an occupied slot and refuses to overwrite it. Sensors that do not support the required index-table command cannot enroll with this sketch. Only one controller should access the sensor at a time; the slot check and store are not an atomic operation.
@@ -42,6 +50,8 @@ For a first test, check status, enroll a test finger, scan the same finger, and 
 
 ## Before using this for pickup
 
-This is a hardware prototype, not a completed safety system. The existing standalone biometric verification service currently returns unavailable until a device provider is configured. An integration still needs to securely associate the **specific device and sensor slot** with an active, authorized guardian, ensure that guardian is authorized for the specific child and daycare, link a fresh scan to the active pickup request, and perform the existing audited pickup workflow. It also needs secure provisioning and an authenticated, replay-resistant channel: ordinary Arduino USB serial messages can be forged or replayed, and a slot number or sensor confidence value is not proof by itself.
+This is a hardware prototype, not a completed safety system. Fingerprint pickup relies on a slot reported by the browser. The server checks the active guardian, unique slot, child, daycare and staff permissions, but neither the Arduino's serial messages nor the browser's claim are authenticated: someone able to forge a request can supply a slot without scanning. It cannot prove a fresh scan or securely identify the particular sensor. Deployments need a trusted device provider with secure provisioning and an authenticated, replay-resistant channel before relying on a fingerprint alone for child release. Use an independently checked manual identity procedure until then. The separate `/biometric/verify` endpoint remains unavailable because it does not have trusted scan evidence.
+
+The enrollment API accepts the guardian link and scanner slot metadata; it does not accept fingerprint templates or raw `reference_data`. Existing stored records are retained. The current web workflow supports the existing 1–300 slot range; confirming the scanner's physical capacity or changing devices requires reconciliation of existing slots.
 
 Protect the sensor and its stored templates, restrict enrollment and deletion to authorized staff, and plan for consent, retention, revocation, device replacement and an approved manual identity-check fallback. Validate the complete setup with the actual board and sensor, including false matches, failed scans, disconnection and restarts, before considering any real-world use. No real child should be released on the basis of this prototype alone.

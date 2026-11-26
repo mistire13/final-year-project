@@ -17,6 +17,7 @@ const safeWrites = [
   ['PATCH', /^\/api\/portal\/assignments\/\d+\/revoke\/?$/],
   ['POST', /^\/api\/attendance\/?$/],
   ['POST', /^\/api\/biometric\/verify\/?$/],
+  ['POST', /^\/api\/biometric\/identify\/?$/],
   ['POST', /^\/api\/health\/?$/],
   ['PATCH', /^\/api\/health\/\d+\/notify\/?$/],
   ['POST', /^\/api\/(?:communication\/)?alerts\/?$/],

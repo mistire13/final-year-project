@@ -40,6 +40,7 @@ async function pickupChild(childId,user) {return transaction(async client=>{
  if(!child)throw failure('Child not found.',404);
  await assertScope(client,user,child,'pickup');
  if(child.enrollment_status!=='active')throw failure('Active child not found.',404);
+ delete child.registration_details;
  return child;
 });}
 async function saveDuty(body,user) {
@@ -97,27 +98,18 @@ async function checkout(body,user) {return transaction(async client=>{
  const error=transitionError(previous?.event_type,'checkout');if(error)throw failure(error,409);
 
  if(body.method==='biometric') {
-  if(!guardian.link_id && !body.guardian_user_id) {
-    throw failure('Biometric verification requires an enrolled adult guardian account. Use manual fallback.', 400);
-  }
-  const [reference]=await queryRows(client,
-    "SELECT br.* FROM biometric_references br WHERE (br.guardian_link_id=$1 OR br.user_id=$2) AND br.active=TRUE LIMIT 1",
-    [guardian.link_id, guardian.user_id || body.guardian_user_id]
-  );
-  if(!reference) {
-    throw failure('No active biometric enrollment found for this guardian. Complete enrollment first or use the approved manual check.', 400);
-  }
-  const score = typeof body.match_score === 'number' ? body.match_score : 0.95;
-  if(score < 0.85 || body.match_failed === true) {
-    await queryRows(client,
-      "INSERT INTO guardian_verification_events(child_id,guardian_user_id,pickup_guardian_id,verified_by,result,method,manual_reason,daycare_id) VALUES($1,$2,$3,$4,'failed','biometric',$5,$6)",
-      [child.id,guardian.user_id||body.guardian_user_id||null,null,user.id,body.reason||'Biometric scan match failed',child.daycare_id]
-    );
-    throw failure('Biometric verification failed. Please try again or use the approved manual identity check.', 403);
-  }
+  if(!guardian.user_id || !Number.isInteger(body.slot_id) || body.slot_id<1 || body.slot_id>300)throw failure('A registered guardian and fingerprint slot are required.',422);
+  if(typeof body.reason!=='string'||body.reason.trim().length<12)throw failure('Record the fingerprint pickup reason.');
+  // The scanner is controlled by the browser. This binds the claimed slot to
+  // an authorized guardian, but is not cryptographic proof of a live scan.
+  await client.query('SELECT pg_advisory_xact_lock($1, $2)',[child.daycare_id,17123]);
+  const references=await queryRows(client,'SELECT br.user_id,br.reference_data FROM biometric_references br JOIN users u ON u.id=br.user_id WHERE u.daycare_id=$1 AND br.active=TRUE FOR SHARE OF br',[child.daycare_id]);
+  const {storedSlot}=require('../biometric/biometric.service');
+  const owners=new Set(references.filter(ref=>storedSlot(ref.reference_data)===body.slot_id).map(ref=>ref.user_id));
+  if(owners.size!==1 || !owners.has(guardian.user_id))throw failure('The fingerprint slot is not uniquely linked to this authorized guardian. Verify manually or review enrollment.',403);
   const [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);
-  const [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,pickup_guardian_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,$4,'success','biometric',$5,$6,$7) RETURNING id,verified_at,result,method",[child.id,guardian.user_id||body.guardian_user_id||null,null,user.id,attendance.id,body.reason||'Biometric scan verified at front desk',child.daycare_id]);
-  await audit(client,actor,'PICKUP_COMPLETED','attendance',attendance.id,{child_id:child.id,guardian_user_id:guardian.user_id||body.guardian_user_id||null,pickup_guardian_id:null,guardian_name:guardian.name,verification_id:verification.id,method:'biometric',match_score:score},child.daycare_id);
+  const [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,'success','biometric',$4,$5,$6) RETURNING id,verified_at,result,method",[child.id,guardian.user_id,user.id,attendance.id,body.reason.trim(),child.daycare_id]);
+  await audit(client,actor,'PICKUP_COMPLETED','attendance',attendance.id,{child_id:child.id,guardian_user_id:guardian.user_id,guardian_name:guardian.name,verification_id:verification.id,method:'biometric',slot_id:body.slot_id,evidence_source:'browser_reported_scanner'},child.daycare_id);
   return {attendance,verification};
  } else if(body.method==='manual') {
   if(body.identity_confirmed!==true||!body.reason||body.reason.trim().length<12)throw failure('Record the identity check performed and confirm the adult identity.');
@@ -138,6 +130,7 @@ async function snapshot(date,days,user,staffOnly=false) {
   const isAdmin = actor.role === 'admin';
   const duties=await queryRows(client,`SELECT * FROM front_desk_assignments WHERE ($1::integer IS NULL OR staff_id=$1) AND ($2::integer IS NULL OR daycare_id=$2) ORDER BY starts_at DESC`,[(staffOnly && !isAdmin)?actor.id:null,daycareId]);
   const children=await queryRows(client,(staffOnly && !isAdmin)?`SELECT c.* FROM children c WHERE c.enrollment_status='active' AND ($2::integer IS NULL OR c.daycare_id=$2) AND (c.caregiver_id=$1 OR EXISTS (SELECT 1 FROM front_desk_assignments d WHERE d.staff_id=$1 AND d.daycare_id=c.daycare_id AND d.status='active' AND d.starts_at<=clock_timestamp() AND d.ends_at>clock_timestamp() AND (d.can_attendance OR d.can_pickup) AND (d.group_id IS NULL OR d.group_id=c.group_id))) ORDER BY c.full_name`:`SELECT * FROM children WHERE ($1::integer IS NULL OR daycare_id=$1) ORDER BY full_name`,(staffOnly && !isAdmin)?[actor.id,daycareId]:[daycareId]);
+  if (!isAdmin) children.forEach(child => { delete child.registration_details; });
   const ids=children.map(c=>c.id);
   const userCols = await queryRows(client, "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name IN ('phone', 'title', 'qualifications', 'emergency_contact', 'shift')");
   const hasExtraCols = userCols.length > 0;

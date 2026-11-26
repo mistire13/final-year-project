@@ -890,35 +890,117 @@ const getSystemHealth = async () => {
  * Daycare admins can download their full dataset (daycare profile, staff, children, guardians, invoices, payments).
  */
 const exportDaycareData = async (daycareId) => {
-  const [daycareRes, staffRes, childrenRes, guardiansRes, invoicesRes, paymentsRes] = await Promise.all([
-    db.query(`SELECT id, name, slug, address, phone, contact_email, license_number, subscription_plan, subscription_status, subscription_ends_at, created_at FROM daycares WHERE id = $1`, [daycareId]),
-    db.query(`SELECT u.id, u.name, u.email, u.phone, r.name AS role, u.status, u.created_at FROM users u JOIN roles r ON r.id = u.role_id WHERE u.daycare_id = $1 AND r.name IN ('admin', 'caregiver', 'staff') ORDER BY r.name, u.name`, [daycareId]),
-    db.query(`SELECT c.id, c.first_name, c.last_name, c.date_of_birth, c.gender, c.enrollment_status, c.allergies, c.medical_conditions, c.emergency_contact_name, c.emergency_contact_phone, c.created_at FROM children c WHERE c.daycare_id = $1 ORDER BY c.enrollment_status, c.last_name, c.first_name`, [daycareId]),
-    db.query(`SELECT DISTINCT u.id, u.name, u.email, u.phone, gl.relationship, gl.pickup_authorized, c.first_name || ' ' || c.last_name AS child_name, c.id AS child_id FROM guardian_links gl JOIN users u ON u.id = gl.user_id JOIN children c ON c.id = gl.child_id WHERE c.daycare_id = $1 ORDER BY u.name`, [daycareId]),
-    db.query(`SELECT ci.id, ci.child_id, c.first_name || ' ' || c.last_name AS child_name, ci.amount, ci.status, ci.due_date, ci.created_at FROM child_invoices ci LEFT JOIN children c ON c.id = ci.child_id WHERE ci.daycare_id = $1 ORDER BY ci.created_at DESC`, [daycareId]).catch(() => ({ rows: [] })),
-    db.query(`SELECT cp.id, cp.child_id, c.first_name || ' ' || c.last_name AS child_name, cp.amount, cp.payment_method, cp.status, cp.created_at FROM child_payments cp LEFT JOIN children c ON c.id = cp.child_id WHERE cp.daycare_id = $1 ORDER BY cp.created_at DESC`, [daycareId]).catch(() => ({ rows: [] }))
-  ]);
+  const runScoped = async () => {
+    const tenantDb = configuredDb;
+    const [daycareRes, staffRes, childrenRes, guardiansRes, invoicesRes, paymentsRes] = await Promise.all([
+      db.query(
+        `SELECT id, name, slug, address, contact_phone, contact_phone AS phone, contact_email, license_number, subscription_plan, subscription_status, subscription_ends_at, created_at
+         FROM daycares WHERE id = $1`,
+        [daycareId]
+      ),
+      tenantDb.query(
+        `SELECT u.id, u.name, u.email, u.phone, r.name AS role, u.status, u.created_at
+         FROM users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.daycare_id = $1 AND r.name IN ('admin', 'caregiver')
+         ORDER BY r.name, u.name`,
+        [daycareId]
+      ),
+      tenantDb.query(
+        `SELECT c.id, c.full_name, c.dob, c.dob AS date_of_birth, c.gender, c.enrollment_status, c.created_at
+         FROM children c
+         WHERE c.daycare_id = $1
+         ORDER BY c.enrollment_status, c.full_name`,
+        [daycareId]
+      ),
+      tenantDb.query(
+        `SELECT DISTINCT u.id, u.name, u.email, u.phone, gl.relationship, gl.pickup_authorized, c.full_name AS child_name, c.id AS child_id
+         FROM guardian_links gl
+         JOIN users u ON u.id = gl.user_id
+         JOIN children c ON c.id = gl.child_id
+         WHERE c.daycare_id = $1
+         ORDER BY u.name`,
+        [daycareId]
+      ),
+      tenantDb.query(
+        `SELECT ci.id, ci.child_id, c.full_name AS child_name, ci.title, ci.invoice_type, ci.billing_period, ci.amount, ci.amount_paid, ci.status, ci.due_date, ci.created_at
+         FROM child_invoices ci
+         LEFT JOIN children c ON c.id = ci.child_id
+         WHERE ci.daycare_id = $1
+         ORDER BY ci.created_at DESC`,
+        [daycareId]
+      ).catch(() => ({ rows: [] })),
+      tenantDb.query(
+        `SELECT cp.id, cp.invoice_id, ci.child_id, c.full_name AS child_name, cp.amount_paid AS amount, cp.payment_method, cp.reference_code, cp.receipt_number, cp.verified_at, cp.created_at
+         FROM child_payments cp
+         LEFT JOIN child_invoices ci ON ci.id = cp.invoice_id
+         LEFT JOIN children c ON c.id = ci.child_id
+         WHERE cp.daycare_id = $1
+         ORDER BY cp.created_at DESC`,
+        [daycareId]
+      ).catch(() => ({ rows: [] }))
+    ]);
 
-  const daycare = daycareRes.rows[0];
-  if (!daycare) {
-    const err = new Error('Daycare not found');
-    err.statusCode = 404;
-    throw err;
-  }
-
-  return {
-    exported_at: new Date().toISOString(),
-    daycare,
-    staff: staffRes.rows,
-    children: childrenRes.rows,
-    guardians: guardiansRes.rows,
-    financials: {
-      invoices: invoicesRes.rows,
-      payments: paymentsRes.rows,
-      total_invoiced: invoicesRes.rows.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0),
-      total_received: paymentsRes.rows.filter(p => p.status === 'completed' || p.status === 'verified').reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0),
+    const daycare = daycareRes.rows[0];
+    if (!daycare) {
+      const err = new Error('Daycare not found');
+      err.statusCode = 404;
+      throw err;
     }
+
+    const childIds = childrenRes.rows.map(c => c.id);
+    let contactsByChild = new Map();
+    let careByChild = new Map();
+    if (childIds.length > 0) {
+      const [ecRes, ciRes] = await Promise.all([
+        tenantDb.query(`SELECT child_id, name, relationship, phone FROM emergency_contacts WHERE child_id = ANY($1::int[]) ORDER BY id`, [childIds]).catch(() => ({ rows: [] })),
+        tenantDb.query(`SELECT child_id, category, instruction_text FROM care_instructions WHERE child_id = ANY($1::int[]) ORDER BY id`, [childIds]).catch(() => ({ rows: [] })),
+      ]);
+      for (const row of ecRes.rows) {
+        if (!contactsByChild.has(row.child_id)) contactsByChild.set(row.child_id, []);
+        contactsByChild.get(row.child_id).push(row);
+      }
+      for (const row of ciRes.rows) {
+        if (!careByChild.has(row.child_id)) careByChild.set(row.child_id, []);
+        careByChild.get(row.child_id).push(row);
+      }
+    }
+
+    const enrichedChildren = childrenRes.rows.map(c => {
+      const contacts = contactsByChild.get(c.id) || [];
+      const care = careByChild.get(c.id) || [];
+      const allergies = care.filter(x => x.category === 'allergy').map(x => x.instruction_text).join('; ');
+      const medicalNotes = care.filter(x => x.category !== 'allergy').map(x => x.instruction_text).join('; ');
+      const primaryContact = contacts[0] || null;
+      return {
+        ...c,
+        emergency_contacts: contacts,
+        care_instructions: care,
+        emergency_contact_name: primaryContact?.name || null,
+        emergency_contact_phone: primaryContact?.phone || null,
+        allergies: allergies || null,
+        medical_conditions: medicalNotes || null,
+      };
+    });
+
+    return {
+      exported_at: new Date().toISOString(),
+      daycare,
+      staff: staffRes.rows,
+      children: enrichedChildren,
+      guardians: guardiansRes.rows,
+      financials: {
+        invoices: invoicesRes.rows,
+        payments: paymentsRes.rows,
+        total_invoiced: invoicesRes.rows.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0),
+        total_received: paymentsRes.rows.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0),
+      }
+    };
   };
+
+  return typeof configuredDb.withTenant === 'function'
+    ? configuredDb.withTenant(daycareId, runScoped)
+    : runScoped();
 };
 
 /**

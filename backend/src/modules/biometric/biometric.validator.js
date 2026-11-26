@@ -7,14 +7,17 @@
 const { Joi } = require('../../middleware/validator');
 
 const enrollSchema = Joi.object({
-  guardian_link_id: Joi.number().integer().required(),
-  reference_data: Joi.string().allow('', null),
-  slot_id: Joi.number().integer().min(1).max(300),
-  device_id: Joi.string().allow('', null),
-}).or('reference_data', 'slot_id');
+  guardian_link_id: Joi.number().integer().positive().required(),
+  // The Arduino retains templates; the API accepts slot metadata only.
+  reference_data: Joi.forbidden(),
+  slot_id: Joi.number().integer().min(1).max(300).required(),
+  device_id: Joi.string().trim().min(1).max(64).default('R307S'),
+  recover_existing: Joi.boolean().default(false),
+  identity_confirmed: Joi.boolean().valid(true).when('recover_existing', {is:true,then:Joi.required(),otherwise:Joi.forbidden()}),
+});
 
 const identifySchema = Joi.object({
-  child_id: Joi.number().integer().required(),
+  child_id: Joi.number().integer().positive().required(),
   slot_id: Joi.number().integer().min(1).max(300).required(),
 });
 

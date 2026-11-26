@@ -163,7 +163,7 @@ export default function SuperAdmin() {
   // Filters & Searches
   const [daycareTab, setDaycareTab] = useState<"all" | "active" | "suspended" | "pending">("all");
   const [daycareSearch, setDaycareSearch] = useState("");
-  const [userRoleFilter, setUserRoleFilter] = useState<"all" | "admin" | "caregiver" | "parent">("all");
+  const [userRoleFilter, setUserRoleFilter] = useState<"all" | "admin" | "caregiver" | "parent" | "super_admin">("all");
   const [userSearch, setUserSearch] = useState("");
   const [auditSearch, setAuditSearch] = useState("");
   const loadUserDirectory=async()=>{

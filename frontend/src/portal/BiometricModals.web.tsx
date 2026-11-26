@@ -7,11 +7,11 @@
 
 import { PickupVerification } from "./PickupVerification.web";
 import { isPortalPreviewPath } from "./previewPolicy";
-import React, { useEffect, useState } from "react";
-import { biometricSerial, SerialScannerStatus, ScanPrompt } from "../services/biometricSerial";
+import React, { useEffect, useRef, useState } from "react";
+import { biometricSerial, SerialScannerStatus, ScanPrompt, nextAvailableSlot } from "../services/biometricSerial";
 import { portalApi, apiError } from "./api";
 import { Dataset } from "./model";
-import { Badge, Button, Modal } from "./ui.web";
+import { Badge, Button, Modal, PasswordInput } from "./ui.web";
 
 const BIOMETRIC_ANIMATION_STYLES = `
 @keyframes biometricPulse {
@@ -324,17 +324,17 @@ export function BiometricStatusBadge() {
     biometricSerial.autoConnect().catch(() => {});
     return biometricSerial.subscribeStatus((next, det) => {
       setStatus(next);
-      if (det) setDetail(det);
+      setDetail(det || "");
     });
   }, []);
 
   if (!biometricSerial.isSupported()) {
     return (
       <span
-        title="Web Serial is not supported in this browser. Use Google Chrome or Microsoft Edge for USB fingerprint scanning."
+        title="Use Chrome or Edge over HTTPS or localhost for USB fingerprint scanning."
         style={{ fontSize: 13, color: "#6b7280", padding: "4px 8px", background: "#f3f4f6", borderRadius: 6 }}
       >
-        Scanner: Unsupported browser
+        Scanner unavailable · Use HTTPS / localhost
       </span>
     );
   }
@@ -345,7 +345,9 @@ export function BiometricStatusBadge() {
       if (status === "ready" || status === "busy") {
         await biometricSerial.disconnect();
       } else {
-        await biometricSerial.requestPort();
+        if (!(await biometricSerial.requestPort()) && biometricSerial.getStatus() === 'error') {
+          alert('The scanner did not respond. Check the USB connection and Arduino sketch.');
+        }
       }
     } catch (e: any) {
       alert(apiError(e));
@@ -361,7 +363,7 @@ export function BiometricStatusBadge() {
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
       <button
         onClick={handleConnect}
-        disabled={busy}
+        disabled={busy || status === "connecting" || status === "busy"}
         style={{
           display: "flex",
           alignItems: "center",
@@ -375,7 +377,7 @@ export function BiometricStatusBadge() {
           fontSize: 13,
           fontWeight: 600,
         }}
-        title={isReady ? "R307S Fingerprint Scanner Connected (Click to disconnect)" : "Click to connect USB Fingerprint Scanner"}
+        title={isReady ? "R307S Fingerprint Scanner Connected (Click to disconnect)" : detail || "Click to connect USB Fingerprint Scanner"}
       >
         <span
           style={{
@@ -393,6 +395,8 @@ export function BiometricStatusBadge() {
             ? "Scanning..."
             : status === "connecting"
             ? "Connecting..."
+            : status === "error"
+            ? "Scanner connection failed"
             : "Connect Scanner"}
         </span>
       </button>
@@ -422,6 +426,7 @@ export function BiometricEnrollModal({
     guardian_name: string;
     child_name?: string;
     registration?: boolean;
+    enrolled?: boolean;
   };
   onSuccess: () => void;
   onClose: () => void;
@@ -431,7 +436,18 @@ export function BiometricEnrollModal({
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [slotError, setSlotError] = useState<string | null>(null);
   const [slotLoadAttempt, setSlotLoadAttempt] = useState(0);
-  const [occupiedSlotId, setOccupiedSlotId] = useState<number | null>(null);
+  const databaseSlots = useRef<number[]>([]);
+  const sensorSlots = useRef(new Set<number>());
+  const slotCapacity = useRef(300);
+  const enrollmentPending = useRef(false);
+  const [guardianEnrolled, setGuardianEnrolled] = useState(Boolean(row.enrolled));
+  const [linkedSlot, setLinkedSlot] = useState<number | null>(null);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [reenrollCleared, setReenrollCleared] = useState(false);
+  const [needsReconciliation, setNeedsReconciliation] = useState(false);
+  const [occupiedSlot, setOccupiedSlot] = useState<number | null>(null);
+  const [recoverySlot, setRecoverySlot] = useState<number | null>(null);
+  const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
   const [promptText, setPromptText] = useState<string>("Checking scanner and available sensor slot...");
   const [error, setError] = useState<string | null>(null);
@@ -444,16 +460,27 @@ export function BiometricEnrollModal({
   }, []);
 
   useEffect(() => {
+    if (scannerStatus === "ready" && !enrollmentPending.current && !guardianEnrolled) {
+      const limit = Math.min(slotCapacity.current, biometricSerial.getSlotLimit() ?? 300);
+      setSlotId(nextAvailableSlot([...databaseSlots.current, ...sensorSlots.current, ...biometricSerial.getOccupiedHardwareSlots()], limit));
+    }
+  }, [scannerStatus, guardianEnrolled]);
+
+  useEffect(() => {
     let active = true;
     setSlotsLoading(true);
     setSlotError(null);
     setSlotId(null);
 
     portalApi
-      .getBiometricSlots()
+      .getBiometricSlots(row.guardian_link_id)
       .then((res) => {
         if (!active) return;
-        setSlotId(res.next_slot ?? null);
+        databaseSlots.current = res.occupied_slots;
+        slotCapacity.current = Math.min(res.capacity, 300);
+        setGuardianEnrolled(Boolean(res.guardian_enrolled));
+        setLinkedSlot(res.linked_slot ?? null);
+        setSlotId(nextAvailableSlot([...databaseSlots.current, ...sensorSlots.current, ...biometricSerial.getOccupiedHardwareSlots()], Math.min(slotCapacity.current, biometricSerial.getSlotLimit() ?? 300)));
       })
       .catch(() => {
         if (!active) return;
@@ -466,7 +493,7 @@ export function BiometricEnrollModal({
     return () => {
       active = false;
     };
-  }, [slotLoadAttempt]);
+  }, [slotLoadAttempt, row.guardian_link_id]);
 
   const visibleError = slotError || error;
   const slotLabel = slotsLoading
@@ -475,28 +502,98 @@ export function BiometricEnrollModal({
       ? "Unavailable"
       : slotId
         ? `#${slotId}`
-        : "Sensor full";
+        : "No database slots";
   const idlePrompt = slotsLoading
     ? "Checking scanner and available sensor slot..."
     : slotError
       ? "Fingerprint slots are unavailable. Retry the slot check."
-      : !slotId
-        ? "No fingerprint slots are available on this sensor."
-        : scannerStatus === "ready"
-          ? "Ready: click Start Enrollment to begin 2-phase scanning."
-          : "Connect the USB scanner to begin enrollment.";
+      : guardianEnrolled
+        ? `An active fingerprint is already enrolled${linkedSlot ? ` (Slot #${linkedSlot})` : ""}. Enter your administrator password to delete the old fingerprint and enroll a new one.`
+        : reenrollCleared
+          ? "Old fingerprint deleted. Place the new finger on the scanner and click Start 2-Phase Enrollment."
+          : !slotId
+            ? "No fingerprint slots are available in the database."
+            : scannerStatus === "ready"
+              ? "Ready: click Start Enrollment to begin 2-phase scanning."
+              : "Connect the USB scanner to begin enrollment.";
+
+  const handleConfirmReenrollDelete = async () => {
+    if (enrollmentPending.current) return;
+    if (!adminPassword) {
+      setError("Enter your administrator password to delete the old fingerprint and re-enroll.");
+      return;
+    }
+    if (scannerStatus !== "ready") {
+      setError("Connect the USB scanner first so the old fingerprint can be cleared from the sensor before enrolling a new one.");
+      return;
+    }
+    enrollmentPending.current = true;
+    setBusy(true);
+    setError(null);
+    setPromptText("Verifying administrator password and removing old fingerprint...");
+    try {
+      const revoked = await portalApi.revokeGuardianBiometric(row.guardian_link_id, adminPassword);
+      const freedSlot = revoked.slot_id ?? linkedSlot;
+      if (freedSlot && scannerStatus === "ready") {
+        await biometricSerial.deleteSlot(freedSlot);
+        sensorSlots.current.delete(freedSlot);
+        biometricSerial.markSlotCleared(freedSlot);
+      }
+      databaseSlots.current = databaseSlots.current.filter((s) => s !== freedSlot);
+      setGuardianEnrolled(false);
+      setLinkedSlot(null);
+      setAdminPassword("");
+      setReenrollCleared(true);
+      const next = freedSlot ?? nextAvailableSlot(
+        [...databaseSlots.current, ...sensorSlots.current, ...biometricSerial.getOccupiedHardwareSlots()],
+        Math.min(slotCapacity.current, biometricSerial.getSlotLimit() ?? 300),
+      );
+      setSlotId(next);
+      setPromptText(
+        `Old fingerprint deleted${freedSlot ? ` (Slot #${freedSlot} cleared)` : ""}. Click Start 2-Phase Enrollment to register the new finger.`,
+      );
+    } catch (e: any) {
+      setError(apiError(e));
+      setPromptText("Could not remove the existing fingerprint.");
+    } finally {
+      enrollmentPending.current = false;
+      setBusy(false);
+    }
+  };
 
   const handleStartEnroll = async () => {
+    if (enrollmentPending.current || needsReconciliation) return;
     if (!slotId) {
       setError("No available slot on the sensor.");
       return;
     }
+    enrollmentPending.current = true;
     setEnrolling(true);
     setError(null);
-    setOccupiedSlotId(null);
-    setPromptText("👉 Step 1: Place parent's finger firmly on the optical sensor...");
-
+    setPromptText("Checking your staff session before enrollment...");
+    let sensorStored = false;
+    let scannerStarted = false;
     try {
+      const user = await portalApi.session();
+      if (!user || user.role !== "admin") {
+        setError("Your administrator session is no longer valid. Sign in again before enrolling a fingerprint.");
+        setPromptText("Sign in again to continue.");
+        return;
+      }
+      const slots = await portalApi.getBiometricSlots(row.guardian_link_id);
+      if (typeof slots.guardian_enrolled !== "boolean") throw Error("Restart the updated backend before enrolling.");
+      if (slots.guardian_enrolled) {
+        setError(`This guardian already has an enrollment${slots.linked_slot ? ` in slot #${slots.linked_slot}` : ""}. Use Scan existing fingerprint to check it before creating another template.`);
+        return;
+      }
+      databaseSlots.current = slots.occupied_slots;
+      if (slots.occupied_slots.includes(slotId)) {
+        setSlotLoadAttempt(attempt => attempt + 1);
+        throw Error("This slot was assigned while the dialog was open. Retry with the refreshed slot.");
+      }
+      setOccupiedSlot(null);
+      scannerStarted = true;
+      setPromptText("👉 Step 1: Place parent's finger firmly on the optical sensor...");
       const result = await biometricSerial.enroll(slotId, (prompt: ScanPrompt) => {
         if (prompt === "PLACE_FINGER") {
           setPromptText("👉 Step 1: Place finger on the optical sensor...");
@@ -509,9 +606,13 @@ export function BiometricEnrollModal({
 
       if (!result.success) {
         if (result.error?.includes("SLOT_OCCUPIED")) {
-          setOccupiedSlotId(slotId);
+          setOccupiedSlot(slotId);
+          sensorSlots.current.add(slotId);
+          biometricSerial.markSlotOccupied(slotId);
+          const next = nextAvailableSlot([...databaseSlots.current, ...sensorSlots.current, ...biometricSerial.getOccupiedHardwareSlots()], Math.min(slotCapacity.current, biometricSerial.getSlotLimit() ?? 300));
+          setSlotId(next);
           setError(
-            `Sensor slot #${slotId} still contains a fingerprint from before the database reset. Clear that stale sensor slot before enrolling again.`,
+            `Sensor slot #${slotId} is occupied. Use "Scan existing fingerprint" if this finger is already stored on the sensor, or use ${next ? `slot #${next}` : "another slot"} for a different finger.`,
           );
           setPromptText(`Slot #${slotId} is occupied on the R307S sensor.`);
           return;
@@ -522,17 +623,25 @@ export function BiometricEnrollModal({
       }
 
       setPromptText("Saving biometric reference in database...");
+      sensorStored = true;
       setBusy(true);
 
-      // Save to database
       await portalApi.enrollBiometricDevice(row.guardian_link_id, slotId);
 
       setCompleted(true);
       setPromptText(`🎉 Success! Fingerprint enrolled into Slot #${slotId} for ${row.guardian_name}.`);
     } catch (e: any) {
-      setError(apiError(e));
+      if (!scannerStarted) {
+        setError(`Could not check your session. No fingerprint was enrolled. ${apiError(e)}`);
+        setPromptText("Check your connection and try again.");
+        return;
+      }
+      setNeedsReconciliation(true);
+      const sessionHelp = e.response?.status === 401 ? " Sign in again before reconciling the slot." : "";
+      setError(sensorStored ? `The scanner stored slot #${slotId}, but the account record was not saved. Reconcile the sensor slot before retrying.${sessionHelp} ${apiError(e)}` : `The scanner did not confirm the outcome for slot #${slotId}. Check the sensor before retrying.${sessionHelp} ${apiError(e)}`);
       setPromptText("Error during enrollment.");
     } finally {
+      enrollmentPending.current = false;
       setEnrolling(false);
       setBusy(false);
     }
@@ -540,57 +649,114 @@ export function BiometricEnrollModal({
 
   const handleConnect = async () => {
     try {
-      await biometricSerial.requestPort();
+      if (!(await biometricSerial.requestPort()) && biometricSerial.getStatus() === "error") {
+        setError("The selected device did not respond. Check the R307S, wiring, and Arduino sketch.");
+      }
     } catch (e: any) {
       setError(apiError(e));
     }
   };
 
-  const handleClearOccupiedSlot = async () => {
-    if (!occupiedSlotId || occupiedSlotId !== slotId) return;
-    const confirmed = window.confirm(
-      `Clear fingerprint sensor slot #${occupiedSlotId}? This permanently removes the old fingerprint stored in that hardware slot.`,
-    );
-    if (!confirmed) return;
+  const clearOccupiedSlot = async () => {
+    if (occupiedSlot === null || enrollmentPending.current) return;
+    const targetSlot = occupiedSlot;
+    enrollmentPending.current = true;
+    setBusy(true);
+    try {
+      const user = await portalApi.session();
+      if (!user || user.role !== "admin") throw Error("Sign in as an administrator before clearing a test fingerprint.");
+      const slots = await portalApi.getBiometricSlots(row.guardian_link_id);
+      if (typeof slots.guardian_enrolled !== "boolean") throw Error("Restart the updated backend before clearing a slot.");
+      if (slots.occupied_slots.includes(targetSlot)) throw Error(`Slot #${targetSlot} is linked to a guardian in this daycare. Review that enrollment before clearing it.`);
+      const approved = window.confirm(`Permanently erase fingerprint slot #${targetSlot} from the connected sensor? This shared sensor may contain fingerprints used by other daycares. Erasing this slot affects all of them, and their saved account links may become stale. Only continue if you know this is a disposable test fingerprint. The adult must enroll again afterward.`);
+      if (!approved) return;
+      await biometricSerial.deleteSlot(targetSlot);
+      sensorSlots.current.delete(targetSlot);
+      biometricSerial.markSlotCleared(targetSlot);
+      setOccupiedSlot(null);
+      setSlotId(targetSlot);
+      setError(null);
+      setPromptText(`Test slot #${targetSlot} was cleared. Start enrollment to reuse it.`);
+    } catch (e) {
+      setError(apiError(e));
+    } finally {
+      enrollmentPending.current = false;
+      setBusy(false);
+    }
+  };
 
+  const scanExisting = async () => {
+    if (enrollmentPending.current) return;
+    enrollmentPending.current = true;
+    setEnrolling(true);
+    setError(null);
+    setOccupiedSlot(null);
+    setRecoverySlot(null);
+    setRecoveryConfirmed(false);
+    try {
+      const user = await portalApi.session();
+      if (!user || user.role !== "admin") throw Error("Sign in as an administrator before recovering an enrollment.");
+      const slots = await portalApi.getBiometricSlots(row.guardian_link_id);
+      databaseSlots.current = slots.occupied_slots;
+      setPromptText("Ask this guardian to place their already enrolled finger on the scanner.");
+      const result = await biometricSerial.scan();
+      if (!result.match || result.slotId == null) throw Error(result.error || "The sensor did not match an existing fingerprint.");
+      if (slots.occupied_slots.includes(result.slotId)) {
+        throw Error(`This finger matches slot #${result.slotId}, which is already assigned to another guardian in this daycare.`);
+      }
+      setRecoverySlot(result.slotId);
+      setPromptText(`The scanner matched slot #${result.slotId}. Confirm the adult's identity before linking it.`);
+    } catch (e) {
+      setError(apiError(e));
+      setPromptText("The existing fingerprint was not linked.");
+    } finally {
+      enrollmentPending.current = false;
+      setEnrolling(false);
+    }
+  };
+
+  const linkExisting = async () => {
+    if (enrollmentPending.current || recoverySlot == null || !recoveryConfirmed) return;
+    enrollmentPending.current = true;
     setBusy(true);
     setError(null);
-    setPromptText(`Clearing stale sensor slot #${occupiedSlotId}...`);
     try {
-      await biometricSerial.deleteSlot(occupiedSlotId);
-      setOccupiedSlotId(null);
-      setPromptText(`Slot #${occupiedSlotId} is clear. Start enrollment again.`);
-    } catch (e: any) {
-      setError(apiError(e));
-      setPromptText(`Could not clear sensor slot #${occupiedSlotId}.`);
+      await portalApi.enrollBiometricDevice(row.guardian_link_id, recoverySlot, "R307S", true);
+      setSlotId(recoverySlot);
+      setCompleted(true);
+      setPromptText(`Existing slot #${recoverySlot} was linked to ${row.guardian_name}.`);
+    } catch (e) {
+      setError(`Could not link the existing fingerprint. ${apiError(e)}`);
     } finally {
+      enrollmentPending.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <Modal title={`Enroll Fingerprint · ${row.guardian_name}`} onClose={onClose} closeDisabled={busy || enrolling}>
+    <Modal
+      title={`${guardianEnrolled && !completed ? "Re-enroll Fingerprint" : "Enroll Fingerprint"} · ${row.guardian_name}`}
+      onClose={onClose}
+      closeDisabled={busy || enrolling}
+    >
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {row.registration && <p role="status" style={{ margin: 0, color: 'var(--green)' }}>Step 2 of 2 · Family saved. Enroll the parent’s fingerprint.</p>}
         <div style={{ background: "#F0FDF4", padding: "12px 14px", borderRadius: 8, border: "1px solid #BBF7D0", fontSize: 13, color: "#166534" }}>
           <strong>Adult Guardian Biometric Enrollment (SRS FR-BIO-01 &amp; FR-BIO-02)</strong>
           <p style={{ margin: "4px 0 0", fontSize: 13 }}>
-            Enrolling authorized parent <strong>{row.guardian_name}</strong> for child pickup
-            {row.child_name ? ` of ${row.child_name}` : ""}. Children are never biometrically enrolled.
+            {guardianEnrolled
+              ? <>Replacing enrolled fingerprint for <strong>{row.guardian_name}</strong>{row.child_name ? ` (${row.child_name})` : ""}. Administrator confirmation is required to delete the previous fingerprint first.</>
+              : <>Enrolling authorized parent <strong>{row.guardian_name}</strong> for child pickup{row.child_name ? ` of ${row.child_name}` : ""}. Children are never biometrically enrolled.</>}
           </p>
         </div>
 
         {visibleError && (
           <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", padding: "10px 12px", borderRadius: 6, fontSize: 13 }}>
             <strong>Error: </strong>{visibleError}
-            {occupiedSlotId && (
+            {occupiedSlot !== null && (
               <div style={{ marginTop: 10 }}>
-                <Button
-                  variant="danger small"
-                  onClick={handleClearOccupiedSlot}
-                  disabled={busy || enrolling || scannerStatus !== "ready"}
-                >
-                  {busy ? "Clearing Slot..." : `Clear Sensor Slot #${occupiedSlotId}`}
+                <Button variant="danger small" disabled={busy || enrolling || scannerStatus !== "ready"} onClick={clearOccupiedSlot}>
+                  {`Clear occupied slot #${occupiedSlot}`}
                 </Button>
               </div>
             )}
@@ -599,7 +765,9 @@ export function BiometricEnrollModal({
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontSize: 13, color: "#64748B" }}>
-            Sensor Slot: <strong>{slotLabel}</strong> · Hardware: <strong>R307S (USB)</strong>
+            {guardianEnrolled
+              ? <>Current slot: <strong>{linkedSlot ? `#${linkedSlot}` : "Enrolled"}</strong> · Hardware: <strong>R307S (USB)</strong></>
+              : <>Suggested database slot: <strong>{slotLabel}</strong> · Hardware: <strong>R307S (USB)</strong></>}
           </span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {slotError && (
@@ -619,27 +787,86 @@ export function BiometricEnrollModal({
           </div>
         </div>
 
-        {/* Guided Step Box with Animations */}
-        <BiometricScanVisualizer
-          state={completed ? "verified" : enrolling ? "scanning" : visibleError ? "error" : "idle"}
-          prompt={completed || enrolling || error ? promptText : idlePrompt}
-          guardian={completed ? { name: row.guardian_name, slotId: slotId ?? undefined } : null}
-          childName={row.child_name}
-        />
+        {guardianEnrolled && !completed ? (
+          <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: "14px", display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ fontSize: 13.5, color: "#92400E", lineHeight: 1.45 }}>
+              <strong>Admin authorization required:</strong> Deleting the existing fingerprint{linkedSlot ? ` in slot #${linkedSlot}` : ""} allows registering a replacement fingerprint for <strong>{row.guardian_name}</strong>.
+            </div>
+            <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600, color: "#0f2438" }}>
+              Administrator password
+              <PasswordInput
+                value={adminPassword}
+                disabled={busy}
+                placeholder="Enter your admin password"
+                onChange={(e) => {
+                  setAdminPassword(e.target.value);
+                  if (error) setError(null);
+                }}
+                style={{
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  fontSize: 14,
+                  background: "#ffffff",
+                  color: "#0f2438",
+                }}
+              />
+            </label>
+          </div>
+        ) : (
+          <BiometricScanVisualizer
+            state={completed ? "verified" : enrolling ? "scanning" : visibleError ? "error" : "idle"}
+            prompt={completed || enrolling || error || reenrollCleared || recoverySlot !== null ? promptText : idlePrompt}
+            guardian={completed ? { name: row.guardian_name, slotId: slotId ?? undefined } : null}
+            childName={row.child_name}
+          />
+        )}
 
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 6 }}>
+        {!completed && !guardianEnrolled && recoverySlot !== null && (
+          <label className="p-manual-check">
+            <input type="checkbox" checked={recoveryConfirmed} disabled={busy || enrolling}
+              onChange={(event) => setRecoveryConfirmed(event.target.checked)} />
+            {` I checked that the adult who scanned slot #${recoverySlot} is ${row.guardian_name} and should be linked to this guardian account.`}
+          </label>
+        )}
+
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 6, flexWrap: "wrap" }}>
           {!completed ? (
-            <>
-              <Button variant="quiet" onClick={onClose} disabled={busy || enrolling}>
-                {row.registration ? 'Finish later' : 'Cancel'}
-              </Button>
-              <Button
-                onClick={handleStartEnroll}
-                disabled={busy || enrolling || slotsLoading || !!slotError || !slotId || scannerStatus !== "ready"}
-              >
-                {enrolling ? "Enrolling in progress..." : "Start 2-Phase Enrollment"}
-              </Button>
-            </>
+            guardianEnrolled ? (
+              <>
+                <Button variant="quiet" onClick={onClose} disabled={busy}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={handleConfirmReenrollDelete}
+                  disabled={busy || slotsLoading || !adminPassword || scannerStatus !== "ready"}
+                >
+                  {busy ? "Deleting old fingerprint..." : "Delete Old Fingerprint & Re-enroll"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="quiet" onClick={onClose} disabled={busy || enrolling}>
+                  {row.registration ? 'Finish without fingerprint (Manual ID only)' : 'Cancel'}
+                </Button>
+                {recoverySlot !== null ? (
+                  <Button variant="secondary" onClick={linkExisting} disabled={busy || enrolling || !recoveryConfirmed}>
+                    Link scanned fingerprint
+                  </Button>
+                ) : (
+                  <Button variant="secondary" onClick={scanExisting} disabled={busy || enrolling || scannerStatus !== "ready"}>
+                    Scan existing fingerprint
+                  </Button>
+                )}
+                <Button
+                  onClick={handleStartEnroll}
+                  disabled={busy || enrolling || recoverySlot !== null || slotsLoading || !!slotError || needsReconciliation || !slotId || scannerStatus !== "ready"}
+                >
+                  {enrolling ? "Enrolling in progress..." : "Start 2-Phase Enrollment"}
+                </Button>
+              </>
+            )
           ) : (
             <Button
               onClick={() => {

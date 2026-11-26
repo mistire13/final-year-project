@@ -1,11 +1,12 @@
 import { apiClient } from "../../api/client";
 import React, { useState, useEffect } from "react";
-import { View, Switch, ActivityIndicator } from "react-native";
+import { View, Switch, ActivityIndicator, Platform, Share } from "react-native";
 import { User } from "phosphor-react-native/src/icons/User";
 import { Phone } from "phosphor-react-native/src/icons/Phone";
 import { EnvelopeSimple } from "phosphor-react-native/src/icons/EnvelopeSimple";
 import { ForkKnife } from "phosphor-react-native/src/icons/ForkKnife";
 import { Sparkle } from "phosphor-react-native/src/icons/Sparkle";
+import { DownloadSimple } from "phosphor-react-native/src/icons/DownloadSimple";
 import { CheckCircle } from "phosphor-react-native/src/icons/CheckCircle";
 import {
   Page,
@@ -66,6 +67,38 @@ export function ParentProfileScreen({ navigation }: any) {
       setMessage(msg);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    try {
+      const exportPayload = {
+        exported_at: new Date().toISOString(),
+        user: { name, email, phone, role: user?.role },
+        preferences: { cuisine, householdDiet, aiConsent },
+        linked_children: user?.linked_children || [],
+      };
+      const jsonStr = JSON.stringify(exportPayload, null, 2);
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        const blob = new Blob([jsonStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `ankelba-data-${new Date().toISOString().split("T")[0]}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        setMessage("Your account and child data has been exported successfully.");
+        setSuccess(true);
+      } else {
+        await Share.share({
+          title: "Ankelba Data Export",
+          message: jsonStr,
+        });
+      }
+    } catch {
+      setMessage("Could not export data. Please try again.");
     }
   };
 
@@ -164,8 +197,24 @@ export function ParentProfileScreen({ navigation }: any) {
         title="Save Changes"
         loading={saving}
         onPress={handleSave}
-        style={{ marginTop: 8, marginBottom: 24 }}
+        style={{ marginTop: 8, marginBottom: 16 }}
       />
+
+      {/* Data Sovereignty & Export */}
+      <Card style={{ marginBottom: 28, paddingVertical: 14 }}>
+        <Text size={13} weight="semibold" color="#10263D">
+          Data Sovereignty & Privacy Records
+        </Text>
+        <Text size={12} color="#78818D" style={{ marginTop: 4, marginBottom: 12 }}>
+          Download a complete portable copy of your family profile, child links, and care preferences.
+        </Text>
+        <Button
+          title="Download My Family Data (JSON)"
+          icon={DownloadSimple}
+          variant="secondary"
+          onPress={handleExportData}
+        />
+      </Card>
     </Page>
   );
 }

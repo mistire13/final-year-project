@@ -6,14 +6,18 @@ import { biometricSerial } from "../services/biometricSerial";
 import {
   fingerprintFailureMessage,
   isFingerprintNotRecognized,
+  pickupRequestError,
+  unresolvedPickupSlot,
 } from "./fingerprintPresentation";
 
 type FingerprintState =
   | "idle"
   | "scanning"
-  | "matched"
   | "not-matched"
+  | "needs-review"
+  | "matched"
   | "denied"
+  | "session-error"
   | "error";
 
 export function PickupVerification({
@@ -38,10 +42,10 @@ export function PickupVerification({
     "Ask the approved adult to place their finger on the scanner.",
   );
   const [error, setError] = useState("");
-  const [verified, setVerified] = useState<any>(null);
   const [fingerprintState, setFingerprintState] =
     useState<FingerprintState>("idle");
   const [guardianKey, setGuardianKey] = useState("");
+  const [matchedGuardian, setMatchedGuardian] = useState<{ id: number; name: string; slotId: number } | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [reason, setReason] = useState("");
   const pending = useRef(false);
@@ -76,12 +80,10 @@ export function PickupVerification({
         relationship: g.relationship,
       })),
   ];
-  const verifiedApproved =
-    verified && adults.some((a) => a.key === `user:${verified.id}`);
   const manualApproved = adults.some((a) => a.key === guardianKey);
   const run = async (
     work: () => Promise<void>,
-    onFailure?: (message: string) => void,
+    onFailure?: (message: string, sessionError: boolean) => void,
   ) => {
     if (pending.current) return;
     pending.current = true;
@@ -92,9 +94,9 @@ export function PickupVerification({
       await work();
     } catch (e) {
       if (mounted.current) {
-        const message = apiError(e);
+        const { message, sessionError } = pickupRequestError(e, apiError(e));
         setError(message);
-        onFailure?.(message);
+        onFailure?.(message, sessionError);
       }
     } finally {
       pending.current = false;
@@ -106,7 +108,7 @@ export function PickupVerification({
   };
   const scan = () =>
     run(async () => {
-      setVerified(null);
+      setMatchedGuardian(null);
       setFingerprintState("scanning");
       setPrompt("Place a finger on the scanner.");
       let result;
@@ -139,46 +141,43 @@ export function PickupVerification({
         result.slotId,
       );
       if (!mounted.current) return;
-      if (!check.authorized || !check.guardian) {
-        setFingerprintState("denied");
-        setPrompt(
-          check.reason || "This adult is not approved to collect this child.",
-        );
+      if (!check.candidate) {
+        const unresolved = unresolvedPickupSlot(result.slotId, check);
+        setFingerprintState(unresolved.state);
+        setPrompt(unresolved.message);
         return;
       }
-      setVerified({ ...check.guardian, slotId: result.slotId });
+      if (!adults.some(a => a.key === `user:${check.candidate.id}`)) {
+        setFingerprintState("denied");
+        setPrompt("This adult is not approved to collect this child.");
+        return;
+      }
+      setMatchedGuardian({ id: check.candidate.id, name: check.candidate.name, slotId: result.slotId });
       setFingerprintState("matched");
-      setPrompt("Fingerprint matched and pickup authorization confirmed.");
-    }, (message) => {
-      setFingerprintState("error");
+      setPrompt(`Fingerprint matched ${check.candidate.name}. Confirm pickup to record checkout.`);
+    }, (message, sessionError) => {
+      setFingerprintState(sessionError ? "session-error" : "error");
       setPrompt(message);
     });
   const complete = () =>
     run(async () => {
-      if (mode === "fingerprint" && !verifiedApproved)
-        throw Error("Verify an approved adult first.");
-      if (
-        mode === "manual" &&
-        (!manualApproved || !confirmed || reason.trim().length < 12)
-      )
+      if (mode === "fingerprint") {
+        if (!matchedGuardian || !adults.some(a => a.key === `user:${matchedGuardian.id}`))
+          throw Error("Scan an approved guardian's fingerprint first.");
+        await onSave({ method: "biometric", guardian_key: `user:${matchedGuardian.id}`,
+          slot_id: matchedGuardian.slotId, reason: "Fingerprint scan reported at front desk." });
+      } else {
+      if (!manualApproved || !confirmed || reason.trim().length < 12)
         throw Error(
           "Select an approved adult and complete the identity check.",
         );
-      await onSave(
-        mode === "fingerprint"
-          ? {
-              method: "biometric",
-              guardian_key: `user:${verified.id}`,
-              reason: `Fingerprint verified at front desk (slot ${verified.slotId})`,
-              match_score: 0.95,
-            }
-          : {
+      await onSave({
               method: "manual",
               guardian_key: guardianKey,
               identity_confirmed: true,
               reason: reason.trim(),
-            },
-      );
+            });
+      }
       if (mounted.current) onClose();
     });
   const ready = status === "ready";
@@ -215,8 +214,9 @@ export function PickupVerification({
           disabled={busy}
           onClick={() => {
             setMode("fingerprint");
+            setMatchedGuardian(null);
             setError("");
-            setFingerprintState(verifiedApproved ? "matched" : "idle");
+            setFingerprintState("idle");
             setConfirmed(false);
           }}
         >
@@ -228,14 +228,15 @@ export function PickupVerification({
           disabled={busy}
           onClick={() => {
             setMode("manual");
+            setMatchedGuardian(null);
             setError("");
-            setVerified(null);
-            setFingerprintState("idle");
+                  setFingerprintState("idle");
           }}
         >
           Manual check
         </button>
       </div>
+      <p className="p-desk-muted" role="status">Scan an enrolled guardian’s finger, check the adult’s identity, then confirm pickup.</p>
       {error && (mode === "manual" || fingerprintState === "idle") && (
         <div className="p-error" role="alert">
           {error}
@@ -257,25 +258,27 @@ export function PickupVerification({
               value={statusLabel}
               tone={ready && !preview ? "green" : "neutral"}
             />
-            {!preview && ["disconnected", "error"].includes(status) && (
-              <Button
-                variant="secondary small"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    if (
-                      !(await biometricSerial.requestPort()) &&
-                      biometricSerial.getStatus() === "error"
-                    )
-                      throw Error(
-                        "Could not connect. Check the scanner and try again.",
-                      );
-                  })
-                }
-              >
-                Connect scanner
-              </Button>
-            )}
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {!preview && ["disconnected", "error", "unsupported"].includes(status) && (
+                <Button
+                  variant="secondary small"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      if (
+                        !(await biometricSerial.requestPort()) &&
+                        biometricSerial.getStatus() === "error"
+                      )
+                        throw Error(
+                          "Could not connect. Check the scanner and try again.",
+                        );
+                    })
+                  }
+                >
+                  Connect scanner
+                </Button>
+              )}
+            </div>
           </div>
           <div
             className={`p-verification-state ${fingerprintState}`}
@@ -285,10 +288,10 @@ export function PickupVerification({
             <span className="p-verification-icon">
               <Icon
                 name={
-                  fingerprintState === "matched"
-                    ? "check"
-                    : fingerprintState === "not-matched" ||
+                  fingerprintState === "not-matched" ||
+                        fingerprintState === "needs-review" ||
                         fingerprintState === "denied" ||
+                        fingerprintState === "session-error" ||
                         fingerprintState === "error"
                       ? "close"
                       : "fingerprint"
@@ -298,46 +301,39 @@ export function PickupVerification({
             </span>
             <div className="p-verification-copy">
               <h3>
-                {fingerprintState === "matched"
-                  ? "Pickup authorized"
-                  : fingerprintState === "not-matched"
+                {fingerprintState === "not-matched"
                     ? "Fingerprint not recognized"
+                    : fingerprintState === "needs-review"
+                      ? "Guardian match needs review"
+                    : fingerprintState === "matched"
+                      ? "Fingerprint matched"
                     : fingerprintState === "denied"
                       ? "Pickup not authorized"
+                      : fingerprintState === "session-error"
+                        ? "Sign in required"
                       : fingerprintState === "error"
                         ? "Scanner needs attention"
                         : fingerprintState === "scanning"
                           ? "Scanning fingerprint"
-                          : "Ready to verify"}
+                          : "Ready to scan"}
               </h3>
-              {fingerprintState === "matched" && verifiedApproved ? (
-                <>
-                  <div className="p-verification-person">
-                    <strong>{verified.name}</strong>
-                    <span>{verified.relationship || "Guardian"}</span>
-                  </div>
-                  <p>Fingerprint matched an approved pickup adult for {row.full_name}.</p>
-                  <div className="p-verification-confirmed">
-                    <Icon name="checkCircle" size={18} />
-                    Identity and pickup permission verified
-                  </div>
-                </>
-              ) : (
                 <p>
                   {preview
                     ? "Use Manual check to explore the pickup flow with sample records."
                     : status === "unsupported"
-                      ? "Open this workspace in Chrome or Edge to use a USB scanner, or choose Manual check."
+                      ? "Open this workspace in Chrome or Edge over HTTPS or localhost to use a USB scanner, or choose Manual check."
                       : fingerprintState === "not-matched" ||
+                          fingerprintState === "needs-review" ||
                           fingerprintState === "denied" ||
+                          fingerprintState === "session-error" ||
+                          fingerprintState === "matched" ||
                           fingerprintState === "error" ||
                           fingerprintState === "scanning"
                         ? prompt
                         : ready
-                          ? "Place the approved adult’s finger on the scanner to confirm identity and pickup permission."
+                          ? "Place the approved adult’s enrolled finger on the scanner."
                           : "Connect the scanner to begin, or choose Manual check."}
                 </p>
-              )}
             </div>
           </div>
         </>
@@ -379,6 +375,33 @@ export function PickupVerification({
               record.
             </span>
           </label>
+          <div style={{ margin: "6px 0 10px", display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {[
+              "Government photo ID checked at front desk",
+              "Personally known registered parent pickup",
+              "Authorized relative with photo ID confirmation",
+            ].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                disabled={busy || !manualApproved}
+                onClick={() => {
+                  setReason(preset);
+                }}
+                style={{
+                  fontSize: 11,
+                  padding: "4px 8px",
+                  background: reason === preset ? "#E0F2FE" : "#F1F5F9",
+                  border: `1px solid ${reason === preset ? "#0284C7" : "#CBD5E1"}`,
+                  borderRadius: 6,
+                  color: reason === preset ? "#0369A1" : "#475569",
+                  cursor: "pointer",
+                }}
+              >
+                + {preset}
+              </button>
+            ))}
+          </div>
           <label>
             Verification note
             <textarea
@@ -402,20 +425,8 @@ export function PickupVerification({
           <Button variant="quiet" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          {mode === "fingerprint" && verifiedApproved && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => {
-                setVerified(null);
-                setError("");
-                setFingerprintState("idle");
-              }}
-            >
-              Scan again
-            </Button>
-          )}
-          {mode === "fingerprint" && !verifiedApproved ? (
+          {mode === "fingerprint" ? (
+            <>
             <Button
               disabled={busy || !ready || preview || !adults.length}
               onClick={scan}
@@ -428,6 +439,10 @@ export function PickupVerification({
                   ? "Try scan again"
                   : "Scan fingerprint"}
             </Button>
+            <Button disabled={busy || !matchedGuardian || fingerprintState !== "matched"} onClick={complete}>
+              {busy ? "Recording pickup…" : "Confirm pickup"}
+            </Button>
+            </>
           ) : (
             <Button
               disabled={

@@ -51,14 +51,16 @@ const createReport = async (body, user) => {
 
     const insertHeaderSql = `
       INSERT INTO daily_reports
-        (child_id, caregiver_id, report_date, sleep_duration_min, sleep_notes, mood, behavior_notes, general_observations, daycare_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        (child_id, caregiver_id, report_date, session, photo_url, sleep_duration_min, sleep_notes, mood, behavior_notes, general_observations, daycare_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING *
     `;
     const headerVals = [
       childId,
       reportCaregiverId,
       reportDate,
+      body.session || 'end_of_day',
+      body.photo_url || null,
       body.sleep_duration_min ?? null,
       body.sleep_notes || null,
       body.mood || null,
@@ -67,17 +69,50 @@ const createReport = async (body, user) => {
       child.daycare_id,
     ];
 
+    await client.query('SAVEPOINT insert_report');
     let reportHeader;
     try {
       const headerRes = await client.query(insertHeaderSql, headerVals);
       reportHeader = headerRes.rows[0];
+      await client.query('RELEASE SAVEPOINT insert_report');
     } catch (dbErr) {
-      if (dbErr.code === '23505') {
-        const dupErr = new Error(`A daily report for this child on ${reportDate} already exists`);
+      if (dbErr.code === '42703') {
+        if (body.photo_url || body.session === 'midday') {
+          throw Object.assign(new Error('Daily report photos and midday reports require the latest database migration.'), { statusCode: 503 });
+        }
+        // Fallback for legacy DB schema lacking session / photo_url columns
+        await client.query('ROLLBACK TO SAVEPOINT insert_report');
+        const fallbackSql = `
+          INSERT INTO daily_reports
+            (child_id, caregiver_id, report_date, sleep_duration_min, sleep_notes, mood, behavior_notes, general_observations, daycare_id)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          RETURNING *
+        `;
+        const fallbackVals = [
+          childId,
+          reportCaregiverId,
+          reportDate,
+          body.sleep_duration_min ?? null,
+          body.sleep_notes || null,
+          body.mood || null,
+          body.behavior_notes || null,
+          body.general_observations || null,
+          child.daycare_id,
+        ];
+        const fbRes = await client.query(fallbackSql, fallbackVals);
+        reportHeader = {
+          ...fbRes.rows[0],
+          session: body.session || 'end_of_day',
+          photo_url: body.photo_url || null,
+        };
+      } else if (dbErr.code === '23505') {
+        const sessionLabel = body.session === 'midday' ? 'midday check-in' : 'end-of-day summary';
+        const dupErr = new Error(`A ${sessionLabel} for this child on ${reportDate} already exists`);
         dupErr.statusCode = 409;
         throw dupErr;
+      } else {
+        throw dbErr;
       }
-      throw dbErr;
     }
 
     // 3. Insert report meals
@@ -234,24 +269,52 @@ const getChildReports = async (childIdParam, query = {}, user) => {
   const startDate = query.startDate || null;
   const endDate = query.endDate || null;
 
-  const { rows } = await db.query(
-    `SELECT dr.id, dr.child_id, dr.report_date, dr.mood, dr.sleep_duration_min, dr.submitted_at, dr.daycare_id,
-            CASE
-              WHEN ur.name = 'caregiver' THEN u.name
-              WHEN cg.name IS NOT NULL THEN cg.name
-              ELSE u.name
-            END AS caregiver_name
-     FROM daily_reports dr
-     JOIN users u ON u.id = dr.caregiver_id
-     JOIN roles ur ON ur.id = u.role_id
-     JOIN children c ON c.id = dr.child_id
-     LEFT JOIN users cg ON cg.id = c.caregiver_id
-     WHERE dr.child_id = $1
-       AND ($2::date IS NULL OR dr.report_date >= $2::date)
-       AND ($3::date IS NULL OR dr.report_date <= $3::date)
-     ORDER BY dr.report_date DESC`,
-    [childId, startDate, endDate]
-  );
+  let rows;
+  try {
+    const res = await db.query(
+      `SELECT dr.id, dr.child_id, dr.report_date, dr.session, dr.photo_url, dr.mood, dr.sleep_duration_min, dr.submitted_at, dr.daycare_id,
+              CASE
+                WHEN ur.name = 'caregiver' THEN u.name
+                WHEN cg.name IS NOT NULL THEN cg.name
+                ELSE u.name
+              END AS caregiver_name
+       FROM daily_reports dr
+       JOIN users u ON u.id = dr.caregiver_id
+       JOIN roles ur ON ur.id = u.role_id
+       JOIN children c ON c.id = dr.child_id
+       LEFT JOIN users cg ON cg.id = c.caregiver_id
+       WHERE dr.child_id = $1
+         AND ($2::date IS NULL OR dr.report_date >= $2::date)
+         AND ($3::date IS NULL OR dr.report_date <= $3::date)
+       ORDER BY dr.report_date DESC`,
+      [childId, startDate, endDate]
+    );
+    rows = res.rows;
+  } catch (err) {
+    if (err.code === '42703') {
+      const res = await db.query(
+        `SELECT dr.id, dr.child_id, dr.report_date, dr.mood, dr.sleep_duration_min, dr.submitted_at, dr.daycare_id,
+                CASE
+                  WHEN ur.name = 'caregiver' THEN u.name
+                  WHEN cg.name IS NOT NULL THEN cg.name
+                  ELSE u.name
+                END AS caregiver_name
+         FROM daily_reports dr
+         JOIN users u ON u.id = dr.caregiver_id
+         JOIN roles ur ON ur.id = u.role_id
+         JOIN children c ON c.id = dr.child_id
+         LEFT JOIN users cg ON cg.id = c.caregiver_id
+         WHERE dr.child_id = $1
+           AND ($2::date IS NULL OR dr.report_date >= $2::date)
+           AND ($3::date IS NULL OR dr.report_date <= $3::date)
+         ORDER BY dr.report_date DESC`,
+        [childId, startDate, endDate]
+      );
+      rows = res.rows.map(r => ({ ...r, session: 'end_of_day', photo_url: null }));
+    } else {
+      throw err;
+    }
+  }
 
   return { data: rows };
 };
@@ -266,9 +329,9 @@ const listReports = async (query = {}, user) => {
 
   const { rows: monitor } = await db.query(
     `SELECT u.id AS caregiver_id, u.name AS caregiver_name,
-            COUNT(c.id)::integer AS assigned_children,
-            COUNT(dr.id)::integer AS reports_submitted,
-            (COUNT(c.id) - COUNT(dr.id))::integer AS reports_missing
+            COUNT(DISTINCT c.id)::integer AS assigned_children,
+            COUNT(DISTINCT dr.child_id)::integer AS reports_submitted,
+            (COUNT(DISTINCT c.id) - COUNT(DISTINCT dr.child_id))::integer AS reports_missing
      FROM users u
      LEFT JOIN children c ON c.caregiver_id = u.id AND c.enrollment_status = 'active'
      LEFT JOIN daily_reports dr ON dr.child_id = c.id AND dr.report_date = $1::date

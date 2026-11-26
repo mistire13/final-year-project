@@ -509,6 +509,11 @@ export default function Portal() {
   const open = (kind: string, row: Row = { id: 0 }) => {
     setFormError("");
     setModal({ kind, row: ["guardian-request-create","announcement","refund-order"].includes(kind) ? {...row,request_key:`${Date.now()}-${Math.random().toString(36).slice(2)}`} : row });
+    if (kind === 'child-profile' && !preview && !staff) {
+      portalClient.get(`/children/${row.id}`).then(({data: child}) => {
+        setModal(current => current?.kind === kind && current.row.id === row.id ? {...current, row: {...current.row, ...child}} : current);
+      }).catch(() => setFormError('Could not load the registration details.'));
+    }
   };
   const close = () => {
     if (!saving) setModal(null);
@@ -578,6 +583,7 @@ export default function Portal() {
           name: values.name.trim(),
           email: values.email.trim().toLowerCase(),
           phone: values.phone?.trim() || null,
+          photo_url: values.photo_url || null,
           title: values.title?.trim() || null,
           shift: values.shift?.trim() || null,
           qualifications: values.qualifications?.trim() || null,
@@ -595,6 +601,7 @@ export default function Portal() {
             name: body.name,
             email: body.email,
             phone: body.phone,
+            photo_url: body.photo_url,
             title: body.title,
             shift: body.shift,
             qualifications: body.qualifications,
@@ -635,6 +642,12 @@ export default function Portal() {
         }
 
         const payload = {
+          registration_details: {
+            preferred_name: values.preferred_name || '', address: values.address || '', marital_status: values.marital_status || '',
+            second_parent: {name: values.second_parent_name || '', relationship: values.second_parent_relationship || '', phone: values.second_parent_phone || '', email: values.second_parent_email || '', photo_url: values.second_parent_photo_url || null},
+            pickup_contacts: [1, 2].filter(i => values[`pickup_${i}_name`] && values[`pickup_${i}_phone`]).map(i => ({name: values[`pickup_${i}_name`], phone: values[`pickup_${i}_phone`]})),
+            registration_date: values.registration_date || null, start_date: values.start_date || null, office_note: values.office_note || '',
+          },
           parent: {
             name: values.parent_name.trim(),
             email: values.parent_email.trim().toLowerCase(),
@@ -695,6 +708,7 @@ export default function Portal() {
             agreement_signed: payload.child.agreement_signed,
             terms_accepted: payload.child.terms_accepted,
             monthly_care_fee: payload.child.monthly_care_fee,
+            registration_details: payload.registration_details,
             parent_name: payload.parent.name,
             parent_email: payload.parent.email,
             parent_phone: payload.parent.phone,
@@ -991,10 +1005,9 @@ export default function Portal() {
           child_id: row.id,
           ...(pickupId ? { pickup_guardian_id: pickupId } : { guardian_user_id: userId }),
           method: isBiometric ? "biometric" : "manual",
-          identity_confirmed: true,
           ...(isBiometric
-            ? { reason: values.reason || "Biometric scan verified at front desk via R307S", match_score: 0.95 }
-            : { reason: values.reason.trim() }),
+            ? { reason: values.reason || "Fingerprint scan reported at front desk.", slot_id: values.slot_id }
+            : { identity_confirmed: true, reason: values.reason.trim() }),
         };
         await mutate("/portal/checkout", body, (d) => ({
           ...d,
@@ -1683,6 +1696,7 @@ function PortalModal({
       field("phone", "Phone number", "tel", false, {
         hint: "Primary contact phone number for staff communication",
       }),
+      field("photo_url", "Caregiver profile photo", "image", false, { wide: true }),
       field("title", "Job title / Designation", "text", false, {
         hint: "e.g., Lead Infant Teacher, Preschool Caregiver, Assistant Teacher, Nurse",
       }),
@@ -1690,9 +1704,9 @@ function PortalModal({
         wide: true,
         hint: "e.g., Morning Shift (07:30 – 15:30) or Full Day (08:00 – 17:00)",
       }),
-      field("qualifications", "Qualifications & Certifications", "textarea", false, {
+      field("qualifications", "CV, Resume & Certification Documents (PDF or Image)", "document", false, {
         wide: true,
-        hint: "e.g., Early Childhood Education Diploma, CPR & First Aid Certified",
+        hint: "Upload the caregiver's CV/resume, teaching diploma, or certification PDF/image (up to 8 MB).",
       }),
       field("emergency_contact", "Staff emergency contact", "text", false, {
         wide: true,
@@ -1833,7 +1847,18 @@ function PortalModal({
   } else if (kind === "product") {
     title = row.id ? "Edit product" : "Add product";
     initial = {price:0, stock_qty:0, available:true, ...row};
-    fields = [field("name", "Product name"), field("price", "Price (ETB)", "number", true, {min:"0"}), field("stock_qty", "Stock quantity", "number", true, {min:"0"}), field("available", "Available for purchase", "checkbox", false), field("description", "Description", "textarea", false), field("image_url", "Image URL", "url", false)];
+    fields = [
+      field("name", "Product name"),
+      field("price", "Price (ETB)", "number", true, {min:"0"}),
+      field("stock_qty", "Stock quantity", "number", true, {min:"0"}),
+      field("available", "Available for purchase", "checkbox", false),
+      field("description", "Description", "textarea", false),
+      field("image_url", "Product picture", "image", false, {
+        wide: true,
+        allowUrl: false,
+        hint: "Upload a picture from your device. You can preview, replace or remove it before saving."
+      })
+    ];
   } else if (kind === "refund-order") {
     title=`Record cash returned · order #${row.id}`;submit='Record completed cash return';
     initial={amount:row.total,original_payment_reference:row.payment_reference,refund_reference:'',refunded_at:new Date(Date.now()+3*3600000).toISOString().slice(0,19),stock_disposition:'',reason:'',refund_confirmed:false};
@@ -1867,6 +1892,17 @@ function PortalModal({
     return (
       <Modal title={`${row.full_name} · Child Profile & Verification`} onClose={close}>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {!ctx.staff && row.registration_details && <div className="p-card" style={{padding: 16}}>
+            <strong>Registration details</strong>
+            <p>Preferred name: {row.registration_details.preferred_name || '—'} · Address: {row.registration_details.address || '—'} · Marital status: {row.registration_details.marital_status || '—'}</p>
+            <p>Registration date: {row.registration_details.registration_date || '—'} · Start date: {row.registration_details.start_date || '—'}</p>
+            <p>Office note: {row.registration_details.office_note || '—'}</p>
+            {row.registration_details.second_parent?.name && <div>
+              {row.registration_details.second_parent.photo_url && <img src={row.registration_details.second_parent.photo_url} alt="Second parent or guardian" style={{width: 64, height: 64, objectFit:'cover'}} />}
+              <p>Second parent / guardian: {row.registration_details.second_parent.name} · {row.registration_details.second_parent.relationship || '—'} · {row.registration_details.second_parent.phone || '—'} · {row.registration_details.second_parent.email || '—'}</p>
+            </div>}
+            <p>Pickup contacts (not automatically authorized): {(row.registration_details.pickup_contacts || []).map((c: any) => `${c.name} · ${c.phone}`).join('; ') || '—'}</p>
+          </div>}
           {/* Header Card with Photo and Identity */}
           <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "14px 16px", background: "#f8fafc", borderRadius: 12, border: "1px solid #e2e8f0" }}>
             {row.photo_url ? (
@@ -1996,21 +2032,43 @@ function PortalModal({
                     {!ctx.staff && <Button variant="quiet small" onClick={() => ctx.open('user', data.users.find(u => u.id === g.user_id))}>Edit parent</Button>}
                     <Badge value={g.pickup_authorized ? "Approved for Pickup" : "Not authorized"} tone={g.pickup_authorized ? "green" : "quiet"} />
                     {g.pickup_authorized && !ctx.staff && (
-                      <Button
-                        variant="secondary small"
-                        onClick={() =>
-                          ctx.open("enroll-biometric", {
-                            id: g.id,
-                            guardian_link_id: g.id,
-                            child_id: row.id,
-                            user_id: g.user_id,
-                            guardian_name: userName(data, g.user_id),
-                            child_name: row.full_name,
-                          } as any)
-                        }
-                      >
-                        Enroll Fingerprint
-                      </Button>
+                      g.enrolled ? (
+                        <>
+                          <Badge value="Enrolled Fingerprint" tone="green" />
+                          <Button
+                            variant="secondary small"
+                            onClick={() =>
+                              ctx.open("enroll-biometric", {
+                                id: g.id,
+                                guardian_link_id: g.id,
+                                child_id: row.id,
+                                user_id: g.user_id,
+                                guardian_name: userName(data, g.user_id),
+                                child_name: row.full_name,
+                                enrolled: true,
+                              } as any)
+                            }
+                          >
+                            Re-enroll
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          variant="secondary small"
+                          onClick={() =>
+                            ctx.open("enroll-biometric", {
+                              id: g.id,
+                              guardian_link_id: g.id,
+                              child_id: row.id,
+                              user_id: g.user_id,
+                              guardian_name: userName(data, g.user_id),
+                              child_name: row.full_name,
+                            } as any)
+                          }
+                        >
+                          Enroll Fingerprint
+                        </Button>
+                      )
                     )}
                   </div>
                 </div>
@@ -2214,6 +2272,13 @@ function FamilyEnrollmentModal({
   const { data, preview } = ctx;
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [validationError, setValidationError] = useState("");
+  const pendingUploads = useRef(new Set<string>());
+  const [uploadsPending, setUploadsPending] = useState(false);
+  const trackUpload = (key: string, pending: boolean) => {
+    if (pending) pendingUploads.current.add(key);
+    else pendingUploads.current.delete(key);
+    setUploadsPending(pendingUploads.current.size > 0);
+  };
 
   const activeCaregiverIds = new Set(data.users.filter((user) => user.role === "caregiver" && user.status === "active").map((user) => Number(user.id)));
   const configuredGroups = data.groups.filter((group) => activeCaregiverIds.has(Number(group.lead_caregiver_id)));
@@ -2228,6 +2293,10 @@ function FamilyEnrollmentModal({
     parent_photo_url: "",
     parent_relationship: "Mother",
     parent_password: "",
+    preferred_name: "", address: "", marital_status: "",
+    second_parent_name: "", second_parent_relationship: "", second_parent_phone: "", second_parent_email: "", second_parent_photo_url: "",
+    pickup_1_name: "", pickup_1_phone: "", pickup_2_name: "", pickup_2_phone: "",
+    registration_date: today(), start_date: "", office_note: "",
     child_full_name: "",
     child_dob: "",
     child_gender: "female",
@@ -2269,8 +2338,13 @@ function FamilyEnrollmentModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy || pendingUploads.current.size) return;
     const submitted = new FormData(e.currentTarget as HTMLFormElement);
     const values = {...formData, ...Object.fromEntries(submitted.entries()), terms_accepted:submitted.has("terms_accepted"), agreement_signed:submitted.has("agreement_signed")};
+    if ([1, 2].some(i => Boolean(values[`pickup_${i}_name` as keyof typeof values]) !== Boolean(values[`pickup_${i}_phone` as keyof typeof values]))) {
+      setValidationError('Enter both the name and phone for each pickup contact.');
+      return;
+    }
     if (!values.terms_accepted) {
       setValidationError("Please review and confirm that the parent/guardian accepts the Daycare Terms & Policies before proceeding.");
       return;
@@ -2379,8 +2453,21 @@ function FamilyEnrollmentModal({
 
           <ImageDropzone label="Parent / guardian photo" value={formData.parent_photo_url}
             onChange={url => handleChange('parent_photo_url', url)} disabled={busy}
+            onProcessingChange={pending => trackUpload('parent', pending)}
             promptTitle="Choose parent photo" promptSubtitle="Clear face photo · JPG, PNG or WebP"
             icon="user" circlePreview />
+
+          <div className="p-form-grid">
+            {([
+              ['address', 'Home address', 'text'], ['marital_status', 'Marital status', 'text'],
+              ['second_parent_name', 'Second parent / guardian name', 'text'], ['second_parent_relationship', 'Relationship to child', 'text'],
+              ['second_parent_phone', 'Second parent phone', 'tel'], ['second_parent_email', 'Second parent email', 'email'],
+            ] as const).map(([key, label, type]) => <label key={key}>{label}<input type={type} value={formData[key]} onChange={e => handleChange(key, e.target.value)} /></label>)}
+          </div>
+          <ImageDropzone label="Second parent / guardian photo (optional)" value={formData.second_parent_photo_url}
+            onChange={url => handleChange('second_parent_photo_url', url)} disabled={busy}
+            onProcessingChange={pending => trackUpload('second_parent', pending)} circlePreview />
+          <p>Second parent details are for registration; an account and pickup authorization are managed separately.</p>
 
           {/* Section 2: Child Profile & Documents */}
           <div style={{ background: "#F9FAFB", border: "1px solid #E5E7EB", borderRadius: 12, padding: "16px 18px" }}>
@@ -2405,6 +2492,7 @@ function FamilyEnrollmentModal({
                   onChange={(e) => handleChange("child_full_name", e.target.value)}
                 />
               </label>
+              <label>Preferred name<input value={formData.preferred_name} onChange={e => handleChange('preferred_name', e.target.value)} /></label>
               <label>
                 Date of birth *
                 <input
@@ -2442,6 +2530,8 @@ function FamilyEnrollmentModal({
                   label="Child Portrait Photo (Attendance & Identification)"
                   value={formData.child_photo_url}
                   onChange={(url) => handleChange("child_photo_url", url)}
+                  disabled={busy}
+                  onProcessingChange={pending => trackUpload('child', pending)}
                   promptTitle="Drop child photo here, or browse files"
                   promptSubtitle="Clear front face portrait · PNG, JPG · Displayed on classroom attendance roster"
                   icon="child"
@@ -2455,6 +2545,8 @@ function FamilyEnrollmentModal({
                   label="Official Birth Certificate (Upload Photo or PDF File)"
                   value={formData.child_birth_certificate_url}
                   onChange={(url) => handleChange("child_birth_certificate_url", url)}
+                  disabled={busy}
+                  onProcessingChange={pending => trackUpload('certificate', pending)}
                   promptTitle="Choose or drag birth certificate file here (Photo or PDF)"
                   promptSubtitle="Supports PDF, PNG, JPG from your device · Uploaded and stored directly"
                   icon="file"
@@ -2598,6 +2690,16 @@ function FamilyEnrollmentModal({
           </div>
 
           {/* Section 5: Legal Agreement & Safety Policies */}
+          <div className="p-form-grid">
+            <strong className="wide">People responsible for pickup</strong>
+            <p className="wide">These contacts are recorded for reference. Pickup approval must be completed separately.</p>
+            {([
+              ['pickup_1_name', 'Pickup contact 1 name', 'text'], ['pickup_1_phone', 'Pickup contact 1 phone', 'tel'],
+              ['pickup_2_name', 'Pickup contact 2 name', 'text'], ['pickup_2_phone', 'Pickup contact 2 phone', 'tel'],
+              ['registration_date', 'Date of registration', 'date'], ['start_date', 'Start date', 'date'],
+              ['office_note', 'Office note', 'text'],
+            ] as const).map(([key, label, type]) => <label key={key}>{label}<input type={type} value={formData[key]} onChange={e => handleChange(key, e.target.value)} /></label>)}
+          </div>
           <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderRadius: 12, padding: "16px 18px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <span style={{ color: "var(--navy)", display: "flex", alignItems: "center" }}><Icon name="shield" size={17} /></span>
@@ -2670,8 +2772,8 @@ function FamilyEnrollmentModal({
             <Button variant="secondary" type="button" onClick={close} disabled={busy}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? "Saving family…" : preview ? "Register family in preview" : "Save & enroll fingerprint"}
+            <Button type="submit" disabled={busy || uploadsPending}>
+              {busy ? "Saving family…" : uploadsPending ? "Preparing files…" : preview ? "Register family in preview" : "Save & enroll fingerprint"}
             </Button>
           </div>
         </form>

@@ -17,7 +17,7 @@ import {
   label,
   today,
 } from "./model";
-import { Badge, Button, Card, Empty, Icon, Person, Table } from "./ui.web";
+import { Badge, Button, Card, Empty, Icon, Person, Table, openDataUrlSafe } from "./ui.web";
 import { AttendanceChart, CenterOverviewChart } from "./PortalCharts.web";
 import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { subscriptionDisplayState } from "./subscriptions";
@@ -684,6 +684,7 @@ export function Caregivers(ctx: PageContext) {
             render: (r) => (
               <Person
                 name={r.name}
+                photo={r.photo_url}
                 sub={r.email + (r.phone ? " · Tel: " + r.phone : "")}
               />
             ),
@@ -704,15 +705,36 @@ export function Caregivers(ctx: PageContext) {
           },
           {
             key: "qualifications",
-            title: "Qualifications & Credentials",
-            render: (r) =>
-              r.qualifications ? (
+            title: "CV & Credentials",
+            render: (r) => {
+              if (!r.qualifications) return <span style={{ color: "#9CA3AF" }}>—</span>;
+              const val = String(r.qualifications);
+              const isDoc = /^data:/i.test(val) || /^https?:\/\//i.test(val);
+              if (isDoc) {
+                const isPdf = /^data:application\/pdf/i.test(val) || /\.pdf($|\?)/i.test(val);
+                return (
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <Badge value={isPdf ? "PDF Attached" : "Document Attached"} tone="green" />
+                    <Button
+                      variant="quiet small"
+                      onClick={() =>
+                        openDataUrlSafe(
+                          val,
+                          `${String(r.name || "caregiver").replace(/\s+/g, "_")}_credentials.${isPdf ? "pdf" : "jpg"}`,
+                        )
+                      }
+                    >
+                      View
+                    </Button>
+                  </div>
+                );
+              }
+              return (
                 <div style={{ fontSize: "12px", color: "#374151", maxWidth: 240, lineHeight: "1.3" }}>
-                  {r.qualifications}
+                  {val}
                 </div>
-              ) : (
-                <span style={{ color: "#9CA3AF" }}>—</span>
-              ),
+              );
+            },
           },
           {
             key: "linked",
@@ -1195,7 +1217,7 @@ export function Attendance(ctx: PageContext) {
                 const parentEmail = child.parent_email || parentUser?.email;
                 const parentRel = child.parent_relationship || guardian?.relationship || "Parent";
                 const verification = data.verifications.find((v) => v.child_id === child.id && (status?.event_type === "checkout"));
-                const collectedBy = verification ? verification.guardian_name || userName(data, verification.guardian_user_id) : parentName;
+                const collectedBy = verification ? (verification.guardian_name || (verification.pickup_guardian_id ? (data.guardianRequests || []).find((g: any) => g.id === verification.pickup_guardian_id)?.name : null) || userName(data, verification.guardian_user_id)) : parentName;
                 const allergies = (child.care_instructions || []).filter((ci: any) => ["allergy", "dietary", "medical_note"].includes(ci.category));
                 return {
                   ...child,
@@ -1203,6 +1225,7 @@ export function Attendance(ctx: PageContext) {
                   parentEmail,
                   parentRel,
                   collectedBy,
+                  verification,
                   allergies,
                   event_type: status?.event_type || "not_marked",
                   event_time: status?.event_time,
@@ -1253,7 +1276,16 @@ export function Attendance(ctx: PageContext) {
             {
               key: "event_time",
               title: "Last update",
-              render: (r) => r.event_time ? localTime(r.event_time) : "—",
+              render: (r) => r.event_time ? (
+                <div>
+                  <strong style={{ fontSize: "13px" }}>{localTime(r.event_time)}</strong>
+                  {r.event_type === "checkout" && r.verification && (
+                    <div style={{ fontSize: "11px", color: "#6B7280", marginTop: "2px" }}>
+                      Verified by {userName(data, r.verification.verified_by) || "Staff"} · {r.verification.method === "biometric" ? "Fingerprint" : "Manual ID"}
+                    </div>
+                  )}
+                </div>
+              ) : "—",
             },
             {
               key: "actions",
@@ -1506,6 +1538,39 @@ export function Monitoring(ctx: PageContext & { page: string }) {
                 render: (r) => (
                   <Badge value={r.enrolled ? "enrolled" : "not_enrolled"} />
                 ),
+              },
+              {
+                key: "enrollment_action",
+                title: "Fingerprint",
+                render: (r) => {
+                  const activeGuardian = data.users.some(u => u.id === r.user_id && u.status === "active");
+                  if (r.enrolled) {
+                    return (
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <Badge value="Enrolled fingerprint" tone="green" />
+                        <Button
+                          variant="secondary small"
+                          disabled={ctx.staff || ctx.preview}
+                          onClick={() => open("enroll-biometric", {
+                            id: r.id, guardian_link_id: r.id, child_id: r.child_id,
+                            user_id: r.user_id, guardian_name: r.name, child_name: r.child_name,
+                            enrolled: true,
+                          })}
+                        >
+                          Re-enroll
+                        </Button>
+                      </div>
+                    );
+                  }
+                  if (!r.pickup_authorized || !activeGuardian) return <span>Requires an active approved guardian</span>;
+                  return <Button variant="secondary small" disabled={ctx.staff || ctx.preview}
+                    onClick={() => open("enroll-biometric", {
+                      id: r.id, guardian_link_id: r.id, child_id: r.child_id,
+                      user_id: r.user_id, guardian_name: r.name, child_name: r.child_name,
+                    })}>
+                    Enroll fingerprint
+                  </Button>;
+                },
               },
             ]}
           />
