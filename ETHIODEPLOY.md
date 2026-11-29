@@ -10,7 +10,7 @@ One Docker container serves the exported Expo website and the Express API. Postg
 - Root directory: empty (repository root)
 - Builder: Dockerfile
 - Dockerfile path: `Dockerfile`
-- Install, build and start command overrides: empty
+- Install, build and start command overrides: empty (if your platform enforces `npm start`, `backend/package.json` delegates `NODE_ENV=production` to `scripts/start-production.cjs` automatically)
 - Health endpoint: `/healthz`
 - Port: use the platform's `PORT` (default 3000)
 

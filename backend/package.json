@@ -8,7 +8,7 @@
     "main":  "server.js",
     "scripts":  {
                     "dev":  "node --watch server.js",
-                    "start":  "node server.js",
+                    "start":  "node scripts/start.cjs",
                     "migrate":  "knex migrate:latest --knexfile src/config/knexfile.js",
                     "db:runtime:setup":  "node scripts/setup-runtime-roles.cjs",
                     "db:backup:verify":  "node scripts/verify-backup.cjs",

@@ -54,3 +54,11 @@ test('website deep links work while missing API/assets stay 404', async t => {
   }
   assert.equal((await fetch(base + '/login', { method: 'POST' })).status, 404);
 });
+
+test('package start script uses production bootstrap when NODE_ENV=production', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+  assert.equal(pkg.scripts.start, 'node scripts/start.cjs');
+  const entry = fs.readFileSync(path.join(__dirname, './start.cjs'), 'utf8');
+  assert.match(entry, /NODE_ENV === 'production'/);
+  assert.match(entry, /start-production\.cjs/);
+});
