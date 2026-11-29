@@ -12,7 +12,7 @@ function harness(options = {}) {
   const calls = [];
   const canvas = { getContext: () => options.noCanvas ? null : { drawImage: (...args) => calls.push(args) },
     toDataURL: type => options.output || `data:${type};base64,YWJj` };
-  const context = { exports: {}, FileReader: class {
+  const context = { exports: {}, require: (id) => (id === '../i18n' ? { getActiveLocale: () => 'en' } : require(id)), FileReader: class {
     readAsDataURL() {
       if (options.readError) return this.onerror();
       this.result = 'data:image/png;base64,YWJj'; this.onload();

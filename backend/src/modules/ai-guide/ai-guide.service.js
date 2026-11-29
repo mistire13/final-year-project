@@ -7,6 +7,7 @@
 const db = require("../../config/db");
 const logger = require("../../config/logger");
 const { isParentLinked } = require("../children/children.service");
+const { getMessages, fillTemplate, normalizeLanguage } = require("../../i18n/messages");
 
 const AI_DISCLAIMER =
   "General informational guidance only. Not a substitute for professional medical, health, or psychological advice.";
@@ -27,6 +28,19 @@ const FORBIDDEN_MEDICAL_PATTERNS = [
   "hospital",
   "doctor",
   "antibiotic",
+  // Amharic medical / symptom keywords
+  "ትኩሳት",
+  "መድሃኒት",
+  "መድኃኒት",
+  "ሐኪም",
+  "ሆስፒታል",
+  "ክሊኒክ",
+  "ህመም",
+  "ሕመም",
+  "ሳል",
+  "ተቅማጥ",
+  "ትውከት",
+  "ኢንፌክሽን",
 ];
 
 const complete = require("./provider").createProvider({
@@ -36,63 +50,63 @@ const complete = require("./provider").createProvider({
 /**
  * Fallback rule-based domain engine when offline or degrading gracefully (FR-AI-09).
  */
-const generateRuleBasedAnswer = (questionText, childContext) => {
-  const nameStr = childContext ? childContext.name : "your child";
-  const ageStr = childContext ? ` (${childContext.age_years} years old)` : "";
+const generateRuleBasedAnswer = (questionText, childContext, lang = "en") => {
+  const cleanLang = normalizeLanguage(lang);
+  const aiMsg = getMessages(cleanLang).ai;
+  const fallbackName = cleanLang === "am" ? "ልጅዎ" : "your child";
+  const nameStr = childContext ? childContext.name : fallbackName;
+  const ageStr = childContext
+    ? cleanLang === "am"
+      ? ` (${childContext.age_years} ዓመት)`
+      : ` (${childContext.age_years} years old)`
+    : "";
 
-  if (/\b(count|counting|numbers?|math|numeracy)\b/.test(questionText)) {
-    return `Try counting up to five large building blocks with ${nameStr}${ageStr}. Touch one block for each number, then ask how many are in the group. Let your child set the pace and stop when interest fades. Use age-appropriate objects and supervise play.`;
+  if (/\b(count|counting|numbers?|math|numeracy)\b|መቁጠር|ቁጥር/i.test(questionText)) {
+    return fillTemplate(aiMsg.offlineCounting, { name: nameStr, age: ageStr });
   }
-  if (/weather|cloth|dress/.test(questionText)) {
-    return `For changing weather, pack removable layers, a spare outfit and a labelled bag for wet clothes. Check the local forecast and your daycare's clothing guidance before leaving. This guide does not read live weather.`;
+  if (/weather|cloth|dress|አየር|ልብስ/i.test(questionText)) {
+    return aiMsg.offlineWeather;
   }
-  if (/pack|backpack|prep/.test(questionText)) {
-    return `For daycare, prepare labelled spare clothes, a water bottle and any supplies requested by your center. Check the daycare's own list and the child's saved care instructions. Ask the office about items you are unsure of.`;
+  if (/pack|backpack|prep|ቦርሳ|ዝግጅ/i.test(questionText)) {
+    return aiMsg.offlinePack;
   }
-  if (questionText.includes("routine") || questionText.includes("morning")) {
-    return `For smooth morning routines with ${nameStr}${ageStr}, set out clothes the night before, use visual activity cards, and allow 15 minutes of buffer time before daycare drop-off.`;
+  if (/routine|morning|bedtime|sleep|ጠዋት|ማታ|እንቅልፍ/i.test(questionText)) {
+    return fillTemplate(aiMsg.offlineRoutine, { name: nameStr, age: ageStr });
   }
-  if (
-    questionText.includes("meal") ||
-    questionText.includes("food") ||
-    questionText.includes("snack")
-  ) {
+  if (/meal|food|snack|ምግብ|መክሰስ|ቁርስ|ምሳ/i.test(questionText)) {
     let allergyWarning = "";
-    if (
-      childContext &&
-      childContext.allergies &&
-      childContext.allergies.length > 0
-    ) {
-      allergyWarning = ` (Allergy Notice: child has recorded allergies to: ${childContext.allergies.join(", ")}. Avoid these ingredients strictly). `;
+    if (childContext?.allergies?.length > 0) {
+      allergyWarning = fillTemplate(aiMsg.offlineAllergyNote, {
+        allergies: childContext.allergies.join(", "),
+      });
     }
-    return `Healthy daycare snack ideas for ${nameStr}${ageStr} include sliced banana with oat porridge, steamed carrots with hummus, or diced apple pieces.${allergyWarning}Always ensure snacks align with daycare center food guidelines.`;
+    return fillTemplate(aiMsg.offlineMeals, { name: nameStr, age: ageStr, allergy: allergyWarning });
   }
-  if (
-    questionText.includes("activity") ||
-    questionText.includes("play") ||
-    questionText.includes("learn")
-  ) {
-    return `Try reading a picture book together with ${nameStr}${ageStr}. Point to a familiar picture, name it, and let your child turn the pages. Keep it short, follow their interest, and supervise throughout. For building play, choose large blocks rated for your child's age.`;
+  if (/activity|play|learn|ጨዋታ|መጽሐፍ|ትምህርት|taph|kitaab/i.test(questionText)) {
+    return fillTemplate(aiMsg.offlinePlay, { name: nameStr, age: ageStr });
   }
-  return "This guide currently has prepared suggestions for counting, play, morning routines and snacks. Choose one of those topics or ask your daycare for help.";
+  return aiMsg.offlineGeneric;
 };
 
 /**
  * Call NVIDIA NIM Chat Completions API with child context and parenting persona.
  */
-const callNvidiaNIM = async (question, childContext) => {
+const callNvidiaNIM = async (question, childContext, lang = "en") => {
   const apiKey = process.env.NVIDIA_API_KEY;
   if (!apiKey || apiKey.startsWith("placeholder")) {
     return null;
   }
+  const cleanLang = normalizeLanguage(lang);
+  const aiMsg = getMessages(cleanLang).ai;
 
   // System persona instructions strictly aligned with SRS FR-AI-01–06
   let systemPrompt = [
     "You are the Ankelba AI Parent Guide assistant, dedicated to supporting parents with children in daycare centers.",
+    aiMsg.languagePromptRule,
     "Provide warm, practical, age-appropriate, encouraging parenting guidance regarding everyday daycare routines, gentle transitions, fun learning activities, nutritious snack ideas, outfit choices, and social-emotional growth.",
     "CRITICAL SAFETY RULES:",
     "- Never provide medical diagnoses, treatment instructions, or drug dosages. If a medical concern is mentioned, advise consulting a healthcare professional or daycare staff immediately.",
-    "- Keep answers concise, clear, and well-structured with bullet points where appropriate (under 100 words).",
+    "- Keep answers concise, clear, and easy for any parent to understand (under 100 words).",
     "- Give one simple suggestion in plain text, without markdown. Include adult supervision for play. Never suggest loose rice, dried beans, beads, buttons, balloons, small toys or other choking hazards for young children. Prefer reading, singing, drawing with large crayons or large age-rated blocks.",
     "- Maintain a supportive, respectful, and family-centered tone.",
   ].join(" ");
@@ -125,8 +139,11 @@ const callNvidiaNIM = async (question, childContext) => {
 /**
  * Generate AI guidance response with strict safety governance, child context & NVIDIA NIM.
  */
-const getGuidance = async (body, user) => {
+const getGuidance = async (body, user, acceptLanguageHeader) => {
   const questionText = body.question ? body.question.toLowerCase() : "";
+  const lang = normalizeLanguage(body.language || acceptLanguageHeader || user?.preferred_language);
+  const aiMsg = getMessages(lang).ai;
+  const localizedDisclaimer = aiMsg.disclaimer || AI_DISCLAIMER;
 
   // Helper to persist interaction in audit-capable ai_interactions table
   const persistInteraction = async (res) => {
@@ -159,9 +176,9 @@ const getGuidance = async (body, user) => {
   if (containsMedical) {
     const res = {
       question: body.question,
-      answer:
-        "I am an AI Parenting Guide assistant designed for general daycare routines, meal ideas, and age-appropriate activities. I cannot provide medical diagnosis, dosage advice, or healthcare treatments. If your child is experiencing medical symptoms, fever, or illness, please consult a qualified healthcare professional or daycare staff immediately.",
-      disclaimer: AI_DISCLAIMER,
+      language: lang,
+      answer: aiMsg.safetyRedirect,
+      disclaimer: localizedDisclaimer,
       safety_redirected: true,
       is_medical_query: true,
       source: "safety_redirect",
@@ -227,16 +244,17 @@ const getGuidance = async (body, user) => {
           dietary: childContext.dietary,
         }
       : null;
-  const nvidiaResult = await callNvidiaNIM(body.question, providerContext);
+  const nvidiaResult = await callNvidiaNIM(body.question, providerContext, lang);
   if (nvidiaResult && nvidiaResult.answer) {
     const res = {
       source: "nvidia_nim",
       model: nvidiaResult.model,
       provider_connected: true,
+      language: lang,
       question: body.question,
       child_context: childContext,
       answer: nvidiaResult.answer,
-      disclaimer: AI_DISCLAIMER,
+      disclaimer: localizedDisclaimer,
       safety_redirected: false,
     };
     await persistInteraction(res);
@@ -244,14 +262,15 @@ const getGuidance = async (body, user) => {
   }
 
   // 4. Graceful degradation: Fall back to rule-based domain guidance (FR-AI-09)
-  const fallbackAnswer = generateRuleBasedAnswer(questionText, childContext);
+  const fallbackAnswer = generateRuleBasedAnswer(questionText, childContext, lang);
   const fallbackRes = {
     source: "prepared_guidance",
     provider_connected: false,
+    language: lang,
     question: body.question,
     child_context: childContext,
     answer: fallbackAnswer,
-    disclaimer: AI_DISCLAIMER,
+    disclaimer: localizedDisclaimer,
     safety_redirected: false,
   };
   await persistInteraction(fallbackRes);

@@ -8,7 +8,7 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../../middleware/auth');
 const { validate } = require('../../middleware/validator');
-const { loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema } = require('./auth.validator');
+const { loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, languageSchema } = require('./auth.validator');
 const authController = require('./auth.controller');
 
 // POST /api/auth/login — public (rate-limited in app.js)
@@ -31,5 +31,8 @@ router.post('/reset-password', validate(resetPasswordSchema), authController.res
 
 // PATCH /api/auth/change-password — authenticated, requires current password
 router.patch('/change-password', auth, validate(changePasswordSchema), authController.changePassword);
+
+// PATCH /api/auth/language — persist user preferred language ('en' | 'am')
+router.patch('/language', auth, validate(languageSchema), authController.updateLanguage);
 
 module.exports = router;

@@ -21,15 +21,18 @@ import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { getChildReports, DailyReportSummary } from "../../api/parentApi";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate, translateMood } from "../../i18n";
 
 export function ReportsHistoryScreen({ navigation, route }: any) {
+  const { dict, locale, t } = useLanguage();
   const { selectedChild:activeChild, childrenList } = useChild();
   const childId = route?.params?.childId || activeChild?.id;
   const selectedChild=childrenList.find(c=>c.id===childId)||(activeChild?.id===childId?activeChild:null);
   const childName = selectedChild?.full_name
     ? selectedChild.full_name.split(" ")[0]
-    : "Your Child";
-  const groupName = selectedChild?.group_name || "Daycare Classroom";
+    : dict.home.selectedChild;
+  const groupName = selectedChild?.group_name || dict.child.classroom;
 
   const [filterMonth, setFilterMonth] = useState("All");
   const {
@@ -48,18 +51,15 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
     const remove = navigation.addListener?.("focus", loadReports);
     return () => remove?.();
   }, [navigation, loadReports]);
-  const formatDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const formatDate = (dateStr: string) =>
+    formatLocalizedDate(dateStr, locale, { includeWeekday: true, includeYear: true });
 
   // Month filters
-  const months = ["All", "This Month", "Last Month"];
+  const months = [
+    { key: "All", label: dict.common.all },
+    { key: "This Month", label: locale === "am" ? "በዚህ ወር" : "This Month" },
+    { key: "Last Month", label: locale === "am" ? "ባለፈው ወር" : "Last Month" },
+  ];
   const now = new Date();
   const thisMonthIdx = now.getMonth();
   const thisYear = now.getFullYear();
@@ -82,7 +82,7 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
 
   return (
     <Page
-      title="Report Archive"
+      title={dict.reports.historyTab}
       subtitle={childName}
       back
       tabs
@@ -90,11 +90,11 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
       refreshing={refreshing}
       onRefresh={loadReports}
     >
-      {!childId && <Notice>No child is linked to this account yet.</Notice>}
+      {!childId && <Notice>{dict.common.noData}</Notice>}
       {error ? (
         <>
           <Notice tone="error">{error}</Notice>
-          <Button title="Retry" onPress={loadReports} />
+          <Button title={dict.common.retry} onPress={loadReports} />
         </>
       ) : null}
       {/* Child Summary Card */}
@@ -106,21 +106,21 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
               {selectedChild?.full_name || childName}
             </Text>
             <Text size={12} color="#767C86">
-              {groupName} · Historical Records
+              {groupName}
             </Text>
           </View>
-          <Badge title={`${reports.length} Total Logs`} tone="neutral" />
+          <Badge title={`${reports.length}`} tone="neutral" />
         </View>
       </Card>
 
       {/* Filter Tabs */}
       <View style={{ flexDirection: "row", gap: 8, marginBottom: 18 }}>
         {months.map((m) => {
-          const isSelected = filterMonth === m;
+          const isSelected = filterMonth === m.key;
           return (
             <Pressable
-              key={m}
-              onPress={() => setFilterMonth(m)}
+              key={m.key}
+              onPress={() => setFilterMonth(m.key)}
               style={{
                 paddingVertical: 7,
                 paddingHorizontal: 14,
@@ -133,7 +133,7 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
                 weight={isSelected ? "bold" : "medium"}
                 color={isSelected ? "#FFFFFF" : "#555E69"}
               >
-                {m}
+                {m.label}
               </Text>
             </Pressable>
           );
@@ -144,7 +144,7 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
         <Card style={{ alignItems: "center", paddingVertical: 40 }}>
           <ActivityIndicator color="#061224" />
           <Text size={13} color="#858A93" style={{ marginTop: 12 }}>
-            Loading archive…
+            {dict.common.loading}
           </Text>
         </Card>
       ) : filtered.length > 0 ? (
@@ -167,7 +167,7 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
                 </Text>
               </View>
               <Badge
-                title={item.mood ? item.mood.toUpperCase() : "RECORDED"}
+                title={item.mood ? translateMood(item.mood, dict) : dict.common.status.completed}
                 tone="green"
               />
             </View>
@@ -177,14 +177,14 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
                 <View style={s.row}>
                   <Moon size={14} color="#6745AF" />
                   <Text size={12} color="#6745AF" style={{ marginLeft: 4 }}>
-                    Nap: {item.sleep_duration_min}m
+                    {t("common.minutesShort", { count: item.sleep_duration_min })}
                   </Text>
                 </View>
               ) : null}
 
               {item.caregiver_name ? (
                 <Text size={12} color="#7B828F">
-                  By: {item.caregiver_name}
+                  {item.caregiver_name}
                 </Text>
               ) : null}
             </View>
@@ -201,7 +201,7 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
               ]}
             >
               <Text size={12} color="#7B828F">
-                Tap to read full report & meals
+                {dict.home.openFullReport}
               </Text>
               <ArrowRight size={18} color="#061224" />
             </View>
@@ -225,15 +225,14 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
             weight="semibold"
             style={{ textAlign: "center", marginBottom: 6 }}
           >
-            No Archived Reports Found
+            {dict.reports.emptyTitle}
           </Text>
           <Text
             size={13}
             color="#7B828F"
             style={{ textAlign: "center", lineHeight: 18 }}
           >
-            No past reports match the selected timeframe. As daily reports are
-            submitted by daycare staff, they are permanently archived here.
+            {dict.reports.emptyBody}
           </Text>
         </Card>
       )}

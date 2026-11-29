@@ -18,10 +18,14 @@ import {
   IconButton,
 } from "../../components/design/System";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
+import { translateApiError } from "../../i18n";
 import { getWebPortalUrl } from "../../utils/host";
 
 export function LoginScreen({ navigation, route }: any) {
   const { login } = useAuth();
+  const { dict, locale } = useLanguage();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,15 +36,15 @@ export function LoginScreen({ navigation, route }: any) {
   const handleSignIn = async () => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setError("Please enter your email address.");
+      setError(locale === "am" ? "እባክዎ ኢሜይልዎን ያስገቡ።" : "Please enter your email address.");
       return;
     }
     if (!password) {
-      setError("Please enter your password.");
+      setError(locale === "am" ? "እባክዎ የይለፍ ቃልዎን ያስገቡ።" : "Please enter your password.");
       return;
     }
     if (password.length < 4) {
-      setError("Password must be at least 4 characters.");
+      setError(locale === "am" ? "የይለፍ ቃሉ ቢያንስ 4 ፊደል መሆን አለበት።" : "Password must be at least 4 characters.");
       return;
     }
 
@@ -77,7 +81,7 @@ export function LoginScreen({ navigation, route }: any) {
       // AuthProvider remounts this navigator for the new account. Its Splash
       // screen routes only after role-specific screens have been registered.
     } else {
-      setError(result.error || "Unable to sign in. Please check your credentials.");
+      setError(translateApiError(result.error, dict));
     }
   };
 
@@ -113,23 +117,24 @@ export function LoginScreen({ navigation, route }: any) {
           }}
         >
           <ArrowLeft size={15} color="#061224" weight="bold" />
-          <Text size={12} weight="bold" color="#061224">Back</Text>
+          <Text size={12} weight="bold" color="#061224">{dict.common.back}</Text>
         </Pressable>
 
-        <BrandMark size={32} />
+        <LanguageSwitcher variant="compact" />
       </View>
 
-      <View style={{ marginTop: 40, marginBottom: 24, alignItems: "center" }}>
-        <Text size={32} weight="bold" style={{ textAlign: "center", color: "#10263D" }}>
-          Sign in
+      <View style={{ marginTop: 32, marginBottom: 24, alignItems: "center" }}>
+        <BrandMark size={36} />
+        <Text size={30} weight="bold" style={{ textAlign: "center", color: "#10263D", marginTop: 12 }}>
+          {dict.auth.signIn}
         </Text>
       </View>
 
       {/* Email Field */}
       <Field
-        label="Email Address"
+        label={dict.auth.emailLabel}
         icon={EnvelopeSimple}
-        placeholder="Enter your email address"
+        placeholder={dict.auth.emailPlaceholder}
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
@@ -142,13 +147,13 @@ export function LoginScreen({ navigation, route }: any) {
 
       {/* Password Field */}
       <Text weight="semibold" size={14} style={{ marginBottom: 8 }}>
-        Password
+        {dict.auth.passwordLabel}
       </Text>
       <View style={[s.inputWrap, { marginBottom: 12 }]}>
         <Lock size={20} color="#737984" />
         <TextInput
-          accessibilityLabel="Password"
-          placeholder="Enter your password"
+          accessibilityLabel={dict.auth.passwordLabel}
+          placeholder={dict.auth.passwordPlaceholder}
           placeholderTextColor="#9295A1"
           style={s.input}
           value={password}
@@ -173,7 +178,7 @@ export function LoginScreen({ navigation, route }: any) {
         style={{ alignSelf: "flex-end", marginBottom: 16 }}
       >
         <Text size={13} weight="medium" color="#4D5663">
-          Forgot Password?
+          {dict.auth.forgotPassword}
         </Text>
       </Pressable>
 
@@ -186,7 +191,7 @@ export function LoginScreen({ navigation, route }: any) {
 
       {/* Primary Action Button */}
       <Button
-        title={busy ? "Signing In…" : "Sign In"}
+        title={busy ? dict.auth.signingIn : dict.auth.signIn}
         icon={busy ? undefined : ArrowRight}
         loading={busy}
         onPress={handleSignIn}
@@ -199,7 +204,7 @@ export function LoginScreen({ navigation, route }: any) {
           onPress={() => navigation.navigate("Register")}
           style={{ padding: 8 }}
         >
-          <Text size={13} weight="bold" color="#10263D">How to get access</Text>
+          <Text size={13} weight="bold" color="#10263D">{dict.auth.createAccount}</Text>
         </Pressable>
       </View>
     </Page>
@@ -207,21 +212,24 @@ export function LoginScreen({ navigation, route }: any) {
 }
 
 export function RegisterScreen({ navigation }: any) {
+  const { dict, locale } = useLanguage();
   return (
     <Page header={false} decorative contentStyle={{ paddingHorizontal: 24, paddingTop: 60 }}>
       <BrandMark size={48} />
       <Text size={28} weight="bold" style={{ marginTop: 24, marginBottom: 16 }}>
-        Join your daycare
+        {locale === "am" ? "ወደ ዴይኬርዎ ይቀላቀሉ" : "Join your daycare"}
       </Text>
       <Notice>
-        Your daycare administrator creates your parent account and links your children.
-        Contact the daycare office to request access or enroll another child.
+        {locale === "am"
+          ? "የወላጅ አካውንትዎን የሚከፍትልዎ የዴይኬሩ አስተዳዳሪ ነው። ለመግባት ወይም ሌላ ልጅ ለመጨመር ዴይኬሩን ያነጋግሩ።"
+          : "Your daycare administrator creates your parent account and links your children. Contact the daycare office to request access or enroll another child."}
       </Notice>
       <Text color="#626872" style={{ marginTop: 20, marginBottom: 24 }}>
-        Use the sign-in details provided by your daycare. If your children attend different
-        daycares, each daycare manages a separate account for you.
+        {locale === "am"
+          ? "በዴይኬሩ የተሰጠዎትን ኢሜይልና የይለፍ ቃል ይጠቀሙ።"
+          : "Use the sign-in details provided by your daycare. If your children attend different daycares, each daycare manages a separate account for you."}
       </Text>
-      <Button title="Back to sign in" icon={ArrowRight} onPress={() => navigation.replace("Login", { mode: "signin" })} />
+      <Button title={dict.auth.backToLogin} icon={ArrowRight} onPress={() => navigation.replace("Login", { mode: "signin" })} />
     </Page>
   );
 }

@@ -16,10 +16,13 @@ import {
 } from "../../components/design/System";
 import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { translateRelationship, translateStatus } from "../../i18n";
 import { GuardianRecord, guardianRecordKey, getChildGuardians } from "../../api/parentApi";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
 
 export function GuardianDetailsScreen({ navigation, route }: any) {
+  const { dict } = useLanguage();
   const { selectedChild } = useChild();
   const initial: GuardianRecord | undefined = route.params?.guardian;
   const key = initial ? guardianRecordKey(initial) : "none";
@@ -30,14 +33,14 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
   );
   useEffect(()=>navigation.addListener?.("focus",refresh),[navigation,refresh]);
 
-  if (loading || (error && !guardian)) return <Page title="Guardian Details" back refreshing={refreshing} onRefresh={refresh}><Notice tone={error?"error":"neutral"}>{error || "Loading current guardian approval…"}</Notice>{error?<Button title="Retry" onPress={refresh}/>:null}</Page>;
+  if (loading || (error && !guardian)) return <Page title={dict.biometric.title} back refreshing={refreshing} onRefresh={refresh}><Notice tone={error?"error":"neutral"}>{error || dict.common.loading}</Notice>{error?<Button title={dict.common.retry} onPress={refresh}/>:null}</Page>;
 
   if (!guardian) {
     return (
-      <Page title="Guardian Details" back refreshing={refreshing} onRefresh={refresh}>
-        <Notice tone="error">Guardian details are currently unavailable.</Notice>
+      <Page title={dict.biometric.title} back refreshing={refreshing} onRefresh={refresh}>
+        <Notice tone="error">{dict.errors.notFound}</Notice>
         <Button
-          title="Back to Guardians"
+          title={dict.common.back}
           variant="secondary"
           onPress={() => navigation.goBack()}
           style={{ marginTop: 16 }}
@@ -46,11 +49,11 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
     );
   }
 
-  const childName = selectedChild?.full_name || "Enrolled Child";
-  const groupName = selectedChild?.group_name || "Early Learning";
+  const childName = selectedChild?.full_name || dict.home.selectedChild;
+  const groupName = selectedChild?.group_name || dict.child.classroom;
 
   return (
-    <Page title="Guardian Details" back tabs activeTab="Profile" refreshing={refreshing} onRefresh={refresh}>
+    <Page title={dict.biometric.title} back tabs activeTab="Profile" refreshing={refreshing} onRefresh={refresh}>
       {!!error && <Notice tone="error">{error}</Notice>}
       <Card tint="#F4F5F8" style={{ alignItems: "center", paddingVertical: 24 }}>
         <Avatar
@@ -66,7 +69,7 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
           {guardian.name}
         </Text>
         <Text color="#6E7682" size={14} style={{ marginTop: 2 }}>
-          {guardian.relationship || "Authorized Guardian"}
+          {translateRelationship(guardian.relationship, dict)}
         </Text>
         <View
           style={[
@@ -75,11 +78,11 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
           ]}
         >
           <Badge
-            title={guardian.pickup_authorized ? "Pickup Authorized" : guardian.status ? guardian.status.charAt(0).toUpperCase()+guardian.status.slice(1) : "Not authorized"}
+            title={guardian.pickup_authorized ? dict.common.status.approved : translateStatus(guardian.status || "pending", dict)}
             tone={guardian.pickup_authorized ? "green" : "gold"}
           />
           <Badge
-            title={guardian.biometric_enrolled ? "Biometric Enrolled" : "Biometric device not connected"}
+            title={guardian.biometric_enrolled ? dict.biometric.fingerprintEnrolled : dict.biometric.fingerprintNotEnrolled}
             tone={guardian.biometric_enrolled ? "neutral" : "gold"}
           />
         </View>
@@ -90,7 +93,7 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
           <Avatar source={selectedChild?.photo_url?{uri:selectedChild.photo_url}:undefined} initials={childName.slice(0,2).toUpperCase()} size={44} />
           <View style={{ marginLeft: 12 }}>
             <Text size={10} color="#8A919B" style={{ letterSpacing: 0.5 }}>
-              ASSOCIATED CHILD
+              {dict.home.selectedChild}
             </Text>
             <Text size={16} weight="medium">
               {childName} · {groupName}
@@ -101,28 +104,21 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
 
       <Card style={{ marginTop: 18, padding: 18 }}>
         <Text size={16} weight="semibold" style={{ marginBottom: 14 }}>
-          Contact Information
+          {dict.profile.parentInfo}
         </Text>
         <View style={[s.row, { marginBottom: 12 }]}>
           <EnvelopeSimple size={18} color="#6C7380" />
           <View style={{ marginLeft: 10 }}>
-            <Text size={11} color="#8A919B">EMAIL ADDRESS</Text>
-            <Text size={14} weight="medium">{guardian.email || "No email on record"}</Text>
+            <Text size={11} color="#8A919B">{dict.auth.emailLabel}</Text>
+            <Text size={14} weight="medium">{guardian.email || dict.common.none}</Text>
           </View>
         </View>
-        {guardian.phone ? <Text size={14}>Phone: {guardian.phone}</Text> : null}
-        {guardian.review_note ? <Text size={13} style={{marginTop:12}}>Daycare decision: {guardian.review_note}</Text> : null}
-        {guardian.pickup_guardian_id ? <Text size={12} style={{marginTop:12}}>Pickup contact only. This record does not grant parent-app access.</Text> : null}
+        {guardian.phone ? <Text size={14}>{dict.biometric.phone}: {guardian.phone}</Text> : null}
+        {guardian.review_note ? <Text size={13} style={{marginTop:12}}>{guardian.review_note}</Text> : null}
       </Card>
 
-      <Notice tone={guardian.biometric_enrolled ? "success" : "neutral"}>
-        {guardian.biometric_enrolled
-          ? "Biometric enrollment is recorded. Pickup permission is shown separately above; staff must verify identity."
-          : "Staff verify identity and pickup permission at the daycare. Biometric device verification is not connected."}
-      </Notice>
-
       <Button
-        title="View Pickup Status & History"
+        title={dict.biometric.verifyPickupTitle}
         variant="outline"
         onPress={() =>
           navigation.navigate("PickupVerification", { guardianKey: guardianRecordKey(guardian) })

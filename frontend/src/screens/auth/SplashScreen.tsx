@@ -1,13 +1,15 @@
 import React, { useEffect } from "react";
 import { View, useWindowDimensions, Pressable, Platform, Linking, Image } from "react-native";
 import { ArrowRight } from "phosphor-react-native/src/icons/ArrowRight";
-import { ShieldCheck } from "phosphor-react-native/src/icons/ShieldCheck";
 import { Page, Text, Button, BrandMark } from "../../components/design/System";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { getWebPortalUrl } from "../../utils/host";
 
 export function SplashScreen({ navigation, route }: any) {
   const { user, isLoading, logout } = useAuth();
+  const { dict, locale } = useLanguage();
   const { width } = useWindowDimensions();
   const size = Math.min(width, 480);
 
@@ -35,8 +37,9 @@ export function SplashScreen({ navigation, route }: any) {
       decorative
       contentStyle={{ paddingHorizontal: 32, paddingTop: 0 }}
     >
-      <View style={{ position: "absolute", left: 32, top: 28 }}>
-        <BrandMark size={82} />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 20 }}>
+        <BrandMark size={72} />
+        <LanguageSwitcher variant="compact" />
       </View>
       <View
         style={{
@@ -60,7 +63,7 @@ export function SplashScreen({ navigation, route }: any) {
       {user ? (
         <View style={{ gap: 10 }}>
           <Button
-            title={(user.role as string) === "super_admin" ? "Open platform console" : "Go to Home Dashboard"}
+            title={(user.role as string) === "super_admin" ? dict.superAdmin.title : dict.tabs.Home}
             icon={ArrowRight}
             onPress={() => (user.role as string) === "super_admin" ? Linking.openURL(getWebPortalUrl("/super-admin")) : navigation.navigate("MainTabs")}
           />
@@ -72,53 +75,24 @@ export function SplashScreen({ navigation, route }: any) {
             style={{ marginTop: 8, alignItems: "center", paddingVertical: 8 }}
           >
             <Text size={13} color="#C53030" weight="semibold">
-              Sign out
+              {dict.auth.signOut}
             </Text>
           </Pressable>
         </View>
       ) : (
-        <>
+        <View style={{ gap: 12 }}>
           <Button
-            title="Sign In"
+            title={dict.auth.signIn}
             icon={ArrowRight}
             onPress={() => navigation.navigate("Login")}
           />
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            title={locale === "am" ? "አዲስ ነዎት? መግቢያ እና መመሪያ ይመልከቱ" : "New to Ankelba? Explore intro & get access"}
+            variant="secondary"
             onPress={() => navigation.navigate("Onboarding")}
-            style={{ marginTop: 14, alignItems: "center", paddingVertical: 8 }}
-          >
-            <Text size={14} color="#061224" weight="semibold">
-              New to Ankelba? Explore intro &amp; get access
-            </Text>
-          </Pressable>
-        </>
-      )}
-      <Pressable
-        accessibilityRole="link"
-        onPress={() => {
-          if (Platform.OS === "web") {
-            window.location.assign("/admin");
-          } else {
-            Linking.openURL(getWebPortalUrl("/admin"));
-          }
-        }}
-        style={{
-          marginTop: 14,
-          paddingVertical: 9,
-          paddingHorizontal: 16,
-          borderRadius: 20,
-          backgroundColor: "#E8F6F3",
-          alignItems: "center",
-        }}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <ShieldCheck size={16} color="#008794" weight="bold" />
-          <Text size={13} color="#008794" weight="bold">
-            Daycare admin portal
-          </Text>
+          />
         </View>
-      </Pressable>
+      )}
     </Page>
   );
 }

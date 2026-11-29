@@ -7,6 +7,8 @@ import { operatorApi as portalApi, apiError } from "./api";
 import { Badge, Button, Card, Icon, Modal, PasswordInput } from "./ui.web";
 import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { OperatorSubscriptions } from "./SubscriptionViews.web";
+import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
 
@@ -131,6 +133,8 @@ function useDialogKeyboard(open: boolean, id: string, close: () => void) {
 }
 
 export default function SuperAdmin() {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   // Auth state
   const [checkingSession, setCheckingSession] = useState(true);
   const [user, setUser] = useState<any | null>(null);
@@ -203,7 +207,7 @@ export default function SuperAdmin() {
   }>({
     open: false,
     daycare: null,
-    reason: "Application does not meet current platform verification standards.",
+    reason: isAm ? "ማመልከቻው የመድረኩን የማረጋገጫ መስፈርቶች አያሟላም።" : "Application does not meet current platform verification standards.",
   });
 
   const [inspectModal, setInspectModal] = useState<{
@@ -253,7 +257,7 @@ export default function SuperAdmin() {
       }
     } catch {
       setUser(null);
-      setLoginError("Your session could not be checked. Check your connection and reload to retry.");
+      setLoginError(isAm ? "መግቢያዎን ማረጋገጥ አልተቻለም። ኢንተርኔትዎን አረጋግጠው ገጹን ያድሱ።" : "Your session could not be checked. Check your connection and reload to retry.");
     } finally {
       setCheckingSession(false);
     }
@@ -276,7 +280,7 @@ export default function SuperAdmin() {
       if (h) setHealth(h);
       setLastRefreshed(new Date());
     } catch (err) {
-      setDataError("Platform records could not be refreshed. Displayed records may be out of date. Retry with Refresh.");
+      setDataError(isAm ? "የመድረኩን መረጃ ማደስ አልተቻለም። የሚታየው መረጃ የቆየ ሊሆን ይችላል። 'አድስ' የሚለውን ይሞክሩ።" : "Platform records could not be refreshed. Displayed records may be out of date. Retry with Refresh.");
       showToast(apiError(err));
     } finally {
       setDataLoading(false);
@@ -295,13 +299,13 @@ export default function SuperAdmin() {
     try {
       const loggedUser = await portalApi.login(loginEmail.trim(), loginPassword);
       if (loggedUser.role !== "super_admin") {
-        setLoginError(`Account (${loggedUser.email}) does not have Super Administrator privileges.`);
+        setLoginError(isAm ? `አካውንቱ (${loggedUser.email}) የዋና አስተዳዳሪ (Super Admin) ፍቃድ የለውም።` : `Account (${loggedUser.email}) does not have Super Administrator privileges.`);
         await portalApi.logout();
         setUser(null);
         return;
       }
       setUser(loggedUser);
-      showToast(`Welcome back, ${loggedUser.name || "Super Administrator"}!`);
+      showToast(isAm ? `እንኳን ደህና መጡ፣ ${loggedUser.name || "ዋና አስተዳዳሪ"}!` : `Welcome back, ${loggedUser.name || "Super Administrator"}!`);
       await loadAllPlatformData();
     } catch (err: any) {
       setLoginError(apiError(err));
@@ -318,7 +322,7 @@ export default function SuperAdmin() {
     setUsers([]);
     setAuditLogs([]);
     setHealth(null);
-    showToast("Signed out from Super Admin console.");
+    showToast(isAm ? "ከዋና አስተዳዳሪ መቆጣጠሪያ ወጥተዋል።" : "Signed out from Super Admin console.");
   };
 
   // Daycare Management Actions
@@ -328,7 +332,7 @@ export default function SuperAdmin() {
     setActionBusyId(dId);
     try {
       await portalApi.approveDaycare(dId);
-      showToast(`Daycare "${approveModal.daycare.name}" approved successfully.`);
+      showToast(isAm ? `"${approveModal.daycare.name}" ዴይኬር በተሳካ ሁኔታ ጸድቋል።` : `Daycare "${approveModal.daycare.name}" approved successfully.`);
       setApproveModal({ open: false, daycare: null, plan: "standard", trialDays: 30 });
       await loadAllPlatformData();
     } catch (err: any) {
@@ -345,7 +349,7 @@ export default function SuperAdmin() {
     setActionBusyId(dId);
     try {
       await portalApi.rejectDaycare(dId, rejectModal.reason);
-      showToast(`Application for "${rejectModal.daycare.name}" has been rejected.`);
+      showToast(isAm ? `የ"${rejectModal.daycare.name}" ማመልከቻ ውድቅ ተደርጓል።` : `Application for "${rejectModal.daycare.name}" has been rejected.`);
       setRejectModal({ open: false, daycare: null, reason: "" });
       await loadAllPlatformData();
     } catch (err: any) {
@@ -359,8 +363,8 @@ export default function SuperAdmin() {
   const handleToggleSuspend = async (d: DaycareItem) => {
     const isSuspended = d.status === "suspended";
     const promptMsg = isSuspended
-      ? `Reactivate daycare "${d.name}"? Staff and parents will regain platform access.`
-      : `Suspend daycare "${d.name}"? All users from this center will be blocked from logging in.`;
+      ? (isAm ? `"${d.name}" ዴይኬርን መልሰው ማንቃት ይፈልጋሉ? ሰራተኞችና ወላጆች እንደገና መግባት ይችላሉ።` : `Reactivate daycare "${d.name}"? Staff and parents will regain platform access.`)
+      : (isAm ? `"${d.name}" ዴይኬርን ማገድ ይፈልጋሉ? የዚህ ዴይኬር ተጠቃሚዎች በሙሉ መግባት አይችሉም።` : `Suspend daycare "${d.name}"? All users from this center will be blocked from logging in.`);
 
     if (!window.confirm(promptMsg)) return;
 
@@ -368,10 +372,10 @@ export default function SuperAdmin() {
     try {
       if (isSuspended) {
         await portalApi.activateDaycare(d.id);
-        showToast(`Daycare "${d.name}" reactivated successfully.`);
+        showToast(isAm ? `"${d.name}" ዴይኬር በተሳካ ሁኔታ ነቅቷል።` : `Daycare "${d.name}" reactivated successfully.`);
       } else {
         await portalApi.suspendDaycare(d.id, "Administrative suspension");
-        showToast(`Daycare "${d.name}" has been suspended.`);
+        showToast(isAm ? `"${d.name}" ዴይኬር ታግዷል።` : `Daycare "${d.name}" has been suspended.`);
       }
       await loadAllPlatformData();
     } catch (err: any) {
@@ -477,10 +481,10 @@ export default function SuperAdmin() {
       >
         <img src={logo} alt="Ankelba Logo" style={{ height: 54, marginBottom: 18 }} />
         <h2 style={{ fontFamily: "Quicksand_700Bold", color: "#10263B", margin: "0 0 8px" }}>
-          Ankelba Super Admin Console
+          {dict.superAdmin.consoleTitle}
         </h2>
         <p style={{ color: "var(--muted)", fontSize: 14, margin: "0 0 20px" }}>
-          Verifying security authorization and tenant isolation state...
+          {isAm ? "የደህንነት ፍቃድን እና የመድረክ መረጃን በማረጋገጥ ላይ…" : "Verifying security authorization and tenant isolation state..."}
         </p>
         <div
           style={{
@@ -523,6 +527,9 @@ export default function SuperAdmin() {
             border: "1px solid #EAE6DB",
           }}
         >
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+            <LanguageSwitcher variant="web-pill" />
+          </div>
           <img src={logo} alt="Ankelba" style={{ height: 50, marginBottom: 14 }} />
           <h1
             style={{
@@ -533,7 +540,7 @@ export default function SuperAdmin() {
               letterSpacing: "-0.5px",
             }}
           >
-            Super Admin Console
+            {dict.superAdmin.consoleTitle}
           </h1>
 
           {loginError && (
@@ -561,7 +568,7 @@ export default function SuperAdmin() {
 
           <form onSubmit={handleLogin} style={{ textAlign: "left" }}>
             <label htmlFor="platform-email" style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#10263B", marginBottom: 6 }}>
-              Super Admin Email
+              {dict.superAdmin.loginEmailLabel}
             </label>
             <input
               id="platform-email"
@@ -569,7 +576,7 @@ export default function SuperAdmin() {
               type="email"
               value={loginEmail}
               onChange={(e) => setLoginEmail(e.target.value)}
-              placeholder="Your operator email"
+              placeholder={dict.superAdmin.loginEmailPlaceholder}
               required
               style={{
                 width: "100%",
@@ -585,7 +592,7 @@ export default function SuperAdmin() {
             />
 
             <label htmlFor="platform-password" style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#10263B", marginBottom: 6 }}>
-              Password
+              {dict.auth.passwordLabel}
             </label>
             <PasswordInput
               id="platform-password"
@@ -593,7 +600,7 @@ export default function SuperAdmin() {
               type="password"
               value={loginPassword}
               onChange={(e) => setLoginPassword(e.target.value)}
-              placeholder="Your password"
+              placeholder={dict.auth.passwordPlaceholder}
               required
               style={{
                 width: "100%",
@@ -622,24 +629,24 @@ export default function SuperAdmin() {
                 opacity: loginSubmitting ? 0.7 : 1,
               }}
             >
-              {loginSubmitting ? "Authenticating Platform Operator..." : "Authenticate as Super Admin →"}
+              {loginSubmitting ? dict.superAdmin.authenticatingBtn : dict.superAdmin.authenticateBtn}
             </button>
           </form>
 
           <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid #eeece6" }}>
-            <a href="/reset-password">Forgot password?</a>
+            <a href="/reset-password">{dict.desk.forgotPassword}</a>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--muted)" }}>
               <a
                 href="/"
                 style={{ cursor: "pointer", color: "#10263B", textDecoration: "underline", fontWeight: 600 }}
               >
-                ← Ankelba home
+                {dict.landing.returnHome}
               </a>
               <a
                 href="/admin"
                 style={{ cursor: "pointer", color: "#417B61", textDecoration: "underline", fontWeight: 600 }}
               >
-                Daycare Admin Portal →
+                {dict.desk.adminPortal} →
               </a>
             </div>
           </div>
@@ -695,13 +702,13 @@ export default function SuperAdmin() {
       {/* Dark Sidebar Navigation */}
       <aside
         className={"p-sidebar dark-sidebar " + (mobileMenuOpen ? "open" : "")}
-        aria-label="Super Admin Navigation"
+        aria-label={isAm ? "የዋና አስተዳዳሪ ማውጫ" : "Super Admin Navigation"}
       >
         {/* Brand Header */}
         <div className="p-brand" style={{ padding: "0 12px 24px" }}>
           <img src={logo} alt="Ankelba Symbol" style={{ height: 42, width: 30 }} />
           <div>
-            <div style={{ fontSize: 24, fontFamily: "Quicksand_700Bold", letterSpacing: "-0.5px" }}>Ankelba</div>
+            <div style={{ fontSize: 24, fontFamily: "Quicksand_700Bold", letterSpacing: "-0.5px" }}>{dict.common.appName}</div>
             <span
               style={{
                 display: "block",
@@ -713,16 +720,15 @@ export default function SuperAdmin() {
                 marginTop: 2,
               }}
             >
-              SUPER ADMIN
+              {isAm ? "ዋና አስተዳዳሪ" : "SUPER ADMIN"}
             </span>
           </div>
         </div>
 
         {/* Group 1: Platform Governance */}
         <div style={{ marginBottom: 18 }}>
-          <div className="p-nav-group">PLATFORM GOVERNANCE</div>
-          <nav aria-label="Platform Governance">
-            
+          <div className="p-nav-group">{dict.superAdmin.platformGov}</div>
+          <nav aria-label={dict.superAdmin.platformGov}>
             <a
               href="#overview"
               className={"p-nav-link " + (activePage === "overview" ? "active" : "")}
@@ -733,7 +739,7 @@ export default function SuperAdmin() {
               }}
             >
               <Icon name="chart" size={18} />
-              Executive Overview
+              {dict.superAdmin.overviewTab}
             </a>
 
             <a
@@ -746,7 +752,7 @@ export default function SuperAdmin() {
               }}
             >
               <Icon name="home" size={18} />
-              Daycare Directory ({daycares.length})
+              {dict.superAdmin.daycareDirectory} ({daycares.length})
             </a>
 
             <a
@@ -761,7 +767,7 @@ export default function SuperAdmin() {
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <Icon name="bell" size={18} />
-                Applications
+                {dict.superAdmin.applicationsQueue}
               </span>
               {pendingDaycares.length > 0 && (
                 <span
@@ -779,15 +785,15 @@ export default function SuperAdmin() {
               )}
             </a>
             <a href="#subscriptions" className={"p-nav-link " + (activePage === "subscriptions" ? "active" : "")} onClick={(e) => { e.preventDefault(); setActivePage("subscriptions"); setMobileMenuOpen(false); }}>
-              <Icon name="file" size={18} /> Subscriptions &amp; payments
+              <Icon name="file" size={18} /> {dict.superAdmin.billingTab}
             </a>
           </nav>
         </div>
 
         {/* Group 2: Ecosystem Management */}
         <div style={{ marginBottom: 18 }}>
-          <div className="p-nav-group">ECOSYSTEM & SECURITY</div>
-          <nav aria-label="Ecosystem Management">
+          <div className="p-nav-group">{dict.superAdmin.ecosystemSec}</div>
+          <nav aria-label={dict.superAdmin.ecosystemSec}>
             <a
               href="#users"
               className={"p-nav-link " + (activePage === "users" ? "active" : "")}
@@ -798,7 +804,7 @@ export default function SuperAdmin() {
               }}
             >
               <Icon name="people" size={18} />
-              Global Accounts ({stats?.total_users ?? userTotal})
+              {dict.superAdmin.usersTab} ({stats?.total_users ?? userTotal})
             </a>
 
             <a
@@ -811,7 +817,7 @@ export default function SuperAdmin() {
               }}
             >
               <Icon name="shield" size={18} />
-              Platform Audit Trail
+              {dict.superAdmin.auditTab}
             </a>
 
             <a
@@ -824,7 +830,7 @@ export default function SuperAdmin() {
               }}
             >
               <Icon name="clock" size={18} />
-              System Telemetry & Health
+              {dict.superAdmin.settingsTab}
             </a>
 
           </nav>
@@ -859,7 +865,7 @@ export default function SuperAdmin() {
               </div>
               <div style={{ flex: 1, overflow: "hidden" }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "#ffffff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {user?.name || "Super Administrator"}
+                  {user?.name || (isAm ? "ዋና አስተዳዳሪ" : "Super Administrator")}
                 </div>
                 <div style={{ fontSize: 14, color: "#8da4be", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {user?.email}
@@ -878,7 +884,7 @@ export default function SuperAdmin() {
                   textTransform: "uppercase",
                 }}
               >
-                Platform operator
+                {isAm ? "የመድረክ አስተዳዳሪ" : "Platform operator"}
               </span>
               <span
                 style={{
@@ -890,7 +896,7 @@ export default function SuperAdmin() {
                   borderRadius: 4,
                 }}
               >
-                Governance access
+                {isAm ? "ሙሉ ፍቃድ" : "Governance access"}
               </span>
             </div>
           </div>
@@ -901,7 +907,7 @@ export default function SuperAdmin() {
             onClick={() => navigateTo("/admin")}
             style={{ width: "100%", marginBottom: 8, justifyContent: "center" }}
           >
-            Switch to Daycare Portal
+            {dict.superAdmin.switchPortal}
           </Button>
 
           <Button
@@ -910,7 +916,7 @@ export default function SuperAdmin() {
             onClick={handleLogout}
             style={{ width: "100%", justifyContent: "center", color: "#e07a5f !important" }}
           >
-            Sign out of Console
+            {dict.superAdmin.signOutConsole}
           </Button>
         </div>
       </aside>
@@ -921,7 +927,7 @@ export default function SuperAdmin() {
         <header className="p-topbar" style={{ background: "#ffffff", borderBottom: "1px solid #eeece6" }}>
           <button
             className="p-icon-button p-menu-toggle"
-            aria-label="Toggle navigation"
+            aria-label={isAm ? "ማውጫ ክፈት/ዝጋ" : "Toggle navigation"}
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
@@ -929,20 +935,20 @@ export default function SuperAdmin() {
           </button>
 
           <div className="p-breadcrumb">
-            Ankelba Cloud <span>/</span> Platform Administration <span>/</span>{" "}
+            Ankelba Cloud <span>/</span> {dict.superAdmin.platformAdmin} <span>/</span>{" "}
             <strong>
-              
-              {activePage === "overview" && "Executive Overview"}
-              {activePage === "daycares" && "Daycare Directory"}
-              {activePage === "applications" && "Applications Review Queue"}
-              {activePage === "subscriptions" && "Subscriptions & Payments"}
-              {activePage === "users" && "Global User Accounts"}
-              {activePage === "audit" && "Platform Audit Trail"}
-              {activePage === "health" && "System Telemetry & Health"}
+              {activePage === "overview" && dict.superAdmin.overviewTab}
+              {activePage === "daycares" && dict.superAdmin.daycareDirectory}
+              {activePage === "applications" && dict.superAdmin.applicationsQueue}
+              {activePage === "subscriptions" && dict.superAdmin.billingTab}
+              {activePage === "users" && dict.superAdmin.usersTab}
+              {activePage === "audit" && dict.superAdmin.auditTab}
+              {activePage === "health" && dict.superAdmin.settingsTab}
             </strong>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto", marginRight: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto", marginRight: 16, flexWrap: "wrap" }}>
+            <LanguageSwitcher variant="web-pill" />
             <span
               style={{
                 display: "inline-flex",
@@ -954,11 +960,11 @@ export default function SuperAdmin() {
               }}
             >
               <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#10b981" }} />
-              Tenant policies configured
+              {dict.superAdmin.tenantPolicies}
             </span>
 
             <span style={{ fontSize: 14, color: "var(--muted)", fontWeight: 600 }}>
-              Synced: {lastRefreshed.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              {dict.superAdmin.syncedLabel}: {lastRefreshed.toLocaleTimeString(locale === "am" ? "am-ET" : [], { hour: "2-digit", minute: "2-digit" })}
             </span>
 
             <Button
@@ -967,7 +973,7 @@ export default function SuperAdmin() {
               onClick={loadAllPlatformData}
               disabled={dataLoading}
             >
-              {dataLoading ? "Refreshing..." : "Refresh"}
+              {dataLoading ? dict.superAdmin.refreshing : dict.superAdmin.refresh}
             </Button>
           </div>
         </header>
@@ -1005,15 +1011,17 @@ export default function SuperAdmin() {
                     </span>
                     <div>
                       <strong style={{ fontSize: 16, color: "#9c5700", display: "block" }}>
-                        Action Required: {pendingDaycares.length} Daycare Application{pendingDaycares.length > 1 ? "s" : ""} Awaiting Review
+                        {isAm
+                          ? `እርምጃ ያስፈልጋል፦ ${pendingDaycares.length} የዴይኬር ማመልከቻ${pendingDaycares.length > 1 ? "ዎች" : ""} ግምገማ ይጠብቃሉ`
+                          : `Action Required: ${pendingDaycares.length} Daycare Application${pendingDaycares.length > 1 ? "s" : ""} Awaiting Review`}
                       </strong>
                       <span style={{ fontSize: 14, color: "#6e4510" }}>
-                        Prospective daycare centers submitted for administrative verification and workspace activation.
+                        {isAm ? "አዳዲስ ዴይኬሮች መረጋገጥና ስራ መጀመር ይፈልጋሉ።" : "Prospective daycare centers submitted for administrative verification and workspace activation."}
                       </span>
                     </div>
                   </div>
                   <Button variant="accent" onClick={() => setActivePage("applications")}>
-                    Inspect Applications Queue →
+                    {isAm ? "ማመልከቻዎችን እይ →" : "Inspect Applications Queue →"}
                   </Button>
                 </div>
               )}
@@ -1043,8 +1051,8 @@ export default function SuperAdmin() {
                     </div>
                     <span style={{ color: "#10263b", opacity: 0.7 }}><Icon name="building" size={22} /></span>
                   </div>
-                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Total Centers</div>
-                  <div style={{ fontSize: 14, color: "#417b61", marginTop: 4 }}>Across all regions</div>
+                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "ጠቅላላ ዴይኬሮች" : "Total Centers"}</div>
+                  <div style={{ fontSize: 14, color: "#417b61", marginTop: 4 }}>{isAm ? "በሁሉም አካባቢዎች" : "Across all regions"}</div>
                 </div>
 
                 <div
@@ -1063,8 +1071,8 @@ export default function SuperAdmin() {
                     </div>
                     <span style={{ color: "#e07a5f" }}><Icon name="bell" size={22} /></span>
                   </div>
-                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Pending Review</div>
-                  <div style={{ fontSize: 14, color: "#e07a5f", marginTop: 4 }}>Needs verification</div>
+                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "ግምገማ የሚጠብቁ" : "Pending Review"}</div>
+                  <div style={{ fontSize: 14, color: "#e07a5f", marginTop: 4 }}>{isAm ? "ማረጋገጫ ያስፈልጋል" : "Needs verification"}</div>
                 </div>
 
                 <div
@@ -1083,8 +1091,8 @@ export default function SuperAdmin() {
                     </div>
                     <span style={{ color: "#417b61" }}><Icon name="checkCircle" size={22} /></span>
                   </div>
-                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Active Centers</div>
-                  <div style={{ fontSize: 14, color: "#417b61", marginTop: 4 }}>Full platform access</div>
+                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "ንቁ ዴይኬሮች" : "Active Centers"}</div>
+                  <div style={{ fontSize: 14, color: "#417b61", marginTop: 4 }}>{isAm ? "ሙሉ አገልግሎት ላይ ያሉ" : "Full platform access"}</div>
                 </div>
 
                 <div
@@ -1103,9 +1111,11 @@ export default function SuperAdmin() {
                     </div>
                     <span style={{ color: "#2a9d8f" }}><Icon name="award" size={22} /></span>
                   </div>
-                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Paid Subscriptions</div>
+                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የተከፈለባቸው አባልነቶች" : "Paid Subscriptions"}</div>
                   <div style={{ fontSize: 14, color: stats?.overdue_subscriptions ? "#e07a5f" : "#2a9d8f", marginTop: 4 }}>
-                    {stats?.overdue_subscriptions ? `${stats.overdue_subscriptions} overdue renewal${stats.overdue_subscriptions > 1 ? "s" : ""}` : "Standard & Plus"}
+                    {stats?.overdue_subscriptions
+                      ? (isAm ? `${stats.overdue_subscriptions} ጊዜው ያለፈ እድሳት` : `${stats.overdue_subscriptions} overdue renewal${stats.overdue_subscriptions > 1 ? "s" : ""}`)
+                      : (isAm ? "Standard እና Plus" : "Standard & Plus")}
                   </div>
                 </div>
 
@@ -1125,8 +1135,8 @@ export default function SuperAdmin() {
                     </div>
                     <span style={{ color: "#3b82f6" }}><Icon name="child" size={22} /></span>
                   </div>
-                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Child Profiles</div>
-                  <div style={{ fontSize: 14, color: "#3b82f6", marginTop: 4 }}>All enrollment statuses</div>
+                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የልጆች መረጃ" : "Child Profiles"}</div>
+                  <div style={{ fontSize: 14, color: "#3b82f6", marginTop: 4 }}>{isAm ? "ሁሉም የምዝገባ ሁኔታዎች" : "All enrollment statuses"}</div>
                 </div>
 
                 <div
@@ -1145,19 +1155,19 @@ export default function SuperAdmin() {
                     </div>
                     <span style={{ color: "#8b5cf6" }}><Icon name="people" size={22} /></span>
                   </div>
-                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Registered Accounts</div>
-                  <div style={{ fontSize: 14, color: "#8b5cf6", marginTop: 4 }}>All roles, including platform operators</div>
+                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የተመዘገቡ አካውንቶች" : "Registered Accounts"}</div>
+                  <div style={{ fontSize: 14, color: "#8b5cf6", marginTop: 4 }}>{isAm ? "ሁሉም ሚናዎች" : "All roles, including platform operators"}</div>
                 </div>
               </div>
 
               {/* Middle Section: Platform Breakdowns */}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 24, marginBottom: 28 }}>
                 {/* Subscription Plans Card */}
-                <Card title="Center Licensing & Accreditation Status">
+                <Card title={isAm ? "የዴይኬር ፈቃድ እና እውቅና ሁኔታ" : "Center Licensing & Accreditation Status"}>
                   <div style={{ padding: "10px 0" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14, fontWeight: 700 }}>
-                      <span>Verified Regulatory Licenses</span>
-                      <span>{daycares.filter((d) => d.license_number).length} Centers</span>
+                      <span>{isAm ? "የስራ ፈቃድ ያላቸው" : "Verified Regulatory Licenses"}</span>
+                      <span>{daycares.filter((d) => d.license_number).length} {isAm ? "ዴይኬሮች" : "Centers"}</span>
                     </div>
                     <div style={{ height: 8, background: "#eeece6", borderRadius: 999, overflow: "hidden", marginBottom: 16 }}>
                       <div
@@ -1170,8 +1180,8 @@ export default function SuperAdmin() {
                     </div>
 
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14, fontWeight: 700 }}>
-                      <span>Fully Operational Centers</span>
-                      <span>{daycares.filter((d) => d.status === "active").length} Centers</span>
+                      <span>{isAm ? "ሙሉ በሙሉ ስራ ላይ ያሉ" : "Fully Operational Centers"}</span>
+                      <span>{daycares.filter((d) => d.status === "active").length} {isAm ? "ዴይኬሮች" : "Centers"}</span>
                     </div>
                     <div style={{ height: 8, background: "#eeece6", borderRadius: 999, overflow: "hidden", marginBottom: 16 }}>
                       <div
@@ -1184,8 +1194,8 @@ export default function SuperAdmin() {
                     </div>
 
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14, fontWeight: 700 }}>
-                      <span>Applications Under Review</span>
-                      <span>{daycares.filter((d) => d.status === "pending").length} Centers</span>
+                      <span>{isAm ? "ግምገማ ላይ ያሉ ማመልከቻዎች" : "Applications Under Review"}</span>
+                      <span>{daycares.filter((d) => d.status === "pending").length} {isAm ? "ዴይኬሮች" : "Centers"}</span>
                     </div>
                     <div style={{ height: 8, background: "#eeece6", borderRadius: 999, overflow: "hidden", marginBottom: 10 }}>
                       <div
@@ -1200,11 +1210,11 @@ export default function SuperAdmin() {
                 </Card>
 
                 {/* Tenant Operational Status Card */}
-                <Card title="Tenant Access & Health Overview">
+                <Card title={isAm ? "የዴይኬሮች የስራ ሁኔታ" : "Tenant Access & Health Overview"}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "8px 0" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", background: "#eef6f2", borderRadius: 10 }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 700, color: "#417B61" }}>
-                        <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#417B61" }} /> Active Tenants (Operational)
+                        <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#417B61" }} /> {isAm ? "ንቁ ዴይኬሮች (ስራ ላይ)" : "Active Tenants (Operational)"}
                       </span>
                       <strong style={{ fontSize: 18, color: "#417B61" }}>
                         {daycares.filter((d) => d.status === "active").length}
@@ -1213,7 +1223,7 @@ export default function SuperAdmin() {
 
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", background: "#fdf3f0", borderRadius: 10 }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 700, color: "#c0392b" }}>
-                        <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#c0392b" }} /> Suspended Tenants (Locked)
+                        <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#c0392b" }} /> {isAm ? "የታገዱ ዴይኬሮች" : "Suspended Tenants (Locked)"}
                       </span>
                       <strong style={{ fontSize: 18, color: "#c0392b" }}>
                         {daycares.filter((d) => d.status === "suspended").length}
@@ -1222,7 +1232,7 @@ export default function SuperAdmin() {
 
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", background: "#fff5e5", borderRadius: 10 }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 700, color: "#b76e00" }}>
-                        <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#b76e00" }} /> Pending Review (New Submissions)
+                        <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#b76e00" }} /> {isAm ? "ማረጋገጫ የሚጠብቁ (አዲስ)" : "Pending Review (New Submissions)"}
                       </span>
                       <strong style={{ fontSize: 18, color: "#b76e00" }}>
                         {pendingDaycares.length}
@@ -1234,10 +1244,10 @@ export default function SuperAdmin() {
 
               {/* Recent Audit Events Stream */}
               <Card
-                title="Recent Platform Security & Management Activity"
+                title={isAm ? "የቅርብ ጊዜ የመድረክ እንቅስቃሴዎች" : "Recent Platform Security & Management Activity"}
                 action={
                   <Button variant="ghost" onClick={() => setActivePage("audit")}>
-                    View All Audit Logs →
+                    {isAm ? "ሁሉንም የድርጊት መዝገቦች እይ →" : "View All Audit Logs →"}
                   </Button>
                 }
               >
@@ -1245,27 +1255,27 @@ export default function SuperAdmin() {
                   <table className="p-table" style={{ width: "100%", minWidth: 720, tableLayout: "auto" }}>
                     <thead>
                       <tr>
-                        <th>Time</th>
-                        <th>Actor</th>
-                        <th>Action</th>
-                        <th>Target Center</th>
-                        <th>Status</th>
+                        <th>{dict.portal.pages.timestampCol}</th>
+                        <th>{dict.portal.pages.actorCol}</th>
+                        <th>{dict.portal.pages.actionCol}</th>
+                        <th>{isAm ? "ዴይኬር" : "Target Center"}</th>
+                        <th>{dict.overview.statusCol}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {auditLogs.slice(0, 5).map((log) => (
                         <tr key={log.id}>
                           <td style={{ fontSize: 14, color: "var(--muted)" }}>
-                            {new Date(log.created_at).toLocaleString()}
+                            {new Date(log.created_at).toLocaleString(isAm ? "am-ET" : "en")}
                           </td>
                           <td>
-                            <strong>{log.actor_name || `User #${log.actor_id}`}</strong>
+                            <strong>{log.actor_name || (isAm ? `ተጠቃሚ #${log.actor_id}` : `User #${log.actor_id}`)}</strong>
                             <div style={{ fontSize: 14, color: "var(--muted)" }}>{log.actor_email}</div>
                           </td>
                           <td>
                             <Badge value={log.action} />
                           </td>
-                          <td>{log.daycare_name || "Platform-wide"}</td>
+                          <td>{log.daycare_name || (isAm ? "መላው መድረክ" : "Platform-wide")}</td>
                           <td>
                             <Badge value="success" />
                           </td>
@@ -1274,7 +1284,7 @@ export default function SuperAdmin() {
                       {auditLogs.length === 0 && (
                         <tr>
                           <td colSpan={5} style={{ textAlign: "center", padding: 24, color: "var(--muted)" }}>
-                            No audit events logged yet.
+                            {isAm ? "ገና ምንም የድርጊት መዝገብ የለም።" : "No audit events logged yet."}
                           </td>
                         </tr>
                       )}
@@ -1306,25 +1316,25 @@ export default function SuperAdmin() {
                     className={daycareTab === "all" ? "active" : ""}
                     onClick={() => setDaycareTab("all")}
                   >
-                    All Centers ({daycares.length})
+                    {isAm ? "ሁሉም ዴይኬሮች" : "All Centers"} ({daycares.length})
                   </button>
                   <button
                     className={daycareTab === "active" ? "active" : ""}
                     onClick={() => setDaycareTab("active")}
                   >
-                    Active ({daycares.filter((d) => d.status === "active").length})
+                    {dict.common.status.active} ({daycares.filter((d) => d.status === "active").length})
                   </button>
                   <button
                     className={daycareTab === "pending" ? "active" : ""}
                     onClick={() => setDaycareTab("pending")}
                   >
-                    Pending ({pendingDaycares.length})
+                    {dict.common.status.pending} ({pendingDaycares.length})
                   </button>
                   <button
                     className={daycareTab === "suspended" ? "active" : ""}
                     onClick={() => setDaycareTab("suspended")}
                   >
-                    Suspended ({daycares.filter((d) => d.status === "suspended").length})
+                    {dict.common.status.suspended} ({daycares.filter((d) => d.status === "suspended").length})
                   </button>
                 </div>
 
@@ -1333,7 +1343,7 @@ export default function SuperAdmin() {
                     type="text"
                     value={daycareSearch}
                     onChange={(e) => setDaycareSearch(e.target.value)}
-                    placeholder="Search by name, email, license, slug..."
+                    placeholder={isAm ? "በስም፣ በኢሜይል፣ በፈቃድ ቁጥር ይፈልጉ…" : "Search by name, email, license, slug..."}
                     style={{
                       padding: "9px 16px",
                       borderRadius: 10,
@@ -1356,18 +1366,18 @@ export default function SuperAdmin() {
               </div>
 
               {/* Data Table */}
-              <Card title={`Daycare Centers Directory (${filteredDaycares.length})`}>
+              <Card title={`${dict.superAdmin.daycareDirectory} (${filteredDaycares.length})`}>
                 <div className="p-table-wrap" style={{ overflowX: "auto", border: "1px solid #eeece6", borderRadius: 12 }}>
                   <table className="p-table" style={{ width: "100%", minWidth: 1060, tableLayout: "auto" }}>
                     <thead>
                       <tr>
-                        <th style={{ width: "23%", padding: "14px 16px" }}>Center Name & Slug</th>
-                        <th style={{ width: "16%", padding: "14px 16px" }}>Administrator</th>
-                        <th style={{ width: "16%", padding: "14px 16px" }}>License & Contact</th>
-                        <th style={{ width: "10%", padding: "14px 16px" }}>Status</th>
-                        <th style={{ width: "15%", padding: "14px 16px" }}>Plan &amp; License</th>
-                        <th style={{ width: "18%", padding: "14px 16px" }}>Enrolled Children</th>
-                        <th style={{ minWidth: 150, padding: "14px 16px" }}>Actions</th>
+                        <th style={{ width: "23%", padding: "14px 16px" }}>{isAm ? "የዴይኬር ስም እና መለያ" : "Center Name & Slug"}</th>
+                        <th style={{ width: "16%", padding: "14px 16px" }}>{isAm ? "አስተዳዳሪ" : "Administrator"}</th>
+                        <th style={{ width: "16%", padding: "14px 16px" }}>{isAm ? "ፈቃድ እና መገኛ" : "License & Contact"}</th>
+                        <th style={{ width: "10%", padding: "14px 16px" }}>{dict.overview.statusCol}</th>
+                        <th style={{ width: "15%", padding: "14px 16px" }}>{isAm ? "እቅድ እና ፈቃድ" : "Plan & License"}</th>
+                        <th style={{ width: "18%", padding: "14px 16px" }}>{dict.overview.enrolledChildren}</th>
+                        <th style={{ minWidth: 150, padding: "14px 16px" }}>{dict.portal.pages.actionsCol}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1382,14 +1392,14 @@ export default function SuperAdmin() {
                               <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 3 }}>
                                 slug: <code style={{ background: "#f2f0e9", padding: "2px 6px", borderRadius: 4 }}>{d.slug}</code>
                               </div>
-                              <div style={{ fontSize: 13, color: "#8a94a0", marginTop: 2, whiteSpace: "normal" }}>{d.address || "No address provided"}</div>
+                              <div style={{ fontSize: 13, color: "#8a94a0", marginTop: 2, whiteSpace: "normal" }}>{d.address || (isAm ? "አድራሻ አልተሞላም" : "No address provided")}</div>
                             </td>
                             <td style={{ verticalAlign: "top", padding: "14px 16px" }}>
-                              <div style={{ fontWeight: 600, color: "#10263b", fontSize: 14 }}>{d.admin_name || "Unassigned"}</div>
+                              <div style={{ fontWeight: 600, color: "#10263b", fontSize: 14 }}>{d.admin_name || dict.portal.pages.unassigned}</div>
                               <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{d.admin_email}</div>
                             </td>
                             <td style={{ verticalAlign: "top", padding: "14px 16px" }}>
-                              <div style={{ fontWeight: 600, color: "#10263b", fontSize: 13.5 }}>{d.license_number || "Pending verification"}</div>
+                              <div style={{ fontWeight: 600, color: "#10263b", fontSize: 13.5 }}>{d.license_number || dict.portal.pages.pendingVerification}</div>
                               <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{d.contact_phone || d.contact_email}</div>
                             </td>
                             <td style={{ verticalAlign: "top", padding: "14px 16px", whiteSpace: "nowrap" }}>
@@ -1401,15 +1411,15 @@ export default function SuperAdmin() {
                                 {d.subscription_status ? ` · ${d.subscription_status}` : ""}
                               </div>
                               <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-                                {d.license_number ? `License: ${d.license_number}` : "Permit pending"}
+                                {d.license_number ? `${isAm ? "ፈቃድ፦" : "License:"} ${d.license_number}` : (isAm ? "ፈቃድ በመጠባበቅ ላይ" : "Permit pending")}
                               </div>
                             </td>
                             <td style={{ verticalAlign: "top", padding: "14px 16px" }}>
                               <div style={{ fontWeight: 700, fontSize: 13.5, color: "#10263B" }}>
-                                {d.active_children_count || 0}{d.max_children ? ` / ${d.max_children}` : ""} active students
+                                {d.active_children_count || 0}{d.max_children ? ` / ${d.max_children}` : ""} {isAm ? "ንቁ ልጆች" : "active students"}
                               </div>
                               <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2, whiteSpace: "normal" }}>
-                                {d.children_count || 0} enrolled profiles · {d.staff_count || 0} staff accounts
+                                {d.children_count || 0} {isAm ? "ልጆች" : "enrolled profiles"} · {d.staff_count || 0} {isAm ? "ሰራተኞች" : "staff accounts"}
                               </div>
                             </td>
                             <td style={{ verticalAlign: "top", padding: "14px 16px" }}>
@@ -1418,11 +1428,11 @@ export default function SuperAdmin() {
                                   variant="secondary small"
                                   onClick={() => setInspectModal({ open: true, daycare: d })}
                                 >
-                                  Inspect
+                                  {isAm ? "ዝርዝር እይ" : "Inspect"}
                                 </Button>
                                 {!isPending && <Button variant="danger small" disabled={actionBusyId !== null}
                                   onClick={() => { setDeleteTarget(d); setDeleteName(""); setDeleteReason(""); setDeleteError(""); }}>
-                                  Delete daycare
+                                  {isAm ? "ዴይኬር ሰርዝ" : "Delete daycare"}
                                 </Button>}
 
                                 
@@ -1433,7 +1443,7 @@ export default function SuperAdmin() {
                                     onClick={() => handleToggleSuspend(d)}
                                     disabled={actionBusyId === d.id}
                                   >
-                                    {isSuspended ? "Reactivate" : "Suspend"}
+                                    {isSuspended ? (isAm ? "መልሰህ አንቃ" : "Reactivate") : (isAm ? "አግድ" : "Suspend")}
                                   </Button>
                                 )}
 
@@ -1449,7 +1459,7 @@ export default function SuperAdmin() {
                                       })
                                     }
                                   >
-                                    Review
+                                    {dict.portal.pages.reviewBtn}
                                   </Button>
                                 )}
                               </div>
@@ -1461,7 +1471,7 @@ export default function SuperAdmin() {
                       {filteredDaycares.length === 0 && (
                         <tr>
                           <td colSpan={7} style={{ textAlign: "center", padding: 36, color: "var(--muted)" }}>
-                            No daycare centers match the selected filter.
+                            {isAm ? "በተመረጠው ማጣሪያ ምንም ዴይኬር አልተገኘም።" : "No daycare centers match the selected filter."}
                           </td>
                         </tr>
                       )}
@@ -1479,22 +1489,22 @@ export default function SuperAdmin() {
             <div>
               <div style={{ marginBottom: 20 }}>
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: "#10263B", margin: "0 0 6px" }}>
-                  Daycare applications
+                  {isAm ? "የዴይኬር ማመልከቻዎች" : "Daycare applications"}
                 </h2>
                 <p style={{ color: "var(--muted)", fontSize: 14, margin: 0 }}>
-                  Approval activates the workspace and the administrator’s account.
+                  {isAm ? "ማጽደቅ የዴይኬሩን የስራ ቦታና የአስተዳዳሪውን አካውንት ይከፍታል።" : "Approval activates the workspace and the administrator’s account."}
                 </p>
               </div>
 
               {pendingDaycares.length === 0 ? (
-                <Card title="Onboarding Queue Status">
+                <Card title={isAm ? "የማመልከቻ ወረፋ ሁኔታ" : "Onboarding Queue Status"}>
                   <div style={{ textAlign: "center", padding: "48px 20px" }}>
                     <div style={{ display: "inline-flex", padding: 14, borderRadius: "50%", background: "#eef6f2", color: "#417B61", marginBottom: 12 }}>
                       <Icon name="checkCircle" size={36} />
                     </div>
-                    <h3 style={{ fontSize: 20, marginBottom: 16 }}>No applications to review</h3>
+                    <h3 style={{ fontSize: 20, marginBottom: 16 }}>{isAm ? "ለግምገማ የቀረበ ማመልከቻ የለም" : "No applications to review"}</h3>
                     <Button variant="secondary" onClick={() => setActivePage("daycares")}>
-                      Daycare directory
+                      {dict.superAdmin.daycareDirectory}
                     </Button>
                   </div>
                 </Card>
@@ -1512,7 +1522,7 @@ export default function SuperAdmin() {
                       >
                         <div>
                           <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>
-                            Proposed Administrator
+                            {isAm ? "የታጨ አስተዳዳሪ" : "Proposed Administrator"}
                           </div>
                           <div style={{ fontSize: 15, fontWeight: 700, color: "#10263B" }}>{d.admin_name}</div>
                           <div style={{ fontSize: 14, color: "var(--muted)" }}>{d.admin_email}</div>
@@ -1520,33 +1530,33 @@ export default function SuperAdmin() {
 
                         <div>
                           <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>
-                            Official License & Center Info
+                            {isAm ? "የስራ ፈቃድ እና አድራሻ" : "Official License & Center Info"}
                           </div>
-                          <div style={{ fontSize: 14, fontWeight: 600 }}>{d.license_number || "No license submitted"}</div>
-                          <div style={{ fontSize: 14, color: "var(--muted)" }}>{d.address || "Address not provided"}</div>
+                          <div style={{ fontSize: 14, fontWeight: 600 }}>{d.license_number || (isAm ? "ፈቃድ አልተሞላም" : "No license submitted")}</div>
+                          <div style={{ fontSize: 14, color: "var(--muted)" }}>{d.address || (isAm ? "አድራሻ አልተሞላም" : "Address not provided")}</div>
                         </div>
 
                         <div>
                           <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>
-                            Contact Information
+                            {isAm ? "የመገናኛ መረጃ" : "Contact Information"}
                           </div>
-                          <div style={{ fontSize: 14, fontWeight: 600 }}>{d.contact_phone || "No phone"}</div>
+                          <div style={{ fontSize: 14, fontWeight: 600 }}>{d.contact_phone || (isAm ? "ስልክ የለም" : "No phone")}</div>
                           <div style={{ fontSize: 14, color: "var(--muted)" }}>{d.contact_email}</div>
                         </div>
 
                         <div>
                           <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>
-                            Requested Subscription Plan
+                            {isAm ? "የተመረጠ የአባልነት እቅድ" : "Requested Subscription Plan"}
                           </div>
                           <div style={{ fontSize: 14, fontWeight: 700, textTransform: "capitalize", color: "#e07a5f" }}>
-                            {d.requested_plan || "Not recorded on this older application"}
+                            {d.requested_plan || (isAm ? "በቀድሞ ማመልከቻ ላይ አልተመዘገበም" : "Not recorded on this older application")}
                           </div>
                           {d.subscription_terms && <div style={{ fontSize: 14 }}>
-                            {d.subscription_terms.price} {d.subscription_terms.currency} · {String(d.subscription_terms.billing_cycle || '').replaceAll('_', ' ')} · {d.subscription_terms.max_children} children
+                            {d.subscription_terms.price} {d.subscription_terms.currency} · {String(d.subscription_terms.billing_cycle || '').replaceAll('_', ' ')} · {d.subscription_terms.max_children} {isAm ? "ልጆች" : "children"}
                           </div>}
-                          {d.payment_status && <div style={{ fontSize: 14 }}>Payment: {d.payment_status.replaceAll('_', ' ')}{d.payment_reference ? ` · ${d.payment_reference}` : ''}</div>}
+                          {d.payment_status && <div style={{ fontSize: 14 }}>{isAm ? "ክፍያ፦" : "Payment:"} {d.payment_status.replaceAll('_', ' ')}{d.payment_reference ? ` · ${d.payment_reference}` : ''}</div>}
                           <div style={{ fontSize: 14, color: "var(--muted)" }}>
-                            Submitted: {new Date(d.created_at).toLocaleDateString()}
+                            {isAm ? "የቀረበበት ቀን፦" : "Submitted:"} {new Date(d.created_at).toLocaleDateString(isAm ? "am-ET" : "en")}
                           </div>
                         </div>
                       </div>
@@ -1565,7 +1575,7 @@ export default function SuperAdmin() {
                           onClick={() => setRejectModal({ open: true, daycare: d, reason: "" })}
                           disabled={actionBusyId === d.id}
                         >
-                          Reject Application
+                          {isAm ? "ማመልከቻውን ውድቅ አድርግ" : "Reject Application"}
                         </Button>
 
                         <Button
@@ -1581,7 +1591,7 @@ export default function SuperAdmin() {
                           }
                           disabled={actionBusyId === d.id}
                         >
-                          Approve Daycare Center Application →
+                          {isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Center Application →"}
                         </Button>
                       </div>
                     </Card>
@@ -1612,19 +1622,19 @@ export default function SuperAdmin() {
                     className={userRoleFilter === "all" ? "active" : ""}
                     onClick={() => setUserRoleFilter("all")}
                   >
-                    All Admin Accounts ({stats?.total_users ?? userTotal})
+                    {isAm ? "ሁሉም አስተዳዳሪዎች" : "All Admin Accounts"} ({stats?.total_users ?? userTotal})
                   </button>
                   <button
                     className={userRoleFilter === "admin" ? "active" : ""}
                     onClick={() => setUserRoleFilter("admin")}
                   >
-                    Daycare Admins
+                    {isAm ? "የዴይኬር ኃላፊዎች" : "Daycare Admins"}
                   </button>
                   <button
                     className={userRoleFilter === "super_admin" ? "active" : ""}
                     onClick={() => setUserRoleFilter("super_admin")}
                   >
-                    Platform Operators
+                    {isAm ? "የመድረክ አስተዳዳሪዎች" : "Platform Operators"}
                   </button>
                 </div>
 
@@ -1633,7 +1643,7 @@ export default function SuperAdmin() {
                     type="text"
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
-                    placeholder="Search accounts by name, email, or center..."
+                    placeholder={isAm ? "በስም፣ በኢሜይል ወይም በዴይኬር ስም ይፈልጉ…" : "Search accounts by name, email, or center..."}
                     style={{
                       padding: "9px 16px",
                       borderRadius: 10,
@@ -1670,27 +1680,28 @@ export default function SuperAdmin() {
                 }}
               >
                 <span style={{ fontWeight: 700, padding: "2px 8px", background: "#dcfce7", borderRadius: 6, fontSize: 11 }}>
-                  PRIVACY BOUNDARY ENFORCED
+                  {isAm ? "የግላዊነት ጥበቃ" : "PRIVACY BOUNDARY ENFORCED"}
                 </span>
                 <span>
-                  Super Administrators oversee daycare tenant administrative accounts and platform operators only (SRS FR-UAM-03).
-                  Family and classroom records (children, parents, and caregivers) remain strictly isolated within their individual daycare domains.
+                  {isAm
+                    ? "ዋና አስተዳዳሪዎች የሚቆጣጠሩት የዴይኬር አስተዳዳሪዎችን እና የመድረክ አካውንቶችን ብቻ ነው። የቤተሰቦች፣ የልጆችና የክፍል መረጃዎች በየራሳቸው ዴይኬር ውስጥ ተጠብቀዋል።"
+                    : "Super Administrators oversee daycare tenant administrative accounts and platform operators only (SRS FR-UAM-03). Family and classroom records (children, parents, and caregivers) remain strictly isolated within their individual daycare domains."}
                 </span>
               </div>
 
-              <Card title={`Administrative Accounts · ${userTotal} active accounts`}>
-                {!!usersError && <p role="alert">{usersError} <button onClick={()=>void loadUserDirectory()}>Retry users</button></p>}
-                {usersLoading && <p role="status">Loading accounts…</p>}
+              <Card title={isAm ? `የአስተዳደር አካውንቶች · ${userTotal} ንቁ አካውንቶች` : `Administrative Accounts · ${userTotal} active accounts`}>
+                {!!usersError && <p role="alert">{usersError} <button onClick={()=>void loadUserDirectory()}>{dict.common.retry}</button></p>}
+                {usersLoading && <p role="status">{isAm ? "አካውንቶችን በመጫን ላይ…" : "Loading accounts…"}</p>}
                 <div className="p-table-wrap" style={{ overflowX: "auto", border: "1px solid #eeece6", borderRadius: 12 }}>
                   <table className="p-table" style={{ width: "100%", minWidth: 720, tableLayout: "auto" }}>
                     <thead>
                       <tr>
-                        <th>Account Name</th>
-                        <th>Email Address</th>
-                        <th>Platform Role</th>
-                        <th>Assigned Daycare Center</th>
-                        <th>Status</th>
-                        <th>Registered Date</th>
+                        <th>{isAm ? "ስም" : "Account Name"}</th>
+                        <th>{dict.auth.emailLabel}</th>
+                        <th>{isAm ? "ሚና" : "Platform Role"}</th>
+                        <th>{isAm ? "የተመደበ ዴይኬር" : "Assigned Daycare Center"}</th>
+                        <th>{dict.overview.statusCol}</th>
+                        <th>{isAm ? "የተመዘገበበት ቀን" : "Registered Date"}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1725,28 +1736,28 @@ export default function SuperAdmin() {
                             {u.daycare_name ? (
                               <span style={{ fontWeight: 600 }}>{u.daycare_name}</span>
                             ) : (
-                              <span style={{ color: "var(--muted)", fontStyle: "italic" }}>Platform Level (Global)</span>
+                              <span style={{ color: "var(--muted)", fontStyle: "italic" }}>{isAm ? "ዋና መድረክ (ሁሉም)" : "Platform Level (Global)"}</span>
                             )}
                           </td>
                           <td>
                             <Badge value={u.status} />
                           </td>
                           <td style={{ fontSize: 14, color: "var(--muted)" }}>
-                            {u.created_at ? new Date(u.created_at).toLocaleDateString() : "Existing"}
+                            {u.created_at ? new Date(u.created_at).toLocaleDateString(isAm ? "am-ET" : "en") : (isAm ? "ነባር" : "Existing")}
                           </td>
                         </tr>
                       ))}
                       {!usersLoading && !usersError && filteredUsers.length === 0 && (
                         <tr>
                           <td colSpan={6} style={{ textAlign: "center", padding: 36, color: "var(--muted)" }}>
-                            No user accounts match the search or role filter.
+                            {isAm ? "በፍለጋዎ ምንም አካውንት አልተገኘም።" : "No user accounts match the search or role filter."}
                           </td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
-                <div className="p-dialog-footer"><Button disabled={usersLoading||userPage===0} onClick={()=>setUserPage(p=>p-1)}>Previous accounts</Button><span>Page {userPage+1} of {Math.max(1,Math.ceil(userTotal/50))} · {userTotal} total</span><Button disabled={usersLoading||(userPage+1)*50>=userTotal} onClick={()=>setUserPage(p=>p+1)}>Next accounts</Button></div>
+                <div className="p-dialog-footer"><Button disabled={usersLoading||userPage===0} onClick={()=>setUserPage(p=>p-1)}>{dict.portal.ui.previous}</Button><span>{isAm ? `ገጽ ${userPage+1} ከ ${Math.max(1,Math.ceil(userTotal/50))} · ጠቅላላ ${userTotal}` : `Page ${userPage+1} of ${Math.max(1,Math.ceil(userTotal/50))} · ${userTotal} total`}</span><Button disabled={usersLoading||(userPage+1)*50>=userTotal} onClick={()=>setUserPage(p=>p+1)}>{dict.portal.ui.next}</Button></div>
               </Card>
             </div>
           )}
@@ -1768,7 +1779,7 @@ export default function SuperAdmin() {
               >
                 <div>
                   <h2 style={{ fontSize: 22, fontWeight: 800, color: "#10263B", margin: "0 0 6px" }}>
-                    Platform audit trail
+                    {dict.superAdmin.auditTab}
                   </h2>
                 </div>
 
@@ -1777,7 +1788,7 @@ export default function SuperAdmin() {
                     type="text"
                     value={auditSearch}
                     onChange={(e) => setAuditSearch(e.target.value)}
-                    placeholder="Search action, actor, or daycare..."
+                    placeholder={isAm ? "ድርጊት፣ ተፈጻሚ ወይም ዴይኬር ይፈልጉ…" : "Search action, actor, or daycare..."}
                     style={{
                       padding: "9px 16px",
                       borderRadius: 10,
@@ -1814,34 +1825,36 @@ export default function SuperAdmin() {
                 }}
               >
                 <span style={{ fontWeight: 700, padding: "2px 8px", background: "#dbeafe", borderRadius: 6, fontSize: 11 }}>
-                  GOVERNANCE STREAM ONLY
+                  {isAm ? "የአስተዳደር መዝገብ ብቻ" : "GOVERNANCE STREAM ONLY"}
                 </span>
                 <span>
-                  Filtering active: Only platform tenancy actions (daycare registration, approvals, suspensions, subscription renewals, payments, and offboarding) are surfaced here. Classroom activities, child logs, and parent messages remain private.
+                  {isAm
+                    ? "እዚህ የሚታዩት የመድረክ አስተዳደር ድርጊቶች (ምዝገባ፣ ማጽደቅ፣ ማገድ፣ አባልነት እና ክፍያዎች) ብቻ ናቸው። የክፍልና የቤተሰብ መረጃዎች በግል ተጠብቀዋል።"
+                    : "Filtering active: Only platform tenancy actions (daycare registration, approvals, suspensions, subscription renewals, payments, and offboarding) are surfaced here. Classroom activities, child logs, and parent messages remain private."}
                 </span>
               </div>
 
-              <Card title={`Platform Governance Audit Trail (${filteredAuditLogs.length})`}>
+              <Card title={`${dict.superAdmin.auditTab} (${filteredAuditLogs.length})`}>
                 <div className="p-table-wrap" style={{ overflowX: "auto", border: "1px solid #eeece6", borderRadius: 12 }}>
                   <table className="p-table" style={{ width: "100%", minWidth: 720, tableLayout: "auto" }}>
                     <thead>
                       <tr>
-                        <th>Timestamp</th>
-                        <th>Actor</th>
-                        <th>Action</th>
-                        <th>Daycare Context</th>
-                        <th>Target Entity</th>
-                        <th>Details</th>
+                        <th>{dict.portal.pages.timestampCol}</th>
+                        <th>{dict.portal.pages.actorCol}</th>
+                        <th>{dict.portal.pages.actionCol}</th>
+                        <th>{isAm ? "ዴይኬር" : "Daycare Context"}</th>
+                        <th>{dict.portal.pages.targetCol}</th>
+                        <th>{dict.portal.pages.detailsCol}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredAuditLogs.map((log) => (
                         <tr key={log.id}>
                           <td style={{ fontSize: 14, color: "var(--muted)", whiteSpace: "nowrap" }}>
-                            {new Date(log.created_at).toLocaleString()}
+                            {new Date(log.created_at).toLocaleString(isAm ? "am-ET" : "en")}
                           </td>
                           <td>
-                            <strong>{log.actor_name || `User #${log.actor_id}`}</strong>
+                            <strong>{log.actor_name || (isAm ? `ተጠቃሚ #${log.actor_id}` : `User #${log.actor_id}`)}</strong>
                             <div style={{ fontSize: 14, color: "var(--muted)" }}>{log.actor_email}</div>
                           </td>
                           <td>
@@ -1851,23 +1864,23 @@ export default function SuperAdmin() {
                             {log.daycare_name ? (
                               <span style={{ fontWeight: 600 }}>{log.daycare_name}</span>
                             ) : (
-                              <span style={{ color: "var(--muted)", fontStyle: "italic" }}>System Global</span>
+                              <span style={{ color: "var(--muted)", fontStyle: "italic" }}>{isAm ? "መላው መድረክ" : "System Global"}</span>
                             )}
                           </td>
                           <td>
                             <span style={{ fontWeight: 500, color: "#2B3642" }}>
-                              {formatTargetEntity(log.target_table, log.target_id)}
+                              {formatTargetEntity(log.target_table, log.target_id, locale)}
                             </span>
                           </td>
                           <td style={{ fontSize: 14, color: "#3B4651", lineHeight: 1.4 }}>
-                            {formatAuditDetails(log.action, log.metadata, log.target_table, log.target_id)}
+                            {formatAuditDetails(log.action, log.metadata, log.target_table, log.target_id, locale)}
                           </td>
                         </tr>
                       ))}
                       {filteredAuditLogs.length === 0 && (
                         <tr>
                           <td colSpan={6} style={{ textAlign: "center", padding: 36, color: "var(--muted)" }}>
-                            No audit log entries match the search query.
+                            {isAm ? "በፍለጋዎ ምንም የድርጊት መዝገብ አልተገኘም።" : "No audit log entries match the search query."}
                           </td>
                         </tr>
                       )}
@@ -1885,7 +1898,7 @@ export default function SuperAdmin() {
             <div>
               <div style={{ marginBottom: 20 }}>
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: "#10263B", margin: "0 0 6px" }}>
-                  Platform health
+                  {dict.superAdmin.settingsTab}
                 </h2>
               </div>
 
@@ -1909,11 +1922,11 @@ export default function SuperAdmin() {
                   }}
                 >
                   <div style={{ fontSize: 26, fontWeight: 800, color: "#417B61", lineHeight: 1, marginBottom: 6 }}>
-                    {health?.db_connected ? "Operational" : "Connected"}
+                    {health?.db_connected ? (isAm ? "በጥሩ ሁኔታ" : "Operational") : (isAm ? "ተገናኝቷል" : "Connected")}
                   </div>
-                  <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>PostgreSQL Database</div>
+                  <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>{isAm ? "PostgreSQL ዳታቤዝ" : "PostgreSQL Database"}</div>
                   <div style={{ fontSize: 14, color: "#417B61", marginTop: 4 }}>
-                    Latency: {health?.db_latency_ms ?? 1} ms
+                    {isAm ? "ፍጥነት፦" : "Latency:"} {health?.db_latency_ms ?? 1} ms
                   </div>
                 </div>
 
@@ -1928,10 +1941,10 @@ export default function SuperAdmin() {
                   }}
                 >
                   <div style={{ fontSize: 26, fontWeight: 800, color: "#10263B", lineHeight: 1, marginBottom: 6 }}>
-                    {health ? formatUptime(health.uptime_seconds) : "Running"}
+                    {health ? formatUptime(health.uptime_seconds) : (isAm ? "በመስራት ላይ" : "Running")}
                   </div>
-                  <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>Server Process Uptime</div>
-                  <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>Node.js {health?.node_version || "Active"}</div>
+                  <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>{isAm ? "የሰርቨር ቆይታ ጊዜ" : "Server Process Uptime"}</div>
+                  <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>Node.js {health?.node_version || (isAm ? "ንቁ" : "Active")}</div>
                 </div>
 
                 <div
@@ -1947,8 +1960,8 @@ export default function SuperAdmin() {
                   <div style={{ fontSize: 26, fontWeight: 800, color: "#2A9D8F", lineHeight: 1, marginBottom: 6 }}>
                     {health?.db_size || "14 MB"}
                   </div>
-                  <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>Database Storage Size</div>
-                  <div style={{ fontSize: 14, color: "#2A9D8F", marginTop: 4 }}>PostgreSQL Dev Cluster</div>
+                  <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>{isAm ? "የዳታቤዝ መጠን" : "Database Storage Size"}</div>
+                  <div style={{ fontSize: 14, color: "#2A9D8F", marginTop: 4 }}>PostgreSQL</div>
                 </div>
 
                 <div
@@ -1964,65 +1977,65 @@ export default function SuperAdmin() {
                   <div style={{ fontSize: 26, fontWeight: 800, color: "#e07a5f", lineHeight: 1, marginBottom: 6 }}>
                     {health?.environment || "development"}
                   </div>
-                  <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>Environment Mode</div>
+                  <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>{isAm ? "የስራ አካባቢ" : "Environment Mode"}</div>
                   <div style={{ fontSize: 14, color: "#e07a5f", marginTop: 4 }}>REST API Port 5000</div>
                 </div>
               </div>
 
               {/* Security Isolation Checklist */}
               <div style={{ marginBottom: 24 }}>
-                <Card title="Configured access controls & integration status">
-                  <p>Configuration summary. These indicators do not run an isolation, revocation or device acceptance test.</p>
+                <Card title={isAm ? "የተዘጋጁ የደህንነት ቁጥጥሮች እና ግንኙነቶች" : "Configured access controls & integration status"}>
+                  <p>{isAm ? "የቅንብር ማጠቃለያ። እነዚህ አመልካቾች የደህንነት ማጣራት ምርመራን በራሳቸው አያደርጉም።" : "Configuration summary. These indicators do not run an isolation, revocation or device acceptance test."}</p>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
                     <div style={{ padding: "16px 18px", background: "#fbfaf7", borderRadius: 12, border: "1px solid #eeece6" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                         <span style={{ color: "#417B61", display: "flex", alignItems: "center" }}><Icon name="shield" size={17} /></span>
-                        <strong style={{ color: "#10263B" }}>Row-Level Tenant Isolation</strong>
+                        <strong style={{ color: "#10263B" }}>{isAm ? "የዴይኬር መረጃ መለያየት" : "Row-Level Tenant Isolation"}</strong>
                       </div>
                       <div style={{ fontSize: 14, color: "#417B61", fontWeight: 700 }}>
-                        Tenant row policies configured
+                        {isAm ? "የመረጃ መለያያ ደንቦች ተዘጋጅተዋል" : "Tenant row policies configured"}
                       </div>
                       <p style={{ fontSize: 14, color: "var(--muted)", margin: "4px 0 0" }}>
-                        Cross-daycare access requires separate acceptance verification.
+                        {isAm ? "እያንዳንዱ ዴይኬር የራሱን መረጃ ብቻ እንዲያይ ተደርጓል።" : "Cross-daycare access requires separate acceptance verification."}
                       </p>
                     </div>
 
                     <div style={{ padding: "16px 18px", background: "#fbfaf7", borderRadius: 12, border: "1px solid #eeece6" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                         <span style={{ color: "#417B61", display: "flex", alignItems: "center" }}><Icon name="lock" size={17} /></span>
-                        <strong style={{ color: "#10263B" }}>Role-Based Access Control (RBAC)</strong>
+                        <strong style={{ color: "#10263B" }}>{isAm ? "በሚና ላይ የተመሰረተ ፍቃድ (RBAC)" : "Role-Based Access Control (RBAC)"}</strong>
                       </div>
                       <div style={{ fontSize: 14, color: "#417B61", fontWeight: 700 }}>
-                        Configured roles: owner, admin, caregiver, parent
+                        {isAm ? "ሚናዎች፦ ባለቤት፣ አስተዳዳሪ፣ አስተማሪ፣ ወላጅ" : "Configured roles: owner, admin, caregiver, parent"}
                       </div>
                       <p style={{ fontSize: 14, color: "var(--muted)", margin: "4px 0 0" }}>
-                        Role checks are configured on operational routes; this view does not test every permission.
+                        {isAm ? "በእያንዳንዱ የስራ መስመር ላይ የሚና ፍተሻ ተዘጋጅቷል።" : "Role checks are configured on operational routes; this view does not test every permission."}
                       </p>
                     </div>
 
                     <div style={{ padding: "16px 18px", background: "#fbfaf7", borderRadius: 12, border: "1px solid #eeece6" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                         <span style={{ color: "#417B61", display: "flex", alignItems: "center" }}><Icon name="zap" size={17} /></span>
-                        <strong style={{ color: "#10263B" }}>Stateful Token Revocation</strong>
+                        <strong style={{ color: "#10263B" }}>{isAm ? "የመግቢያ ቶከን ቁጥጥር" : "Stateful Token Revocation"}</strong>
                       </div>
                       <div style={{ fontSize: 14, color: "#417B61", fontWeight: 700 }}>
-                        Account state checks configured
+                        {isAm ? "የአካውንት ሁኔታ ፍተሻ ተዘጋጅቷል" : "Account state checks configured"}
                       </div>
                       <p style={{ fontSize: 14, color: "var(--muted)", margin: "4px 0 0" }}>
-                        Sign-in state is checked against the account. Revocation acceptance is tested separately.
+                        {isAm ? "የመግቢያ ሁኔታ ከተጠቃሚው አካውንት ጋር ይጣራል።" : "Sign-in state is checked against the account. Revocation acceptance is tested separately."}
                       </p>
                     </div>
 
                     <div style={{ padding: "16px 18px", background: "#fbfaf7", borderRadius: 12, border: "1px solid #eeece6" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                         <span style={{ color: "#417B61", display: "flex", alignItems: "center" }}><Icon name="eye" size={17} /></span>
-                        <strong style={{ color: "#10263B" }}>Guardian Pickup Biometrics</strong>
+                        <strong style={{ color: "#10263B" }}>{isAm ? "የተቀባይ አሻራ ማረጋገጫ" : "Guardian Pickup Biometrics"}</strong>
                       </div>
                       <div style={{ fontSize: 14, color: "#417B61", fontWeight: 700 }}>
-                        Device unavailable · manual verification supported
+                        {isAm ? "መሳሪያ አልተገናኘም · በእጅ ማረጋገጥ ይሰራል" : "Device unavailable · manual verification supported"}
                       </div>
                       <p style={{ fontSize: 14, color: "var(--muted)", margin: "4px 0 0" }}>
-                        No biometric or QR device is connected. Staff must record the approved manual identity check.
+                        {isAm ? "ምንም የአሻራ ወይም የQR መሳሪያ አልተገናኘም። ሰራተኞች የመታወቂያ ማረጋገጫን ይጠቀማሉ።" : "No biometric or QR device is connected. Staff must record the approved manual identity check."}
                       </p>
                     </div>
                   </div>
@@ -2030,31 +2043,31 @@ export default function SuperAdmin() {
               </div>
 
               {/* Table Record Counters */}
-              <Card title="Database Census & Record Counts">
+              <Card title={isAm ? "የዳታቤዝ መዝገቦች ብዛት" : "Database Census & Record Counts"}>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16 }}>
                   <div style={{ padding: "14px 18px", background: "#fbfaf7", borderRadius: 10, border: "1px solid #eeece6" }}>
                     <div style={{ fontSize: 24, fontWeight: 800, color: "#10263b" }}>
                       {health?.table_counts?.daycares_count || daycares.length}
                     </div>
-                    <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Daycare Tenants</div>
+                    <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "ዴይኬሮች" : "Daycare Tenants"}</div>
                   </div>
                   <div style={{ padding: "14px 18px", background: "#fbfaf7", borderRadius: 10, border: "1px solid #eeece6" }}>
                     <div style={{ fontSize: 24, fontWeight: 800, color: "#10263b" }}>
                       {health?.table_counts?.users_count || users.length}
                     </div>
-                    <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>User Accounts</div>
+                    <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የተጠቃሚ አካውንቶች" : "User Accounts"}</div>
                   </div>
                   <div style={{ padding: "14px 18px", background: "#fbfaf7", borderRadius: 10, border: "1px solid #eeece6" }}>
                     <div style={{ fontSize: 24, fontWeight: 800, color: "#10263b" }}>
                       {health?.table_counts?.children_count || stats?.total_children || 0}
                     </div>
-                    <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Child Profiles</div>
+                    <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የልጆች መረጃ" : "Child Profiles"}</div>
                   </div>
                   <div style={{ padding: "14px 18px", background: "#fbfaf7", borderRadius: 10, border: "1px solid #eeece6" }}>
                     <div style={{ fontSize: 24, fontWeight: 800, color: "#10263b" }}>
                       {health?.table_counts?.audit_count || auditLogs.length}
                     </div>
-                    <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>Platform Audit Entries</div>
+                    <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የድርጊት መዝገቦች" : "Platform Audit Entries"}</div>
                   </div>
                 </div>
               </Card>
@@ -2097,10 +2110,10 @@ export default function SuperAdmin() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
               <h3 id="approval-title" style={{ fontSize: 20, fontWeight: 800, color: "#10263B", margin: 0 }}>
-                Approve Daycare Center
+                {isAm ? "ዴይኬሩን አጽድቅ" : "Approve Daycare Center"}
               </h3>
               <button
-                aria-label="Close approval dialog" disabled={actionBusyId===approveModal.daycare.id}
+                aria-label={dict.portal.ui.closeDialog} disabled={actionBusyId===approveModal.daycare.id}
                 onClick={() => setApproveModal({ open: false, daycare: null, plan: "standard", trialDays: 30 })}
                 style={{ background: "none", border: "none", fontSize: 18, cursor: "pointer", color: "var(--muted)" }}
               >
@@ -2108,9 +2121,9 @@ export default function SuperAdmin() {
               </button>
             </div>
             <div className="journey j-panel" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 18px", marginBottom: 20 }}>
-              <p style={{ margin: "0 0 8px" }}>Approve <strong>{approveModal.daycare.name}</strong> for administrator <strong>{approveModal.daycare.admin_email}</strong>.</p>
-              <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14 }}>License Number: <strong>{approveModal.daycare.license_number || "Standard Registration"}</strong> · Location: <strong>{approveModal.daycare.address || "Addis Ababa"}</strong></p>
-              <p style={{ margin: 0, color: "#166534", fontSize: 14, fontWeight: 600 }}>Approval activates the daycare workspace and starts the paid period. A confirmed payment is required.</p>
+              <p style={{ margin: "0 0 8px" }}>{isAm ? <>ለ<strong>{approveModal.daycare.admin_email}</strong> አስተዳዳሪ <strong>{approveModal.daycare.name}</strong>ን አጽድቅ።</> : <>Approve <strong>{approveModal.daycare.name}</strong> for administrator <strong>{approveModal.daycare.admin_email}</strong>.</>}</p>
+              <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14 }}>{dict.portal.pages.licenseLabel}: <strong>{approveModal.daycare.license_number || (isAm ? "መደበኛ ምዝገባ" : "Standard Registration")}</strong> · {dict.portal.pages.physicalAddressLabel}: <strong>{approveModal.daycare.address || (isAm ? "አዲስ አበባ" : "Addis Ababa")}</strong></p>
+              <p style={{ margin: 0, color: "#166534", fontSize: 14, fontWeight: 600 }}>{isAm ? "ማጽደቅ የዴይኬሩን የስራ ቦታ ይከፍታል እንዲሁም የተከፈለበትን ጊዜ ያስጀምራል። የተረጋገጠ ክፍያ ያስፈልጋል።" : "Approval activates the daycare workspace and starts the paid period. A confirmed payment is required."}</p>
             </div>
             {actionError && <p role="alert" style={{color:'#9d3028'}}>{actionError}</p>}
 
@@ -2120,14 +2133,14 @@ export default function SuperAdmin() {
                 onClick={() => setApproveModal({ open: false, daycare: null, plan: "standard", trialDays: 30 })}
                 disabled={actionBusyId !== null}
               >
-                Cancel
+                {dict.common.cancel}
               </Button>
               <Button
                 variant="success"
                 onClick={handleApproveConfirm}
                 disabled={actionBusyId !== null}
               >
-                {actionBusyId === approveModal.daycare.id ? "Approving..." : "Approve Daycare Application →"}
+                {actionBusyId === approveModal.daycare.id ? (isAm ? "በማጽደቅ ላይ…" : "Approving...") : (isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Application →")}
               </Button>
             </div>
           </div>
@@ -2166,10 +2179,10 @@ export default function SuperAdmin() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
               <h3 id="rejection-title" style={{ fontSize: 20, fontWeight: 800, color: "#c0392b", margin: 0 }}>
-                Reject Daycare Application
+                {isAm ? "የዴይኬር ማመልከቻን ውድቅ አድርግ" : "Reject Daycare Application"}
               </h3>
               <button
-                aria-label="Close rejection dialog" disabled={actionBusyId===rejectModal.daycare.id}
+                aria-label={dict.portal.ui.closeDialog} disabled={actionBusyId===rejectModal.daycare.id}
                 onClick={() => setRejectModal({ open: false, daycare: null, reason: "" })}
                 style={{ background: "none", border: "none", fontSize: 18, cursor: "pointer", color: "var(--muted)" }}
               >
@@ -2177,19 +2190,21 @@ export default function SuperAdmin() {
               </button>
             </div>
             <p style={{ color: "var(--muted)", fontSize: 14, margin: "0 0 18px" }}>
-              Rejecting <strong>{rejectModal.daycare.name}</strong> will mark the application as rejected. Review and resolve any confirmed payment separately.
+              {isAm
+                ? <><strong>{rejectModal.daycare.name}</strong>ን ውድቅ ማድረግ ማመልከቻውን ይዘጋል። የተረጋገጠ ክፍያ ካለ ለብቻው ይመልከቱት።</>
+                : <>Rejecting <strong>{rejectModal.daycare.name}</strong> will mark the application as rejected. Review and resolve any confirmed payment separately.</>}
             </p>
 
             <div style={{ marginBottom: 24 }}>
               <label htmlFor="rejection-reason" style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#10263B", marginBottom: 6 }}>
-                Reason for Rejection (Logged to Audit Trail)
+                {isAm ? "ውድቅ የተደረገበት ምክንያት (በድርጊት መዝገብ ይቀመጣል)" : "Reason for Rejection (Logged to Audit Trail)"}
               </label>
               <textarea
                 id="rejection-reason" maxLength={2000}
                 value={rejectModal.reason}
                 onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
                 rows={3}
-                placeholder="State the reason for rejecting this application..."
+                placeholder={isAm ? "ማመልከቻው ውድቅ የተደረገበትን ምክንያት ይጻፉ…" : "State the reason for rejecting this application..."}
                 style={{
                   width: "100%",
                   padding: "10px 14px",
@@ -2211,14 +2226,14 @@ export default function SuperAdmin() {
                 onClick={() => setRejectModal({ open: false, daycare: null, reason: "" })}
                 disabled={actionBusyId !== null}
               >
-                Cancel
+                {dict.common.cancel}
               </Button>
               <Button
                 variant="danger-solid"
                 onClick={handleRejectConfirm}
                 disabled={actionBusyId !== null}
               >
-                {actionBusyId === rejectModal.daycare.id ? "Rejecting..." : "Confirm Rejection"}
+                {actionBusyId === rejectModal.daycare.id ? (isAm ? "በመሰረዝ ላይ…" : "Rejecting...") : (isAm ? "ውድቅ ማድረጉን አረጋግጥ" : "Confirm Rejection")}
               </Button>
             </div>
           </div>
@@ -2228,31 +2243,31 @@ export default function SuperAdmin() {
       {/* ========================================================================= */}
       {/* MODAL 3: INSPECT DAYCARE DETAILS */}
       {/* ========================================================================= */}
-      {deleteTarget && <Modal title={`Delete ${deleteTarget.name}`} onClose={() => { if (actionBusyId === null) setDeleteTarget(null); }}>
-        <p>This removes the daycare from the directory and blocks staff and parent access. Child records, reports, payments and audit history are retained. Finish any active care or pickups before proceeding.</p>
-        <label className="p-field">Type the daycare name: {deleteTarget.name}
+      {deleteTarget && <Modal title={isAm ? `${deleteTarget.name}ን ሰርዝ` : `Delete ${deleteTarget.name}`} onClose={() => { if (actionBusyId === null) setDeleteTarget(null); }}>
+        <p>{isAm ? "ይህ ዴይኬሩን ከዝርዝር ያጠፋል እንዲሁም የሰራተኞችንና የወላጆችን መግቢያ ያግዳል። የልጆች መረጃ፣ ሪፖርቶች፣ ክፍያዎች እና የድርጊት ታሪክ ተጠብቀው ይቆያሉ።" : "This removes the daycare from the directory and blocks staff and parent access. Child records, reports, payments and audit history are retained. Finish any active care or pickups before proceeding."}</p>
+        <label className="p-field">{isAm ? `የዴይኬሩን ስም ይጻፉ፦ ${deleteTarget.name}` : `Type the daycare name: ${deleteTarget.name}`}
           <input value={deleteName} onChange={e => setDeleteName(e.target.value)} disabled={actionBusyId !== null} />
         </label>
-        <label className="p-field">Reason for deletion (at least 12 characters)
+        <label className="p-field">{isAm ? "የሚሰረዝበት ምክንያት (ቢያንስ 12 ፊደል)" : "Reason for deletion (at least 12 characters)"}
           <textarea value={deleteReason} onChange={e => setDeleteReason(e.target.value)} maxLength={2000} disabled={actionBusyId !== null} />
         </label>
         {deleteError && <p role="alert">{deleteError}</p>}
-        <Button variant="secondary" disabled={actionBusyId !== null} onClick={() => setDeleteTarget(null)}>Cancel</Button>
+        <Button variant="secondary" disabled={actionBusyId !== null} onClick={() => setDeleteTarget(null)}>{dict.common.cancel}</Button>
         <Button variant="danger" disabled={actionBusyId !== null || deleteName !== deleteTarget.name || deleteReason.trim().length < 12}
           onClick={async () => {
             setActionBusyId(deleteTarget.id); setDeleteError("");
             try {
               await portalApi.deleteDaycare(deleteTarget.id, {version:deleteTarget.version,confirmation:deleteName,reason:deleteReason.trim()});
               setDaycares(items => items.filter(item => item.id !== deleteTarget.id));
-              setDeleteTarget(null); showToast("Daycare deleted. Historical records retained.");
+              setDeleteTarget(null); showToast(isAm ? "ዴይኬሩ ተሰርዟል። የቀድሞ መዝገቦች ተጠብቀዋል።" : "Daycare deleted. Historical records retained.");
               void loadAllPlatformData();
             } catch (error) { setDeleteError(apiError(error)); }
             finally { setActionBusyId(null); }
-          }}>{actionBusyId === deleteTarget.id ? "Deleting…" : "Delete daycare"}</Button>
+          }}>{actionBusyId === deleteTarget.id ? (isAm ? "በመሰረዝ ላይ…" : "Deleting…") : (isAm ? "ዴይኬር ሰርዝ" : "Delete daycare")}</Button>
       </Modal>}
       {inspectModal.open && inspectModal.daycare && (
         <div
-          id="inspection-dialog" role="dialog" aria-modal="true" aria-label={`Daycare details: ${inspectModal.daycare.name}`} aria-busy={actionBusyId===inspectModal.daycare.id}
+          id="inspection-dialog" role="dialog" aria-modal="true" aria-label={isAm ? `የዴይኬር ዝርዝር፦ ${inspectModal.daycare.name}` : `Daycare details: ${inspectModal.daycare.name}`} aria-busy={actionBusyId===inspectModal.daycare.id}
           style={{
             position: "fixed",
             inset: 0,
@@ -2301,35 +2316,35 @@ export default function SuperAdmin() {
               }}
             >
               <div>
-                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>Primary Administrator</div>
+                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>{isAm ? "ዋና አስተዳዳሪ" : "Primary Administrator"}</div>
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{inspectModal.daycare.admin_name}</div>
                 <div style={{ fontSize: 14, color: "var(--muted)" }}>{inspectModal.daycare.admin_email}</div>
               </div>
 
               <div>
-                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>License & Regulatory</div>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{inspectModal.daycare.license_number || "Not on file"}</div>
-                <div style={{ fontSize: 14, color: "var(--muted)" }}>Physical: {inspectModal.daycare.address}</div>
+                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>{isAm ? "ፈቃድ እና አድራሻ" : "License & Regulatory"}</div>
+                <div style={{ fontSize: 14, fontWeight: 700 }}>{inspectModal.daycare.license_number || (isAm ? "አልተመዘገበም" : "Not on file")}</div>
+                <div style={{ fontSize: 14, color: "var(--muted)" }}>{inspectModal.daycare.address}</div>
               </div>
 
               <div>
-                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>Subscription Plan</div>
+                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>{isAm ? "የአባልነት እቅድ" : "Subscription Plan"}</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "#10263B" }}>
                   {(inspectModal.daycare.subscription_terms?.name || ((inspectModal.daycare.subscription_terms?.code || inspectModal.daycare.subscription_plan || inspectModal.daycare.requested_plan) === "premium" ? "Plus" : "Standard"))}
                   {inspectModal.daycare.subscription_status ? ` (${inspectModal.daycare.subscription_status})` : ""}
                 </div>
                 <div style={{ fontSize: 14, color: "var(--muted)" }}>
-                  {inspectModal.daycare.subscription_ends_at ? `Paid through ${new Date(inspectModal.daycare.subscription_ends_at).toLocaleDateString()}` : "Official center registration"}
+                  {inspectModal.daycare.subscription_ends_at ? `${isAm ? "የተከፈለበት እስከ" : "Paid through"} ${new Date(inspectModal.daycare.subscription_ends_at).toLocaleDateString(isAm ? "am-ET" : "en")}` : (isAm ? "ይፋዊ የዴይኬር ምዝገባ" : "Official center registration")}
                 </div>
               </div>
 
               <div>
-                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>Student Enrollment & Staff</div>
+                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>{isAm ? "የልጆች ምዝገባ እና ሰራተኞች" : "Student Enrollment & Staff"}</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "#10263B" }}>
-                  {inspectModal.daycare.active_children_count || 0}{inspectModal.daycare.max_children ? ` / ${inspectModal.daycare.max_children}` : ""} Active Children Enrolled
+                  {inspectModal.daycare.active_children_count || 0}{inspectModal.daycare.max_children ? ` / ${inspectModal.daycare.max_children}` : ""} {isAm ? "ንቁ ልጆች" : "Active Children Enrolled"}
                 </div>
                 <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>
-                  {inspectModal.daycare.children_count || 0} total child profiles · {inspectModal.daycare.staff_count || 0} staff members
+                  {inspectModal.daycare.children_count || 0} {isAm ? "ልጆች" : "total child profiles"} · {inspectModal.daycare.staff_count || 0} {isAm ? "ሰራተኞች" : "staff members"}
                 </div>
               </div>
             </div>
@@ -2339,7 +2354,7 @@ export default function SuperAdmin() {
               <div style={{ display: "flex", gap: 10 }}>
 
                 <Button variant="primary" onClick={() => setInspectModal({ open: false, daycare: null })}>
-                  Close
+                  {dict.common.close}
                 </Button>
               </div>
             </div>

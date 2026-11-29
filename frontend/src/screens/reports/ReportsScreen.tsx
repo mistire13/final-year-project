@@ -19,16 +19,19 @@ import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { useRealtime } from "../../hooks/useRealtime";
 import { getChildReports, DailyReportSummary } from "../../api/parentApi";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate, translateMood } from "../../i18n";
 
 export function ReportsScreen({ navigation }: any) {
+  const { dict, locale, t } = useLanguage();
   const { selectedChild } = useChild();
   const childId = selectedChild?.id;
-  const childName = selectedChild?.full_name ? selectedChild.full_name.split(" ")[0] : "Your Child";
-  const groupName = selectedChild?.group_name || "Daycare Group";
+  const childName = selectedChild?.full_name ? selectedChild.full_name.split(" ")[0] : dict.home.selectedChild;
+  const groupName = selectedChild?.group_name || dict.child.classroom;
 
   const [filter, setFilter] = useState("This Month");
   const [reports, setReports] = useState<DailyReportSummary[]>([]);
-  const [loadError,setLoadError]=useState("");
+  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -81,15 +84,20 @@ export function ReportsScreen({ navigation }: any) {
     return true; // "All"
   });
 
-  const formatDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  };
+  const formatDate = (dateStr: string) =>
+    formatLocalizedDate(dateStr, locale, { includeWeekday: true });
+
+  const filterChips = [
+    { key: "Today", label: dict.common.today },
+    { key: "This Week", label: locale === "am" ? "በዚህ ሳምንት" : "This Week" },
+    { key: "This Month", label: locale === "am" ? "በዚህ ወር" : "This Month" },
+    { key: "All", label: dict.common.all },
+  ];
 
   return (
-    <Page title="Reports" refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadReports().finally(() => setRefreshing(false)); }}>
-      {!childId && <Notice>No child is linked to this account yet. Contact your daycare administrator.</Notice>}
-      {!!loadError&&<><Notice>{loadError}</Notice><Button title="Retry" onPress={loadReports}/></>}
+    <Page title={dict.tabs.Reports} refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadReports().finally(() => setRefreshing(false)); }}>
+      {!childId && <Notice>{dict.common.noData}</Notice>}
+      {!!loadError && <><Notice>{loadError}</Notice><Button title={dict.common.retry} onPress={loadReports} /></>}
       <Card tint="#F1F0F5" style={{ padding: 16 }}>
         <View style={s.row}>
           <Avatar source={artwork.reportsChild} />
@@ -126,7 +134,7 @@ export function ReportsScreen({ navigation }: any) {
           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "#EBF3FF", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
             <Clock size={20} color="#1E56A0" />
           </View>
-          <Text size={12} weight="bold" color="#1E56A0">Attendance</Text>
+          <Text size={12} weight="bold" color="#1E56A0">{dict.home.attendanceLog}</Text>
         </Pressable>
 
         <Pressable
@@ -149,7 +157,7 @@ export function ReportsScreen({ navigation }: any) {
           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "#FEF7E6", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
             <CalendarBlank size={20} color="#B45309" />
           </View>
-          <Text size={12} weight="bold" color="#B45309">Archive</Text>
+          <Text size={12} weight="bold" color="#B45309">{dict.reports.historyTab}</Text>
         </Pressable>
 
         <Pressable
@@ -172,30 +180,30 @@ export function ReportsScreen({ navigation }: any) {
           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "#FEE2E2", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
             <Heart size={20} color="#B91C1C" />
           </View>
-          <Text size={12} weight="bold" color="#B91C1C">Health</Text>
+          <Text size={12} weight="bold" color="#B91C1C">{dict.home.healthNotices}</Text>
         </Pressable>
       </View>
 
       {/* Filter Tabs */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", marginVertical: 16, gap: 8 }}>
-        {["Today", "This Week", "This Month", "All"].map((f) => (
+        {filterChips.map((f) => (
           <Pressable
-            key={f}
+            key={f.key}
             accessibilityRole="button"
-            accessibilityState={{ selected: filter === f }}
-            aria-pressed={filter === f}
-            onPress={() => setFilter(f)}
+            accessibilityState={{ selected: filter === f.key }}
+            aria-pressed={filter === f.key}
+            onPress={() => setFilter(f.key)}
             style={{
               paddingVertical: 10,
               paddingHorizontal: 12,
               minHeight: 44,
               justifyContent: "center",
               borderRadius: 22,
-              backgroundColor: filter === f ? "#FFCA32" : "#EFEDF0",
+              backgroundColor: filter === f.key ? "#FFCA32" : "#EFEDF0",
             }}
           >
             <Text size={13} weight="medium">
-              {f}
+              {f.label}
             </Text>
           </Pressable>
         ))}
@@ -221,17 +229,20 @@ export function ReportsScreen({ navigation }: any) {
             </View>
 
             <View style={[s.row, { flexWrap: "wrap", marginVertical: 12, gap: 6 }]}>
-              {r.mood ? <Badge title={r.mood.charAt(0).toUpperCase() + r.mood.slice(1)} tone="neutral" /> : null}
+              {r.mood ? <Badge title={translateMood(r.mood, dict)} tone="neutral" /> : null}
               {r.sleep_duration_min ? (
                 <Badge
-                  title={`Nap ${r.sleep_duration_min}m`}
+                  title={t("common.minutesShort", { count: r.sleep_duration_min })}
                   tone="neutral"
                 />
+              ) : null}
+              {(r.has_photos || r.photo_url) ? (
+                <Badge title={dict.reports.photosSection} tone="green" />
               ) : null}
             </View>
 
             <Button
-              title="View report"
+              title={dict.home.openFullReport}
               variant={i === 0 ? "primary" : "secondary"}
               icon={i === 0 ? ArrowRight : undefined}
               onPress={() =>
@@ -244,7 +255,7 @@ export function ReportsScreen({ navigation }: any) {
         <Card style={{ padding: 24, alignItems: "center" }}>
           <CalendarBlank size={36} color="#8A909B" />
           <Text size={16} weight="semibold" style={{ marginTop: 12 }}>
-            {filter === "All" ? "No reports yet" : `No reports ${filter.toLowerCase()}`}
+            {dict.reports.emptyTitle}
           </Text>
         </Card>
       )}

@@ -20,8 +20,14 @@ const createReportSchema = Joi.object({
   meals: Joi.array().items(
     Joi.object({
       meal_type: Joi.string().valid('breakfast', 'morning_snack', 'lunch', 'afternoon_snack', 'dinner').required(),
-      description: Joi.string().required(),
+      description: Joi.string().allow('').default(''),
       portion: Joi.string().valid('good', 'fair', 'poor', 'none').allow(null),
+      photo_url: require('../users/portrait.schema'),
+    }).custom((val, helpers) => {
+      if (!(val.description && val.description.trim()) && !val.photo_url) {
+        return helpers.error('any.invalid');
+      }
+      return { ...val, description: (val.description || '').trim() };
     })
   ).default([]),
   activities: Joi.array().items(

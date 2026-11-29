@@ -1,3 +1,5 @@
+import { formatCurrencyETB, getActiveLocale, getDictionary, translateStatus } from "../i18n";
+
 export type Row = { id: number; [key: string]: any };
 export type Dataset = {
   daycare?: Row | null;
@@ -32,14 +34,15 @@ export const addDays = (date: string, amount: number) =>
     .toISOString()
     .slice(0, 10);
 export const money = (value: number | string) =>
-  new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(
-    Number(value) || 0,
-  ) + " ETB";
-export const label = (value: unknown) =>
-  value === "premium" ? "Plus" :
-  String(value ?? "—")
-    .replaceAll("_", " ")
-    .replace(/^\w/, (c) => c.toUpperCase());
+  formatCurrencyETB(Number(value) || 0, getActiveLocale());
+export const label = (value: unknown) => {
+  const loc = getActiveLocale();
+  const dict = getDictionary(loc);
+  if (value === "premium") return loc === "am" ? "ፕላስ" : "Plus";
+  const raw = String(value ?? "—");
+  if (!raw || raw === "—") return "—";
+  return translateStatus(raw, dict);
+};
 export const initials = (name: string) =>
   name
     .split(" ")
@@ -57,7 +60,7 @@ export const localDay = (timestamp: string) =>
     : "";
 export const localTime = (timestamp: string) =>
   timestamp
-    ? new Date(timestamp).toLocaleTimeString("en", {
+    ? new Date(timestamp).toLocaleTimeString(getActiveLocale() === "am" ? "am-ET" : "en", {
         timeZone: "Africa/Addis_Ababa",
         hour: "2-digit",
         minute: "2-digit",
@@ -127,16 +130,17 @@ export function dutyError(
   end: string,
   duties: Row[],
 ) {
+  const isAm = getActiveLocale() === "am";
   if (!staff || staff.role !== "caregiver" || staff.status !== "active")
-    return "Choose an active caregiver.";
+    return isAm ? "እባክዎ ንቁ አስተማሪ ይምረጡ።" : "Choose an active caregiver.";
   if (
     !Number.isFinite(Date.parse(start)) ||
     !Number.isFinite(Date.parse(end)) ||
     Date.parse(end) <= Date.parse(start)
   )
-    return "End time must be after the start time.";
+    return isAm ? "የማለቂያ ሰዓቱ ከመጀመሪያ ሰዓቱ በኋላ መሆን አለበት።" : "End time must be after the start time.";
   if (Date.parse(end) - Date.parse(start) > 16 * 3600000)
-    return "A shift can be at most 16 hours.";
+    return isAm ? "አንድ ፈረቃ ከ16 ሰዓት መብለጥ የለበትም።" : "A shift can be at most 16 hours.";
   if (
     duties.some(
       (d) =>
@@ -146,7 +150,7 @@ export function dutyError(
         Date.parse(end) > Date.parse(d.starts_at),
     )
   )
-    return "This caregiver already has an overlapping shift.";
+    return isAm ? "ይህ አስተማሪ በዚህ ሰዓት ውስጥ ሌላ የሚጋጭ ፈረቃ አለው።" : "This caregiver already has an overlapping shift.";
   return "";
 }
 export function exportCsv(headers: string[], rows: unknown[][]) {

@@ -1,4 +1,9 @@
+import "@fontsource/menbere/400.css";
+import "@fontsource/menbere/500.css";
+import "@fontsource/menbere/600.css";
+import "@fontsource/menbere/700.css";
 import React, { Suspense, ReactNode, useEffect, useRef, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { isPortalPreviewPath } from "./previewPolicy";
 import LandingPage from "../landing/LandingPage.web";
 import PricingJourney from "../landing/PricingJourney.web";
@@ -69,7 +74,7 @@ function GateContent({ children }: { children: ReactNode }) {
 
   if (/^\/(admin|staff|login|signin)(\/|$)/.test(path)) {
     if (isPortalPreviewPath(path) && !__DEV__) {
-      return <SurfaceRecovery kind="forbidden" message="The sample preview is available only in development. Sign in to your real daycare workspace to continue." workspaceHref="/admin/login"/>;
+      return <GateForbiddenPreview />;
     }
     return (
       <div className="web-surface">
@@ -85,7 +90,12 @@ function GateContent({ children }: { children: ReactNode }) {
   if(path==='/')return <LandingPage />;
   return <SurfaceRecovery kind="not-found"/>;
 }
+function GateForbiddenPreview() {
+  const { dict } = useLanguage();
+  return <SurfaceRecovery kind="forbidden" message={dict.recovery.previewDevOnly} workspaceHref="/admin/login"/>;
+}
 export default function PortalGate({ children }: { children: ReactNode }) {
+  const { t } = useLanguage();
   useEffect(() => {
     const teardownWakeup = initFrontendBackendWakeup();
 
@@ -121,7 +131,7 @@ export default function PortalGate({ children }: { children: ReactNode }) {
         <Suspense
           fallback={
             <main className="web-surface" style={{ padding: 32 }} role="status">
-              Opening your workspace…
+              {t("common.openingWorkspace")}
             </main>
           }
         >

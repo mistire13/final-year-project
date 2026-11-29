@@ -2,6 +2,7 @@
 const { withTenant } = require('../../db/tenant-pool');
 const { open } = require('./outbox');
 const { account, eligible, state } = require('./auth-codes');
+const { getMessages, fillTemplate } = require('../../i18n/messages');
 
 function createEmailWorker({ pool, transport, logger = console, secret = process.env.JWT_SECRET,
   portalUrl = process.env.FRONTEND_URL || '', announcements } = {}) {
@@ -19,21 +20,36 @@ function createEmailWorker({ pool, transport, logger = console, secret = process
       return { to: job.recipient, ...open(job.protected_payload, job.id, secret) };
     }
     if (job.kind === 'application') {
-      const application = (await control.query('SELECT admin_email,status FROM daycare_applications WHERE id=$1', [job.event_id])).rows[0];
+      const application = (await control.query(
+        `SELECT admin_email, status, (SELECT COALESCE(to_jsonb(u)->>'preferred_language', 'en') FROM users u WHERE lower(u.email)=lower(admin_email) LIMIT 1) AS preferred_language
+         FROM daycare_applications WHERE id=$1`,
+        [job.event_id],
+      )).rows[0];
       if (!application || application.admin_email !== job.recipient || job.dedupe_key !== `application:${job.event_id}:${application.status}`) return null;
-      return { to: job.recipient, subject: 'Your Ankelba application',
-        text: `Your daycare application is ${application.status}. Open Ankelba to review its current status.\n${link('/')}` };
+      const emailCopy = getMessages(application.preferred_language).email;
+      const statusLabel = {
+        pending: emailCopy.applicationStatusPending,
+        approved: emailCopy.applicationStatusApproved,
+        rejected: emailCopy.applicationStatusRejected,
+      }[application.status] || application.status;
+      return {
+        to: job.recipient,
+        subject: emailCopy.applicationSubject,
+        text: fillTemplate(emailCopy.applicationText, { status: statusLabel, url: link('/') }),
+      };
     }
     if (job.kind === 'account_created' || job.kind === 'password_changed') {
       const user = await account(control, 'daycare', { id: job.user_id });
       if (!eligible(user) || user.daycare_id !== job.daycare_id || user.email !== job.recipient) return null;
+      const emailCopy = getMessages(user.preferred_language).email;
       return job.kind === 'account_created'
-        ? { to: user.email, subject: 'Welcome to Ankelba', text: `Your Ankelba account is ready. Verify your email to receive daycare updates.\n${link('/verify-email')}\n\nUse Forgot password to set your password. No password is included in this email.` }
-        : { to: user.email, subject: 'Your Ankelba password changed', text: 'Your Ankelba password was changed. If this was not you, contact your administrator immediately.' };
+        ? { to: user.email, subject: emailCopy.accountCreatedSubject, text: fillTemplate(emailCopy.accountCreatedText, { url: link('/verify-email') }) }
+        : { to: user.email, subject: emailCopy.daycarePasswordChangedSubject, text: emailCopy.daycarePasswordChangedText };
     }
     if (!job.daycare_id) return null;
     return withTenant(Number(job.daycare_id), async () => {
-      const user = (await pool.query(`SELECT u.*,r.name AS role,d.status AS daycare_status,d.deleted_at FROM users u
+      const user = (await pool.query(`SELECT u.*, COALESCE(to_jsonb(u)->>'preferred_language','en') AS preferred_language,
+        r.name AS role,d.status AS daycare_status,d.deleted_at FROM users u
         JOIN roles r ON r.id=u.role_id JOIN daycares d ON d.id=u.daycare_id WHERE u.id=$1 AND u.daycare_id=$2`, [job.user_id, job.daycare_id])).rows[0];
       if (!user || user.status !== 'active' || user.daycare_status !== 'active' || user.deleted_at || !user.email) return null;
       const prefs = user.ui_preferences?.notifications || {};
@@ -44,41 +60,44 @@ function createEmailWorker({ pool, transport, logger = console, secret = process
         WHERE g.user_id=$1 AND g.child_id=$2 AND g.daycare_id=$3`, [user.id, job.child_id, job.daycare_id])).rowCount) return null;
       const check = async (table, condition, values = []) => (await pool.query(`SELECT 1 FROM ${table}
         WHERE id=$1 AND daycare_id=$2 AND ${condition}`, [job.event_id, job.daycare_id, ...values])).rowCount > 0;
+      const emailCopy = getMessages(user.preferred_language).email;
       let text, subject;
       if (job.kind === 'message') {
         if (!await check('messages', 'recipient_id=$3 AND read_at IS NULL', [user.id])) return null;
-        subject = 'New message in Ankelba'; text = 'You have a new message. Open Messages in Ankelba to read and reply.';
+        subject = emailCopy.newMessageSubject; text = emailCopy.newMessageText;
       } else if (job.kind === 'announcement') {
         const list = announcements || require('../communication/communication.service').listAnnouncements;
         if (!(await list({}, user)).data.some(a => a.id === job.event_id)) return null;
-        subject = 'New daycare announcement'; text = 'Your daycare posted an announcement. Open Announcements in Ankelba to read it.';
+        subject = emailCopy.announcementSubject; text = emailCopy.announcementText;
       } else if (job.kind === 'alert') {
         if (!(await require('../communication/communication.service').listAlerts(user)).data.some(a => a.id === job.event_id)) return null;
-        subject = 'New daycare alert'; text = 'Your daycare posted an alert. Open Alerts in Ankelba to review it.';
+        subject = emailCopy.alertSubject; text = emailCopy.alertText;
       } else if (['report', 'checkin', 'pickup', 'health_record'].includes(job.kind)) {
         const table = { report: 'daily_reports', checkin: 'attendance', pickup: 'attendance', health_record: 'health_records' }[job.kind];
         if (!await check(table, 'child_id=$3', [job.child_id])) return null;
         [subject, text] = {
-          report: ['Daily report ready', 'A daily report is ready. Open Reports in Ankelba to review it.'],
-          checkin: ['Child checked in', 'A check-in was recorded for your child. Open Attendance in Ankelba to review it.'],
-          pickup: ['Child pickup recorded', 'A pickup was recorded for your child. Open Attendance in Ankelba to review it.'],
-          health_record: ['New health or incident update', 'Your daycare recorded a health or incident update. Open Ankelba to review it.'],
+          report: [emailCopy.reportSubject, emailCopy.reportText],
+          checkin: [emailCopy.checkinSubject, emailCopy.checkinText],
+          pickup: [emailCopy.pickupSubject, emailCopy.pickupText],
+          health_record: [emailCopy.healthRecordSubject, emailCopy.healthRecordText],
         }[job.kind];
       } else if (job.kind === 'invoice') {
         if (!await check('child_invoices', "parent_id=$3 AND status<>'cancelled'", [user.id])) return null;
-        subject = 'New care fee invoice'; text = 'A care fee invoice is ready. Open Bills in Ankelba to review the amount and due date.';
+        subject = emailCopy.invoiceSubject; text = emailCopy.invoiceText;
       } else if (job.kind === 'care_receipt') {
         if (!(await pool.query(`SELECT 1 FROM child_payments p JOIN child_invoices i ON i.id=p.invoice_id AND i.daycare_id=p.daycare_id
           WHERE p.id=$1 AND p.daycare_id=$2 AND i.parent_id=$3`, [job.event_id, job.daycare_id, user.id])).rowCount) return null;
-        subject = 'Care fee payment recorded'; text = 'Your daycare recorded a care fee payment. Open Bills in Ankelba to view your receipt.';
+        subject = emailCopy.careReceiptSubject; text = emailCopy.careReceiptText;
       } else if (job.kind === 'order') {
         if (!await check('orders', "parent_id=$3 AND ('order:'||id||':'||order_status||':'||payment_status)=$4", [user.id, job.dedupe_key])) return null;
         // Reuse package authorization so Standard accounts never receive shop notices.
         try { await require('../saas/package-features').requireFeature(pool, job.daycare_id, 'shop'); } catch (error) { if (error.statusCode === 403) return null; throw error; }
-        subject = 'Shop order update'; text = 'Your shop order has an update. Open Orders in Ankelba to review its payment and delivery status.';
+        subject = emailCopy.orderSubject; text = emailCopy.orderText;
       } else return null;
-      const preferences = user.role === 'parent' ? `Open Security in the parent app. ${link('/app')}` : link(user.role === 'admin' ? '/admin/email-settings' : '/staff/email-settings');
-      return { to: user.email, subject, text: `${text}\n\nEmail preferences: ${preferences}` };
+      const preferences = user.role === 'parent'
+        ? fillTemplate(emailCopy.preferencesParent, { url: link('/app') })
+        : link(user.role === 'admin' ? '/admin/email-settings' : '/staff/email-settings');
+      return { to: user.email, subject, text: `${text}\n\n${fillTemplate(emailCopy.preferencesFooter, { preferences })}` };
     });
   }
   let busy = false;

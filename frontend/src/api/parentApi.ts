@@ -115,6 +115,7 @@ export interface DailyReportSummary {
   report_date: string;
   session?: string;
   photo_url?: string;
+  has_photos?: boolean;
   mood?: string;
   sleep_duration_min?: number;
   submitted_at: string;
@@ -140,7 +141,7 @@ export interface DetailedDailyReport {
   general_observations?: string;
   submitted_at: string;
   caregiver_name?: string;
-  meals: Array<{ id: number; meal_type: string; description: string; portion?: string }>;
+  meals: Array<{ id: number; meal_type: string; description: string; portion?: string; photo_url?: string }>;
   activities: Array<{ id: number; activity_type: string; description: string; location?: string }>;
 }
 

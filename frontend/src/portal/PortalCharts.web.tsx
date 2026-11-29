@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 import {
   BarController,
   BarElement,
@@ -177,15 +178,17 @@ function ModeToggle({
   mode: ChartDisplayMode;
   onChange: (next: ChartDisplayMode) => void;
 }) {
+  const { locale } = useLanguage();
+  const isAm = locale === 'am';
   return (
-    <div className="p-chart-mode-toggle" role="group" aria-label="Chart display style">
+    <div className="p-chart-mode-toggle" role="group" aria-label={isAm ? 'የገበታ አቀራረብ' : 'Chart display style'}>
       <button
         type="button"
         className={mode === 'line' ? 'active' : ''}
         aria-pressed={mode === 'line'}
         onClick={() => onChange('line')}
       >
-        Trend Line
+        {isAm ? 'የመስመር ገበታ' : 'Trend Line'}
       </button>
       <button
         type="button"
@@ -193,7 +196,7 @@ function ModeToggle({
         aria-pressed={mode === 'bar'}
         onClick={() => onChange('bar')}
       >
-        Daily Bars
+        {isAm ? 'የዕለት አምዶች' : 'Daily Bars'}
       </button>
     </div>
   );
@@ -266,10 +269,12 @@ export function AttendanceChart({
   days?: number;
   group?: string;
 }) {
+  const { locale, dict } = useLanguage();
+  const isAm = locale === 'am';
   const [chartMode, setChartMode] = useState<ChartDisplayMode>('line');
   const summary = useMemo(
     () => buildAttendanceSeries(data, date, days, group),
-    [data, date, days, group]
+    [data, date, days, group, locale]
   );
 
   const labels = summary.points.map((p) => p.label);
@@ -279,7 +284,7 @@ export function AttendanceChart({
     labels,
     datasets: [
       {
-        label: 'Attended',
+        label: isAm ? 'የተገኙ' : 'Attended',
         data: summary.points.map((p) => p.attended),
         borderColor: '#2d7a58',
         backgroundColor: areaFill('rgba(45, 122, 88, 0.24)', 'rgba(45, 122, 88, 0.02)'),
@@ -293,7 +298,7 @@ export function AttendanceChart({
         pointBorderWidth: 2,
       },
       {
-        label: 'Absent',
+        label: dict.desk.absent,
         data: summary.points.map((p) => p.absent),
         borderColor: '#e06d53',
         backgroundColor: 'rgba(224, 109, 83, 0.12)',
@@ -314,7 +319,7 @@ export function AttendanceChart({
     labels,
     datasets: [
       {
-        label: 'Attended',
+        label: isAm ? 'የተገኙ' : 'Attended',
         data: summary.points.map((p) => p.attended),
         backgroundColor: '#2d7a58',
         hoverBackgroundColor: '#236548',
@@ -323,7 +328,7 @@ export function AttendanceChart({
         maxBarThickness: 26,
       },
       {
-        label: 'Absent',
+        label: dict.desk.absent,
         data: summary.points.map((p) => p.absent),
         backgroundColor: '#e06d53',
         hoverBackgroundColor: '#c9563c',
@@ -342,8 +347,8 @@ export function AttendanceChart({
     const point = summary.points[index];
     if (!point) return [];
     return [
-      `On-site: ${point.present} · Picked up: ${point.collected}`,
-      `Attendance rate: ${point.rate}%`,
+      isAm ? `በዴይኬር ውስጥ፦ ${point.present} · የተወሰዱ፦ ${point.collected}` : `On-site: ${point.present} · Picked up: ${point.collected}`,
+      isAm ? `የመገኘት መጠን፦ ${point.rate}%` : `Attendance rate: ${point.rate}%`,
     ];
   };
 
@@ -351,10 +356,10 @@ export function AttendanceChart({
     <div>
       <div className="p-chart-subbar">
         <div className="p-chart-summary-line">
-          <MetricStat value={summary.totalAttended} label="check-ins" tone="green" />
-          <MetricStat value={`${summary.averageRate}%`} label="avg rate" tone="blue" />
+          <MetricStat value={summary.totalAttended} label={isAm ? 'የመጡ' : 'check-ins'} tone="green" />
+          <MetricStat value={`${summary.averageRate}%`} label={isAm ? 'አማካይ መጠን' : 'avg rate'} tone="blue" />
           {summary.totalAbsent > 0 && (
-            <MetricStat value={summary.totalAbsent} label="absent" tone="gold" />
+            <MetricStat value={summary.totalAbsent} label={dict.desk.absent.toLowerCase()} tone="gold" />
           )}
         </div>
         <ModeToggle mode={chartMode} onChange={setChartMode} />
@@ -369,9 +374,11 @@ export function AttendanceChart({
         lineMax={maxAttendance}
         barMax={maxAttendance}
         afterBody={tooltipBreakdown}
-        ariaLabel={`Daily attendance across ${days} days: ${summary.points
-          .map((p) => `${p.day}: ${p.attended} attended, ${p.absent} absent`)
-          .join('; ')}`}
+        ariaLabel={isAm
+          ? `በ${days} ቀናት ውስጥ የዕለት መገኘት`
+          : `Daily attendance across ${days} days: ${summary.points
+              .map((p) => `${p.day}: ${p.attended} attended, ${p.absent} absent`)
+              .join('; ')}`}
       />
     </div>
   );
@@ -391,32 +398,36 @@ export function CenterOverviewChart({
   onDaysChange: (days: number) => void;
   go: (page: string, fragment?: string) => void;
 }) {
+  const { locale, dict } = useLanguage();
+  const isAm = locale === 'am';
   const [metric, setMetric] = useState<OverviewChartMetric>('growth');
   const [chartMode, setChartMode] = useState<ChartDisplayMode>('line');
 
   const growth = useMemo(
     () => buildEnrollmentGrowthSeries(data, date, days),
-    [data, date, days]
+    [data, date, days, locale]
   );
   const reports = useMemo(
     () => buildReportsSeries(data, date, days),
-    [data, date, days]
+    [data, date, days, locale]
   );
 
   const heading =
     metric === 'growth'
       ? {
-          title: 'Center growth',
-          subtitle: `Last ${days} days · Enrolled children & linked families`,
+          title: isAm ? 'የማዕከሉ እድገት' : 'Center growth',
+          subtitle: isAm ? `ያለፉት ${days} ቀናት · የተመዘገቡ ልጆች እና የተያያዙ ቤተሰቦች` : `Last ${days} days · Enrolled children & linked families`,
         }
       : metric === 'attendance'
         ? {
-            title: 'Attendance trends',
-            subtitle: `Last ${days} days · Daily check-ins & absences`,
+            title: isAm ? 'የመገኘት አዝማሚያዎች' : 'Attendance trends',
+            subtitle: isAm ? `ያለፉት ${days} ቀናት · የዕለት መገኘት እና የቀሩ ልጆች` : `Last ${days} days · Daily check-ins & absences`,
           }
         : {
-            title: 'Daily care reports',
-            subtitle: `Last ${days} days · ${reports.totalSubmitted} reports submitted (${reports.averageCompletionRate}% avg completion)`,
+            title: isAm ? 'የዕለት እንክብካቤ ሪፖርቶች' : 'Daily care reports',
+            subtitle: isAm
+              ? `ያለፉት ${days} ቀናት · ${reports.totalSubmitted} ሪፖርቶች ተልከዋል (${reports.averageCompletionRate}% አማካይ)`
+              : `Last ${days} days · ${reports.totalSubmitted} reports submitted (${reports.averageCompletionRate}% avg completion)`,
           };
 
   const growthMax = Math.max(
@@ -433,7 +444,7 @@ export function CenterOverviewChart({
     labels: growthLabels,
     datasets: [
       {
-        label: 'Enrolled children',
+        label: isAm ? 'የተመዘገቡ ልጆች' : 'Enrolled children',
         data: growth.points.map((p) => p.cumulativeEnrolled),
         borderColor: '#2d7a58',
         backgroundColor: areaFill('rgba(45, 122, 88, 0.26)', 'rgba(45, 122, 88, 0.02)'),
@@ -447,7 +458,7 @@ export function CenterOverviewChart({
         pointBorderWidth: 2,
       },
       {
-        label: 'Active parents',
+        label: isAm ? 'ንቁ ወላጆች' : 'Active parents',
         data: growth.points.map((p) => p.cumulativeFamilies),
         borderColor: '#2563eb',
         backgroundColor: 'rgba(37, 99, 235, 0.08)',
@@ -463,7 +474,7 @@ export function CenterOverviewChart({
       ...(showCapacityLine
         ? [
             {
-              label: `Capacity (${growth.capacity})`,
+              label: isAm ? `አቅም (${growth.capacity})` : `Capacity (${growth.capacity})`,
               data: growth.points.map(() => growth.capacity as number),
               borderColor: '#d97706',
               borderDash: [6, 5],
@@ -481,7 +492,7 @@ export function CenterOverviewChart({
     labels: growthLabels,
     datasets: [
       {
-        label: 'New children enrolled',
+        label: isAm ? 'አዲስ የተመዘገቡ ልጆች' : 'New children enrolled',
         data: growth.points.map((p) => p.newEnrolled),
         backgroundColor: '#2d7a58',
         hoverBackgroundColor: '#236548',
@@ -490,7 +501,7 @@ export function CenterOverviewChart({
         maxBarThickness: 28,
       },
       {
-        label: 'New parents joined',
+        label: isAm ? 'አዲስ የተቀላቀሉ ወላጆች' : 'New parents joined',
         data: growth.points.map((p) => p.newFamilies),
         backgroundColor: '#2563eb',
         hoverBackgroundColor: '#1d4ed8',
@@ -506,7 +517,7 @@ export function CenterOverviewChart({
     labels: reportsLabels,
     datasets: [
       {
-        label: 'Reports submitted',
+        label: isAm ? 'የተላኩ ሪፖርቶች' : 'Reports submitted',
         data: reports.points.map((p) => p.submitted),
         borderColor: '#4f46e5',
         backgroundColor: areaFill('rgba(79, 70, 229, 0.22)', 'rgba(79, 70, 229, 0.02)'),
@@ -526,7 +537,7 @@ export function CenterOverviewChart({
     labels: reportsLabels,
     datasets: [
       {
-        label: 'Reports submitted',
+        label: isAm ? 'የተላኩ ሪፖርቶች' : 'Reports submitted',
         data: reports.points.map((p) => p.submitted),
         backgroundColor: '#4f46e5',
         hoverBackgroundColor: '#4338ca',
@@ -538,7 +549,7 @@ export function CenterOverviewChart({
   };
 
   const growthNewLabel =
-    growth.addedInWindow > 0 ? `+${growth.addedInWindow} new` : '0 new in window';
+    growth.addedInWindow > 0 ? `+${growth.addedInWindow} ${isAm ? 'አዲስ' : 'new'}` : (isAm ? 'በዚህ ጊዜ 0 አዲስ' : '0 new in window');
   const growthPctLabel =
     growth.growthPercent !== null && growth.addedInWindow > 0
       ? ` (+${growth.growthPercent}%)`
@@ -556,7 +567,7 @@ export function CenterOverviewChart({
           <p>{heading.subtitle}</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <div className="p-tabs" style={{ margin: 0, padding: 2 }} role="group" aria-label="Time window">
+          <div className="p-tabs" style={{ margin: 0, padding: 2 }} role="group" aria-label={isAm ? 'የጊዜ ክልል' : 'Time window'}>
             {[7, 14, 30].map((n) => (
               <button
                 key={n}
@@ -566,23 +577,23 @@ export function CenterOverviewChart({
                 onClick={() => onDaysChange(n)}
                 style={{ padding: '4px 10px', fontSize: 13 }}
               >
-                {n}D
+                {isAm ? `${n}ቀን` : `${n}D`}
               </button>
             ))}
           </div>
           <Button variant="quiet" onClick={() => go('analytics')}>
-            Analytics <Icon name="arrow" size={14} />
+            {dict.portal.nav.analytics} <Icon name="arrow" size={14} />
           </Button>
         </div>
       </div>
 
       <div className="p-chart-controls">
-        <div className="p-chart-metric-pills" role="tablist" aria-label="Dashboard chart metric">
+        <div className="p-chart-metric-pills" role="tablist" aria-label={isAm ? 'የዳሽቦርድ ገበታ መለኪያ' : 'Dashboard chart metric'}>
           {(
             [
-              ['growth', 'Enrollment growth'],
-              ['attendance', 'Attendance'],
-              ['reports', 'Daily reports'],
+              ['growth', isAm ? 'የምዝገባ እድገት' : 'Enrollment growth'],
+              ['attendance', isAm ? 'መገኘት' : 'Attendance'],
+              ['reports', isAm ? 'የዕለት ሪፖርቶች' : 'Daily reports'],
             ] as [OverviewChartMetric, string][]
           ).map(([key, label]) => (
             <button
@@ -606,16 +617,16 @@ export function CenterOverviewChart({
       {metric === 'growth' && (
         <>
           <div className="p-chart-summary-line" style={{ marginBottom: 12 }}>
-            <MetricStat value={growth.currentEnrolled} label="enrolled" tone="green" />
+            <MetricStat value={growth.currentEnrolled} label={isAm ? 'ተመዝግበዋል' : 'enrolled'} tone="green" />
             <MetricStat
               value={growth.addedInWindow > 0 ? `+${growth.addedInWindow}` : 0}
-              label={growth.addedInWindow > 0 ? `new${growthPctLabel}` : 'new in window'}
+              label={growth.addedInWindow > 0 ? `${isAm ? 'አዲስ' : 'new'}${growthPctLabel}` : (isAm ? 'በዚህ ጊዜ አዲስ' : 'new in window')}
               tone="blue"
             />
             {growth.capacity !== null && (
               <MetricStat
                 value={`${growth.currentEnrolled}/${growth.capacity}`}
-                label={`seats (${growth.capacityPercent}%)`}
+                label={isAm ? `ቦታ (${growth.capacityPercent}%)` : `seats (${growth.capacityPercent}%)`}
                 tone={
                   growth.capacityPercent !== null && growth.capacityPercent >= 90
                     ? 'gold'
@@ -624,7 +635,7 @@ export function CenterOverviewChart({
               />
             )}
             {growth.waitlistCount > 0 && (
-              <MetricStat value={growth.waitlistCount} label="waitlist" />
+              <MetricStat value={growth.waitlistCount} label={isAm ? 'የተጠባባቂ ዝርዝር' : 'waitlist'} />
             )}
           </div>
 
@@ -648,15 +659,17 @@ export function CenterOverviewChart({
               const p = growth.points[idx];
               if (!p) return [];
               if (chartMode === 'bar') {
-                return [`Total enrolled by this day: ${p.cumulativeEnrolled}`];
+                return [isAm ? `እስከዚህ ቀን ድረስ ጠቅላላ የተመዘገቡ፦ ${p.cumulativeEnrolled}` : `Total enrolled by this day: ${p.cumulativeEnrolled}`];
               }
-              const lines = [`Added on this day: +${p.newEnrolled} children`];
+              const lines = [isAm ? `በዚህ ቀን የተጨመሩ፦ +${p.newEnrolled} ልጆች` : `Added on this day: +${p.newEnrolled} children`];
               if (growth.capacity !== null) {
-                lines.push(`Center capacity: ${p.cumulativeEnrolled}/${growth.capacity}`);
+                lines.push(isAm ? `የማዕከሉ አቅም፦ ${p.cumulativeEnrolled}/${growth.capacity}` : `Center capacity: ${p.cumulativeEnrolled}/${growth.capacity}`);
               }
               return lines;
             }}
-            ariaLabel={`Center enrollment growth over ${days} days: currently ${growth.currentEnrolled} active children, ${growthNewLabel}`}
+            ariaLabel={isAm
+              ? `በ${days} ቀናት ውስጥ የማዕከሉ የምዝገባ እድገት`
+              : `Center enrollment growth over ${days} days: currently ${growth.currentEnrolled} active children, ${growthNewLabel}`}
           />
         </>
       )}
@@ -670,12 +683,12 @@ export function CenterOverviewChart({
           <div className="p-chart-summary-line" style={{ marginBottom: 12 }}>
             <MetricStat
               value={reports.totalSubmitted}
-              label={reports.totalSubmitted === 1 ? 'report' : 'reports'}
+              label={isAm ? 'ሪፖርቶች' : (reports.totalSubmitted === 1 ? 'report' : 'reports')}
               tone="blue"
             />
             <MetricStat
               value={`${reports.averageCompletionRate}%`}
-              label="daily completion"
+              label={isAm ? 'የዕለት ማጠናቀቂያ' : 'daily completion'}
               tone="green"
             />
           </div>
@@ -691,10 +704,12 @@ export function CenterOverviewChart({
             afterBody={(idx) => {
               const p = reports.points[idx];
               return p
-                ? [`Completion: ${p.submitted} of ${p.total} (${p.completionRate}%)`]
+                ? [isAm ? `ማጠናቀቂያ፦ ${p.submitted} ከ ${p.total} (${p.completionRate}%)` : `Completion: ${p.submitted} of ${p.total} (${p.completionRate}%)`]
                 : [];
             }}
-            ariaLabel={`Daily care reports over ${days} days: ${reports.totalSubmitted} submitted`}
+            ariaLabel={isAm
+              ? `በ${days} ቀናት ውስጥ የዕለት እንክብካቤ ሪፖርቶች፦ ${reports.totalSubmitted} ተልከዋል`
+              : `Daily care reports over ${days} days: ${reports.totalSubmitted} submitted`}
           />
         </>
       )}

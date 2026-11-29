@@ -25,8 +25,10 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useRealtime } from "../../hooks/useRealtime";
 import { sendTyping } from "../../services/realtime";
+import { useLanguage } from "../../context/LanguageContext";
 
 export function CaregiverChatScreen({ navigation, route }: any) {
+  const { dict, locale } = useLanguage();
   const { user, token } = useAuth();
   const recipientId = Number(route.params?.recipientId);
   const validRecipient = Number.isSafeInteger(recipientId) && recipientId > 0;
@@ -183,7 +185,15 @@ export function CaregiverChatScreen({ navigation, route }: any) {
               {recipientName}
             </Text>
             <Text size={12} color="#7D838C" numberOfLines={1} ellipsizeMode="tail">
-              {typing ? "Typing…" : isOffice ? "Center Administration & Front Desk" : recipientRole==='caregiver' ? "Classroom Educator" : recipientRole==='parent' ? "Parent / Guardian" : "Daycare Staff"}
+              {typing
+                ? (locale === "am" ? "እየጻፈ ነው..." : "Typing…")
+                : isOffice
+                  ? dict.tabs.Admin
+                  : recipientRole === "caregiver"
+                    ? dict.tabs.Staff
+                    : recipientRole === "parent"
+                      ? dict.common.relationships.parent
+                      : dict.tabs.Staff}
             </Text>
           </View>
           <IconButton
@@ -221,8 +231,8 @@ export function CaregiverChatScreen({ navigation, route }: any) {
 
           <View style={s.inputWrap}>
             <TextInput
-              accessibilityLabel="Message"
-              placeholder={isOffice ? "Ask the office a question…" : "Message caregiver…"}
+              accessibilityLabel={dict.messages.typeMessage}
+              placeholder={dict.messages.typeMessage}
               placeholderTextColor="#6B7280"
               style={[s.input, { flex: 1, color: "#111827" }]}
               value={input}
@@ -272,7 +282,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
       >
         <Lock size={13} color="#7D838C" style={{ marginRight: 6 }} />
         <Text size={11} color="#7D838C" style={{ flexShrink: 1 }}>
-          Daycare messages can be reviewed by your daycare administrator.
+          {locale === "am" ? "የዴይኬር መልእክቶች በዴይኬርዎ አስተዳዳሪ ሊታዩ ይችላሉ።" : "Daycare messages can be reviewed by your daycare administrator."}
         </Text>
       </View>
 
@@ -280,17 +290,17 @@ export function CaregiverChatScreen({ navigation, route }: any) {
         <View style={{ paddingVertical: 40, alignItems: "center" }}>
           <ActivityIndicator size="small" color="#061224" />
           <Text size={13} color="#8A919B" style={{ marginTop: 10 }}>
-            Loading conversation…
+            {dict.common.loading}
           </Text>
         </View>
       ) : messages.length === 0 ? (
         <View style={{ alignItems: "center", paddingVertical: 40 }}>
           <ChatCircle size={44} color="#C5CAD3" />
           <Text size={16} weight="medium" style={{ marginTop: 12 }}>
-            No messages yet
+            {dict.messages.noChats}
           </Text>
           <Text size={13} color="#8A919B" style={{ marginTop: 6, textAlign: "center", maxWidth: 280 }}>
-            Send a message to {recipientName}. They will receive it in their portal immediately.
+            {dict.messages.noChatsBody}
           </Text>
         </View>
       ) : (
@@ -331,7 +341,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
                 style={{ marginTop: 4, textAlign: isMine ? "right" : "left", marginHorizontal: 4 }}
               >
                 {formatMessageTime(m.created_at)}
-                {isMine ? (m.read_at ? " ✓✓ Read" : " ✓ Sent") : ""}
+                {isMine ? (m.read_at ? ` ✓✓ ${dict.messages.read}` : ` ✓ ${dict.messages.delivered}`) : ""}
               </Text>
             </View>
           );

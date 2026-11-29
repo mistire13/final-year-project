@@ -14,12 +14,16 @@ import {
   s,
 } from "../../components/design/System";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { catalog, formatMoney } from "./catalog";
+
 function ShoppingCartScreenContent({ navigation }: any) {
   const { cart, cartTotal, removeFromCart, updateQuantity } = useChild();
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   return (
     <Page
-      title="My Cart"
+      title={dict.store.cartTitle}
       back
       tabs
       activeTab="Shop"
@@ -27,10 +31,10 @@ function ShoppingCartScreenContent({ navigation }: any) {
       {cart.length === 0 ? (
         <Card>
           <Text size={21} weight="semibold">
-            Your cart is empty
+            {dict.store.emptyCart}
           </Text>
           <Button
-            title="Explore Store"
+            title={dict.store.title}
             onPress={() => navigation.navigate("DaycareStore")}
             style={{ marginTop: 12 }}
           />
@@ -57,7 +61,7 @@ function ShoppingCartScreenContent({ navigation }: any) {
                     {item.product.name}
                   </Text>
                   <Text size={13} color="#7E8691" style={{ marginTop: 5 }}>
-                    {formatMoney(Number(item.product.price))} each
+                    {formatMoney(Number(item.product.price))} {isAm ? "ለእያንዳንዱ" : "each"}
                   </Text>
                   <View style={[s.between, { flexWrap: "wrap", marginTop: 9 }]}>
                     <View
@@ -71,7 +75,7 @@ function ShoppingCartScreenContent({ navigation }: any) {
                       <IconButton
                         icon={Minus}
                         size={16}
-                        label={"Decrease " + item.product.name}
+                        label={isAm ? `${item.product.name} ቀንስ` : "Decrease " + item.product.name}
                         onPress={() =>
                           updateQuantity(item.product.id, item.quantity - 1)
                         }
@@ -85,7 +89,7 @@ function ShoppingCartScreenContent({ navigation }: any) {
                       <IconButton
                         icon={Plus}
                         size={16}
-                        label={"Increase " + item.product.name}
+                        label={isAm ? `${item.product.name} ጨምር` : "Increase " + item.product.name}
                         disabled={
                           item.product.stock_quantity !== undefined &&
                           item.quantity >= item.product.stock_quantity
@@ -99,7 +103,7 @@ function ShoppingCartScreenContent({ navigation }: any) {
                       icon={Trash}
                       size={18}
                       color="#C27065"
-                      label={"Remove " + item.product.name}
+                      label={isAm ? `${item.product.name} አስወግድ` : "Remove " + item.product.name}
                       onPress={() => removeFromCart(item.product.id)}
                     />
                   </View>
@@ -110,7 +114,7 @@ function ShoppingCartScreenContent({ navigation }: any) {
           <Card style={{ marginTop: 10 }}>
             <View style={s.between}>
               <Text size={20} weight="medium">
-                Total
+                {dict.store.total}
               </Text>
               <Text size={20} weight="semibold">
                 {formatMoney(cartTotal)}
@@ -118,7 +122,7 @@ function ShoppingCartScreenContent({ navigation }: any) {
             </View>
           </Card>
           <Button
-            title="Proceed to Checkout"
+            title={dict.store.checkoutTitle}
             icon={ArrowRight}
             onPress={() => navigation.navigate("Checkout")}
             style={{ marginTop: 28 }}
@@ -129,7 +133,7 @@ function ShoppingCartScreenContent({ navigation }: any) {
             style={{ alignItems: "center", padding: 20 }}
           >
             <Text size={12} color="#7E8793">
-              CONTINUE SHOPPING
+              {dict.store.title}
             </Text>
           </Pressable>
         </>

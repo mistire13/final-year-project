@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
+import { formatLocalizedDate, translateStatus } from "../i18n";
 import { portalApi, apiError } from "./api";
 import { Badge, Button, Card, Icon, Modal, Person } from "./ui.web";
 import { money } from "./model";
@@ -60,6 +62,8 @@ interface OverviewData {
 }
 
 export function DaycareFinances({ ctx }: { ctx?: any }) {
+  const { locale, dict } = useLanguage();
+  const isAm = locale === "am";
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -204,17 +208,17 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
       {/* Top Header & Actions */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 16 }}>
         <div>
-          <h2>Invoice management</h2>
+          <h2>{isAm ? "የደረሰኝ አስተዳደር" : "Invoice management"}</h2>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-          {ctx && !ctx.preview && <Button variant="secondary" onClick={() => ctx.go("bank-receipts", "tuition")}>Bank receipts</Button>}
+          {ctx && !ctx.preview && <Button variant="secondary" onClick={() => ctx.go("bank-receipts", "tuition")}>{isAm ? "የባንክ ደረሰኞች" : "Bank receipts"}</Button>}
           <Button
             variant="ghost"
             icon="refresh"
             onClick={loadData}
             disabled={loading}
           >
-            Refresh
+            {dict.common.refresh}
           </Button>
           <Button
             variant="primary"
@@ -222,7 +226,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             onClick={() => setShowGenerateModal(true)}
             style={{ background: "var(--green)", color: "#fff" }}
           >
-            Generate Monthly Fees
+            {isAm ? "ወርሃዊ ክፍያዎችን አውጣ" : "Generate Monthly Fees"}
           </Button>
         </div>
       </div>
@@ -238,77 +242,77 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 16 }}>
           <Card className="finance-kpi-card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>Total Collected</span>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>{isAm ? "ጠቅላላ የተሰበሰበ" : "Total Collected"}</span>
               <span style={{ fontSize: 14, fontWeight: 700, color: "var(--green)", background: "#e8f5e9", padding: "2px 8px", borderRadius: 12 }}>
-                {overview.collection_rate_percent}% Collected
+                {overview.collection_rate_percent}% {isAm ? "ተሰብስቧል" : "Collected"}
               </span>
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: "var(--green)" }}>
               {money(overview.total_collected)}
             </div>
             <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>
-              Received via cash & bank transfers
+              {isAm ? "በጥሬ ገንዘብ እና በባንክ ዝውውር የተገኘ" : "Received via cash & bank transfers"}
             </div>
           </Card>
 
           <Card className="finance-kpi-card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>Total Billed</span>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>{isAm ? "ጠቅላላ የተጠየቀ" : "Total Billed"}</span>
               <span style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", background: "#e8eaf6", padding: "2px 8px", borderRadius: 12 }}>
-                {overview.invoices_count.total} Invoices
+                {overview.invoices_count.total} {isAm ? "ደረሰኞች" : "Invoices"}
               </span>
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: "var(--navy)" }}>
               {money(overview.total_billed)}
             </div>
             <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>
-              Active care fees across all billing periods
+              {isAm ? "በሁሉም የክፍያ ጊዜያት ያሉ ንቁ የእንክብካቤ ክፍያዎች" : "Active care fees across all billing periods"}
             </div>
           </Card>
 
           <Card className="finance-kpi-card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>Outstanding Balance</span>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>{isAm ? "ያልተከፈለ ቀሪ" : "Outstanding Balance"}</span>
               <span style={{ fontSize: 14, fontWeight: 700, color: "#f57c00", background: "#fff3e0", padding: "2px 8px", borderRadius: 12 }}>
-                {overview.invoices_count.pending + overview.invoices_count.partially_paid} Unpaid
+                {overview.invoices_count.pending + overview.invoices_count.partially_paid} {dict.common.status.unpaid}
               </span>
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: "#e65100" }}>
               {money(overview.total_outstanding)}
             </div>
             <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>
-              Awaiting parent payments
+              {isAm ? "የወላጆችን ክፍያ በመጠባበቅ ላይ" : "Awaiting parent payments"}
             </div>
           </Card>
 
           <Card className="finance-kpi-card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>Overdue Fees</span>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>{isAm ? "ጊዜው ያለፈበት ክፍያ" : "Overdue Fees"}</span>
               <span style={{ fontSize: 14, fontWeight: 700, color: overview.total_overdue > 0 ? "#c62828" : "#888", background: overview.total_overdue > 0 ? "#ffebee" : "#f5f5f5", padding: "2px 8px", borderRadius: 12 }}>
-                Past Due
+                {isAm ? "ቀኑ አልፏል" : "Past Due"}
               </span>
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: overview.total_overdue > 0 ? "#c62828" : "#666" }}>
               {money(overview.total_overdue)}
             </div>
             <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>
-              Exceeded payment due date
+              {isAm ? "የመክፈያ ጊዜያቸው ያለፈባቸው" : "Exceeded payment due date"}
             </div>
           </Card>
         </div>
       )}
 
       {/* Invoices List Card & Table */}
-      <Card title="Fee Billing Ledger & Receipts">
+      <Card title={isAm ? "የክፍያ መዝገብ እና ደረሰኞች" : "Fee Billing Ledger & Receipts"}>
         {/* Filters bar */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16, borderBottom: "1px solid #f0eee6", paddingBottom: 16 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {[
-              { id: "all", label: "All Statuses" },
-              { id: "pending", label: "Pending" },
-              { id: "partially_paid", label: "Partially Paid" },
-              { id: "paid", label: "Paid" },
-              { id: "overdue", label: "Overdue" },
+              { id: "all", label: isAm ? "ሁሉም ሁኔታዎች" : "All Statuses" },
+              { id: "pending", label: dict.common.status.pending },
+              { id: "partially_paid", label: dict.common.status.partial },
+              { id: "paid", label: dict.common.status.paid },
+              { id: "overdue", label: dict.common.status.overdue },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -333,19 +337,19 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
           <form className="p-invoice-filters" onSubmit={handleSearch}>
             <input
               type="month"
-              aria-label="Invoice month"
+              aria-label={isAm ? "የደረሰኝ ወር" : "Invoice month"}
               value={periodFilter}
               onChange={(e) => setPeriodFilter(e.target.value)}
             />
             <input
               type="text"
-              aria-label="Search child or parent"
-              placeholder="Search child or parent…"
+              aria-label={isAm ? "ልጅ ወይም ወላጅ ይፈልጉ" : "Search child or parent"}
+              placeholder={isAm ? "ልጅ ወይም ወላጅ ይፈልጉ…" : "Search child or parent…"}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
             <Button type="submit" variant="ghost" icon="search">
-              Search
+              {dict.common.search}
             </Button>
           </form>
         </div>
@@ -353,14 +357,16 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
         {/* Invoices Table */}
         {loading ? (
           <div style={{ padding: "40px 0", textAlign: "center", color: "var(--muted)" }}>
-            Loading daycare billing records…
+            {isAm ? "የዴይኬር ክፍያ መዝገቦችን በመጫን ላይ…" : "Loading daycare billing records…"}
           </div>
         ) : invoices.length === 0 ? (
           <div style={{ padding: "48px 0", textAlign: "center", color: "#666" }}>
             <Icon name="file" size={32} />
-            <h3 style={{ margin: "12px 0 4px", fontSize: 16 }}>No invoices found</h3>
+            <h3 style={{ margin: "12px 0 4px", fontSize: 16 }}>{isAm ? "ምንም ደረሰኝ አልተገኘም" : "No invoices found"}</h3>
             <p style={{ margin: 0, fontSize: 14, color: "var(--muted)" }}>
-              Click "Generate Monthly Fees" to bill all enrolled children for {periodFilter}.
+              {isAm
+                ? `ለ ${periodFilter} ለተመዘገቡ ሁሉም ልጆች ክፍያ ለማውጣት 'ወርሃዊ ክፍያዎችን አውጣ'ን ይጫኑ።`
+                : `Click "Generate Monthly Fees" to bill all enrolled children for ${periodFilter}.`}
             </p>
           </div>
         ) : (
@@ -368,14 +374,14 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: 14 }}>
               <thead>
                 <tr style={{ background: "#fcfbf7", borderBottom: "1px solid #e8e5dc", color: "#777", textTransform: "uppercase", fontSize: 14 }}>
-                  <th style={{ padding: "10px 14px" }}>Child & Group</th>
-                  <th style={{ padding: "10px 14px" }}>Parent Contact</th>
-                  <th style={{ padding: "10px 14px" }}>Invoice Title</th>
-                  <th style={{ padding: "10px 14px" }}>Amount</th>
-                  <th style={{ padding: "10px 14px" }}>Balance</th>
-                  <th style={{ padding: "10px 14px" }}>Due Date</th>
-                  <th style={{ padding: "10px 14px" }}>Status</th>
-                  <th style={{ padding: "10px 14px", textAlign: "right" }}>Actions</th>
+                  <th style={{ padding: "10px 14px" }}>{isAm ? "ልጅ እና ክፍል" : "Child & Group"}</th>
+                  <th style={{ padding: "10px 14px" }}>{isAm ? "የወላጅ መገኛ" : "Parent Contact"}</th>
+                  <th style={{ padding: "10px 14px" }}>{isAm ? "የደረሰኝ ርዕስ" : "Invoice Title"}</th>
+                  <th style={{ padding: "10px 14px" }}>{isAm ? "መጠን" : "Amount"}</th>
+                  <th style={{ padding: "10px 14px" }}>{isAm ? "ቀሪ" : "Balance"}</th>
+                  <th style={{ padding: "10px 14px" }}>{dict.finances.dueDate}</th>
+                  <th style={{ padding: "10px 14px" }}>{isAm ? "ሁኔታ" : "Status"}</th>
+                  <th style={{ padding: "10px 14px", textAlign: "right" }}>{isAm ? "እርምጃዎች" : "Actions"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -387,15 +393,15 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
                   return (
                     <tr key={inv.id} style={{ borderBottom: "1px solid #f0eee6" }}>
                       <td style={{ padding: "12px 14px" }}>
-                        <Person name={inv.child_name} sub={inv.group_name || "General Group"} />
+                        <Person name={inv.child_name} sub={inv.group_name || (isAm ? "አጠቃላይ ክፍል" : "General Group")} />
                       </td>
                       <td style={{ padding: "12px 14px" }}>
-                        <div style={{ fontWeight: 600, color: "var(--navy)" }}>{inv.parent_name || "Unlinked Parent"}</div>
-                        <div style={{ fontSize: 14, color: "var(--muted)" }}>{inv.parent_phone || inv.parent_email || "No phone registered"}</div>
+                        <div style={{ fontWeight: 600, color: "var(--navy)" }}>{inv.parent_name || (isAm ? "ያልተያያዘ ወላጅ" : "Unlinked Parent")}</div>
+                        <div style={{ fontSize: 14, color: "var(--muted)" }}>{inv.parent_phone || inv.parent_email || (isAm ? "ስልክ አልተመዘገበም" : "No phone registered")}</div>
                       </td>
                       <td style={{ padding: "12px 14px" }}>
                         <div style={{ fontWeight: 600 }}>{inv.title}</div>
-                        <div style={{ fontSize: 14, color: "var(--muted)" }}>Period: {inv.billing_period}</div>
+                        <div style={{ fontSize: 14, color: "var(--muted)" }}>{isAm ? "ወቅት፦" : "Period:"} {inv.billing_period}</div>
                       </td>
                       <td style={{ padding: "12px 14px", fontWeight: 700, color: "var(--navy)" }}>
                         {money(inv.amount)}
@@ -407,11 +413,11 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
                       </td>
                       <td style={{ padding: "12px 14px", color: isOverdue ? "#c62828" : "#555", fontWeight: isOverdue ? 700 : 400 }}>
                         {inv.due_date?.slice(0, 10)}
-                        {isOverdue && <span style={{ marginLeft: 4, fontSize: 14, color: "#c62828" }}>(Overdue)</span>}
+                        {isOverdue && <span style={{ marginLeft: 4, fontSize: 14, color: "#c62828" }}>({dict.common.status.overdue})</span>}
                       </td>
                       <td style={{ padding: "12px 14px" }}>
                         <Badge
-                          value={inv.status}
+                          value={translateStatus(inv.status, dict)}
                           tone={
                             isPaid
                               ? "green"
@@ -440,7 +446,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
                                 cursor: "pointer",
                               }}
                             >
-                              Record Payment
+                              {isAm ? "ክፍያ መዝግብ" : "Record Payment"}
                             </button>
                           )}
                           <button
@@ -457,7 +463,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
                               cursor: "pointer",
                             }}
                           >
-                            Receipts
+                            {isAm ? "ደረሰኞች" : "Receipts"}
                           </button>
                         </div>
                       </td>
@@ -472,15 +478,16 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
       {/* MODAL 1: Batch Generate Monthly Care Fees */}
       {showGenerateModal && (
-        <Modal title="Generate Monthly Child Care Fees" onClose={() => setShowGenerateModal(false)}>
+        <Modal title={isAm ? "ወርሃዊ የሕፃናት እንክብካቤ ክፍያ አውጣ" : "Generate Monthly Child Care Fees"} onClose={() => setShowGenerateModal(false)}>
           <form onSubmit={handleGenerate} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <p style={{ fontSize: 14, color: "#555", margin: 0 }}>
-              Auto-generate monthly care fee invoices for all active enrolled children.
-              Children already invoiced for this period will be safely skipped.
+              {isAm
+                ? "ለተመዘገቡ ሁሉም ንቁ ልጆች ወርሃዊ የእንክብካቤ ክፍያ ደረሰኞችን በራስ-ሰር ያዘጋጁ። ለዚህ ወቅት ቀድሞ ደረሰኝ የወጣላቸው ልጆች በጥንቃቄ ይዘለላሉ።"
+                : "Auto-generate monthly care fee invoices for all active enrolled children. Children already invoiced for this period will be safely skipped."}
             </p>
 
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, fontWeight: 700 }}>
-              Billing Period (Month)
+              {isAm ? "የክፍያ ወቅት (ወር)" : "Billing Period (Month)"}
               <input
                 type="month"
                 onInput={(e) => {setGenPeriod(e.currentTarget.value);setGenDueDate(`${e.currentTarget.value}-10`);}}
@@ -496,7 +503,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             </label>
 
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, fontWeight: 700 }}>
-              Payment Due Date
+              {dict.finances.dueDate}
               <input
                 type="date"
                 value={genDueDate}
@@ -509,7 +516,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             </label>
 
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, fontWeight: 700 }}>
-              Default Care Fee (ETB)
+              {isAm ? "መደበኛ የእንክብካቤ ክፍያ (ብር)" : "Default Care Fee (ETB)"}
               <input
                 type="number"
                 step="0.01"
@@ -522,7 +529,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
                 style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #dcd7cc", fontSize: 14 }}
               />
               <small style={{ color: "var(--muted)", fontWeight: 400 }}>
-                Used if a child has not been assigned a custom care fee on their profile.
+                {isAm ? "በልጁ መገለጫ ላይ ልዩ ክፍያ ካልተመዘገበ ይህ ጥቅም ላይ ይውላል።" : "Used if a child has not been assigned a custom care fee on their profile."}
               </small>
             </label>
 
@@ -534,10 +541,10 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 10 }}>
               <Button variant="ghost" onClick={() => setShowGenerateModal(false)} disabled={genBusy}>
-                Cancel
+                {dict.common.cancel}
               </Button>
               <Button type="submit" variant="primary" disabled={genBusy} style={{ background: "var(--green)", color: "#fff" }}>
-                {genBusy ? "Generating Invoices…" : "Generate Invoices Now"}
+                {genBusy ? (isAm ? "ደረሰኞችን በማዘጋጀት ላይ…" : "Generating Invoices…") : (isAm ? "ደረሰኞችን አሁን አውጣ" : "Generate Invoices Now")}
               </Button>
             </div>
           </form>
@@ -546,25 +553,25 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
       {/* MODAL 2: Record Payment */}
       {payingInvoice && (
-        <Modal title={`Record Payment · ${payingInvoice.child_name}`} onClose={() => setPayingInvoice(null)}>
+        <Modal title={`${isAm ? "ክፍያ መዝግብ" : "Record Payment"} · ${payingInvoice.child_name}`} onClose={() => setPayingInvoice(null)}>
           <form onSubmit={handleRecordPayment} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ background: "#fcfbf7", padding: "12px 14px", borderRadius: 8, border: "1px solid #e8e5dc" }}>
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0 8px", fontSize: 14, marginBottom: 4 }}>
-                <span style={{ color: "#666" }}>Invoice:</span>
+                <span style={{ color: "#666" }}>{isAm ? "ደረሰኝ፦" : "Invoice:"}</span>
                 <span style={{ fontWeight: 700 }}>{payingInvoice.title}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 4 }}>
-                <span style={{ color: "#666" }}>Total Invoice Amount:</span>
+                <span style={{ color: "#666" }}>{isAm ? "ጠቅላላ የደረሰኝ መጠን፦" : "Total Invoice Amount:"}</span>
                 <span style={{ fontWeight: 700 }}>{money(payingInvoice.amount)}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
-                <span style={{ color: "#666" }}>Remaining Balance:</span>
+                <span style={{ color: "#666" }}>{isAm ? "ቀሪ ሂሳብ፦" : "Remaining Balance:"}</span>
                 <span style={{ fontWeight: 800, color: "#e65100" }}>{money(payingInvoice.balance_remaining)}</span>
               </div>
             </div>
 
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, fontWeight: 700 }}>
-              Amount to Pay (ETB)
+              {isAm ? "የሚከፈል መጠን (ብር)" : "Amount to Pay (ETB)"}
               <input
                 type="number"
                 step="0.01"
@@ -580,23 +587,23 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             </label>
 
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, fontWeight: 700 }}>
-              Payment Method
+              {dict.checkout.paymentMethodLabel}
               <select
                 value={payMethod}
                 name="payment_method"
                 onChange={(e) => setPayMethod(e.target.value)}
                 style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #dcd7cc", fontSize: 14 }}
               >
-                <option value="cash_at_daycare">Cash at Daycare Front Desk (ጥሬ ገንዘብ)</option>
+                <option value="cash_at_daycare">{isAm ? "በዴይኬር መግቢያ ክፍል በጥሬ ገንዘብ" : "Cash at Daycare Front Desk (ጥሬ ገንዘብ)"}</option>
               </select>
             </label>
 
             {payMethod !== "cash_at_daycare" && (
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, fontWeight: 700 }}>
-                Transaction Reference Code
+                {isAm ? "የግብይት ማጣቀሻ ኮድ" : "Transaction Reference Code"}
                 <input
                   type="text"
-                  placeholder="e.g. TB-89234812 / CBE-77234"
+                  placeholder={isAm ? "ምሳሌ፦ TB-89234812 / CBE-77234" : "e.g. TB-89234812 / CBE-77234"}
                   value={payReference}
                   name="reference_code"
                   onInput={(e) => setPayReference(e.currentTarget.value)}
@@ -608,10 +615,10 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             )}
 
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, fontWeight: 700 }}>
-              Notes / Receipt Remarks
+              {isAm ? "ማስታወሻዎች / የደረሰኝ መግለጫ" : "Notes / Receipt Remarks"}
               <input
                 type="text"
-                placeholder="Optional notes for the parent receipt"
+                placeholder={isAm ? "ለወላጅ ደረሰኝ አማራጭ ማስታወሻ" : "Optional notes for the parent receipt"}
                 value={payNotes}
                 name="notes"
                 onInput={(e) => setPayNotes(e.currentTarget.value)}
@@ -628,10 +635,10 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 10 }}>
               <Button variant="ghost" onClick={() => setPayingInvoice(null)} disabled={payBusy}>
-                Cancel
+                {dict.common.cancel}
               </Button>
               <Button type="submit" variant="primary" disabled={payBusy} style={{ background: "var(--green)", color: "#fff" }}>
-                {payBusy ? "Recording & Issuing Receipt…" : "Confirm & Issue Receipt"}
+                {payBusy ? (isAm ? "በመመዝገብ እና ደረሰኝ በማውጣት ላይ…" : "Recording & Issuing Receipt…") : (isAm ? "አረጋግጥ እና ደረሰኝ ስጥ" : "Confirm & Issue Receipt")}
               </Button>
             </div>
           </form>
@@ -640,47 +647,47 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
       {/* MODAL 3: Digital Receipt Presentation */}
       {viewReceipt && (
-        <Modal title="Official Digital Receipt · ሕጋዊ ደረሰኝ" onClose={() => setViewReceipt(null)}>
+        <Modal title={isAm ? "ሕጋዊ ዲጂታል ደረሰኝ" : "Official Digital Receipt · ሕጋዊ ደረሰኝ"} onClose={() => setViewReceipt(null)}>
           <div className="printable-receipt" style={{ padding: "8px 4px", display: "flex", flexDirection: "column", gap: 16 }}>
             {/* Receipt Header */}
             <div style={{ borderBottom: "2px dashed #ccc", paddingBottom: 16, textAlign: "center" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: "var(--navy)" }}>
-                {viewReceipt.daycare_name || "Ankelba Daycare Center"}
+                {viewReceipt.daycare_name || (isAm ? "አንቀልባ የሕፃናት ማቆያ" : "Ankelba Daycare Center")}
               </div>
               <div style={{ fontSize: 14, color: "#666", marginTop: 2 }}>
-                Child Care Fee Receipt · {paymentProvenanceLabel(viewReceipt.verification_source)}
+                {isAm ? "የልጅ እንክብካቤ ክፍያ ደረሰኝ" : "Child Care Fee Receipt"} · {paymentProvenanceLabel(viewReceipt.verification_source, locale)}
               </div>
               <div style={{ display: "inline-block", marginTop: 8, background: "#e8f5e9", color: "var(--green)", padding: "4px 12px", borderRadius: 20, fontSize: 14, fontWeight: 800 }}>
-                RECEIPT #{viewReceipt.receipt_number}
+                {isAm ? "ደረሰኝ #" : "RECEIPT #"}{viewReceipt.receipt_number}
               </div>
             </div>
 
             {/* Receipt Details */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 14 }}>
               <div>
-                <span style={{ color: "#777", fontSize: 14, display: "block" }}>CHILD NAME</span>
+                <span style={{ color: "#777", fontSize: 14, display: "block" }}>{isAm ? "የልጅ ስም" : "CHILD NAME"}</span>
                 <strong>{viewReceipt.child_name}</strong>
               </div>
               <div>
-                <span style={{ color: "#777", fontSize: 14, display: "block" }}>PARENT / GUARDIAN</span>
+                <span style={{ color: "#777", fontSize: 14, display: "block" }}>{isAm ? "ወላጅ / አሳዳጊ" : "PARENT / GUARDIAN"}</span>
                 <strong>{viewReceipt.parent_name || "N/A"}</strong>
               </div>
               <div>
-                <span style={{ color: "#777", fontSize: 14, display: "block" }}>FOR ITEM</span>
+                <span style={{ color: "#777", fontSize: 14, display: "block" }}>{isAm ? "ለሚከተለው" : "FOR ITEM"}</span>
                 <span>{viewReceipt.title}</span>
               </div>
               <div>
-                <span style={{ color: "#777", fontSize: 14, display: "block" }}>DATE & TIME</span>
-                <span>{new Date(viewReceipt.verified_at).toLocaleString()}</span>
+                <span style={{ color: "#777", fontSize: 14, display: "block" }}>{isAm ? "ቀን እና ሰዓት" : "DATE & TIME"}</span>
+                <span>{formatLocalizedDate(viewReceipt.verified_at, locale, { includeYear: true })}</span>
               </div>
               <div>
-                <span style={{ color: "#777", fontSize: 14, display: "block" }}>PAYMENT METHOD</span>
+                <span style={{ color: "#777", fontSize: 14, display: "block" }}>{dict.checkout.paymentMethodLabel}</span>
                 <span style={{ textTransform: "capitalize", fontWeight: 600 }}>
-                  {viewReceipt.payment_method?.replace(/_/g, " ")}
+                  {translateStatus(viewReceipt.payment_method || "", dict)}
                 </span>
               </div>
               <div>
-                <span style={{ color: "#777", fontSize: 14, display: "block" }}>REFERENCE CODE</span>
+                <span style={{ color: "#777", fontSize: 14, display: "block" }}>{isAm ? "የማጣቀሻ ኮድ" : "REFERENCE CODE"}</span>
                 <code>{viewReceipt.reference_code || "CASH-FRONT-DESK"}</code>
               </div>
             </div>
@@ -688,15 +695,15 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             {/* Financial Totals */}
             <div style={{ background: "#fcfbf7", padding: "14px 16px", borderRadius: 10, border: "1px solid #e8e5dc", marginTop: 6 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 6 }}>
-                <span>Total Invoice Amount:</span>
+                <span>{isAm ? "ጠቅላላ የደረሰኝ መጠን፦" : "Total Invoice Amount:"}</span>
                 <span>{money(viewReceipt.total_invoice_amount)}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 800, color: "var(--green)", borderTop: "1px solid #e8e5dc", paddingTop: 8, marginBottom: 6 }}>
-                <span>Amount Paid This Receipt:</span>
+                <span>{isAm ? "በዚህ ደረሰኝ የተከፈለው፦" : "Amount Paid This Receipt:"}</span>
                 <span>{money(viewReceipt.amount_paid)}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "#666" }}>
-                <span>Remaining Balance:</span>
+                <span>{isAm ? "ቀሪ ሂሳብ፦" : "Remaining Balance:"}</span>
                 <span>{money(viewReceipt.balance_remaining)}</span>
               </div>
             </div>
@@ -704,7 +711,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             {/* Actions */}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 8 }}>
               <Button variant="ghost" onClick={() => setViewReceipt(null)}>
-                Close
+                {dict.common.close}
               </Button>
               <Button
                 variant="primary"
@@ -712,7 +719,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
                 onClick={() => window.print()}
                 style={{ background: "var(--navy)", color: "#fff" }}
               >
-                Print / Save Receipt
+                {isAm ? "አትም / ደረሰኙን አስቀምጥ" : "Print / Save Receipt"}
               </Button>
             </div>
           </div>
@@ -721,23 +728,23 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
       {/* MODAL 4: Single Invoice Breakdown & Prior Receipts History */}
       {invoiceDetails && (
-        <Modal title={`Invoice Breakdown · ${invoiceDetails.child_name}`} onClose={() => setInvoiceDetails(null)}>
+        <Modal title={`${isAm ? "የደረሰኝ ዝርዝር" : "Invoice Breakdown"} · ${invoiceDetails.child_name}`} onClose={() => setInvoiceDetails(null)}>
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div style={{ background: "#fcfbf7", padding: "12px 14px", borderRadius: 8, border: "1px solid #e8e5dc" }}>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <span style={{ color: "#666", fontSize: 14 }}>Invoice:</span>
+                <span style={{ color: "#666", fontSize: 14 }}>{isAm ? "ደረሰኝ፦" : "Invoice:"}</span>
                 <span style={{ fontWeight: 700, fontSize: 14 }}>{invoiceDetails.title}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <span style={{ color: "#666", fontSize: 14 }}>Period & Due Date:</span>
-                <span style={{ fontSize: 14 }}>{invoiceDetails.billing_period} (Due: {invoiceDetails.due_date?.slice(0, 10)})</span>
+                <span style={{ color: "#666", fontSize: 14 }}>{isAm ? "ወቅት እና የመጨረሻ ቀን፦" : "Period & Due Date:"}</span>
+                <span style={{ fontSize: 14 }}>{invoiceDetails.billing_period} ({dict.finances.dueDate}: {invoiceDetails.due_date?.slice(0, 10)})</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <span style={{ color: "#666", fontSize: 14 }}>Total Billed:</span>
+                <span style={{ color: "#666", fontSize: 14 }}>{isAm ? "ጠቅላላ የተጠየቀ፦" : "Total Billed:"}</span>
                 <span style={{ fontWeight: 700, fontSize: 14 }}>{money(invoiceDetails.amount)}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "#666", fontSize: 14 }}>Remaining Balance:</span>
+                <span style={{ color: "#666", fontSize: 14 }}>{isAm ? "ቀሪ ሂሳብ፦" : "Remaining Balance:"}</span>
                 <span style={{ fontWeight: 800, fontSize: 14, color: parseFloat(String(invoiceDetails.balance_remaining)) > 0 ? "#e65100" : "var(--green)" }}>
                   {money(invoiceDetails.balance_remaining)}
                 </span>
@@ -745,12 +752,12 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             </div>
 
             <h4 style={{ margin: "4px 0 0", fontSize: 14, color: "var(--navy)" }}>
-              Payment Receipts ({invoiceDetails.payments?.length || 0})
+              {isAm ? `የክፍያ ደረሰኞች (${invoiceDetails.payments?.length || 0})` : `Payment Receipts (${invoiceDetails.payments?.length || 0})`}
             </h4>
 
             {(!invoiceDetails.payments || invoiceDetails.payments.length === 0) ? (
               <p style={{ fontSize: 14, color: "var(--muted)", margin: 0 }}>
-                No payments have been recorded for this invoice yet.
+                {isAm ? "ለዚህ ደረሰኝ እስካሁን ምንም ክፍያ አልተመዘገበም።" : "No payments have been recorded for this invoice yet."}
               </p>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -759,8 +766,8 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
                     <div>
                       <div style={{ fontWeight: 700, fontSize: 14 }}>{p.receipt_number}</div>
                       <div style={{ fontSize: 14, color: "#777" }}>
-                        {new Date(p.verified_at).toLocaleDateString()} · {p.payment_method?.replace(/_/g, " ")}
-                        {p.reference_code && ` · Ref: ${p.reference_code}`}
+                        {formatLocalizedDate(p.verified_at, locale, { includeYear: true })} · {translateStatus(p.payment_method || "", dict)}
+                        {p.reference_code && ` · ${isAm ? "ማጣቀሻ፦" : "Ref:"} ${p.reference_code}`}
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>
@@ -798,7 +805,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
                           marginTop: 2,
                         }}
                       >
-                        View Full Receipt
+                        {isAm ? "ሙሉ ደረሰኙን ይመልከቱ" : "View Full Receipt"}
                       </button>
                     </div>
                   </div>
@@ -808,7 +815,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
               <Button variant="ghost" onClick={() => setInvoiceDetails(null)}>
-                Close
+                {dict.common.close}
               </Button>
             </div>
           </div>

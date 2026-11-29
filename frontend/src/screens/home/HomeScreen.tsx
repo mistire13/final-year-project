@@ -37,6 +37,14 @@ import { apiClient } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useChild } from "../../context/ChildContext";
 import { useRealtime } from "../../hooks/useRealtime";
+import { useLanguage } from "../../context/LanguageContext";
+import {
+  formatLocalizedDate,
+  translateMealType,
+  translateMood,
+  translatePortion,
+  translateStatus,
+} from "../../i18n";
 import {
   getChildAttendance,
   getChildReports,
@@ -56,12 +64,13 @@ import {
 
 export function HomeScreen({ navigation }: any) {
   const { user } = useAuth();
+  const { dict, locale, t } = useLanguage();
   const { selectedChild, childrenList, setSelectedChild } = useChild();
   const { width, fontScale } = useWindowDimensions();
   const compactShortcuts = width < 460 || fontScale > 1.2;
 
   const childId = selectedChild?.id;
-  const childFirstName = selectedChild?.full_name ? selectedChild.full_name.split(" ")[0] : "Your Child";
+  const childFirstName = selectedChild?.full_name ? selectedChild.full_name.split(" ")[0] : dict.home.selectedChild;
   const groupName = selectedChild?.group_name;
 
   // Calculate age string
@@ -71,7 +80,11 @@ export function HomeScreen({ navigation }: any) {
     const today = new Date();
     let years = today.getFullYear() - birth.getFullYear();
     if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) years--;
-    return years > 0 ? `${years} years` : "Infant";
+    return years > 0
+      ? t("common.yearsOld", { count: years })
+      : locale === "am"
+        ? "ጨቅላ ሕፃን"
+        : "Infant";
   };
 
   // State from real database queries
@@ -189,16 +202,16 @@ export function HomeScreen({ navigation }: any) {
 
   if (!childId) return (
     <Page
-      title={`Welcome, ${user?.name?.split(" ")[0] || "parent"}`}
+      title={locale === "am" ? `እንኳን ደህና መጡ፣ ${user?.name?.split(" ")[0] || "ወላጅ"}` : `Welcome, ${user?.name?.split(" ")[0] || "parent"}`}
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
         void loadDashboardData().finally(() => setRefreshing(false));
       }}
     >
-      <Notice>No child is linked to this account yet. Contact your daycare administrator to complete enrollment.</Notice>
-      <Button title="Message daycare" onPress={()=>navigation.navigate("MainTabs",{screen:"Messages"})}/>
-      <Button title="Daycare calendar" variant="outline" onPress={()=>navigation.navigate("CalendarPage")} style={{marginTop:12}}/>
+      <Notice>{locale === "am" ? "ከዚህ አካውንት ጋር የተያያዘ ልጅ ገና የለም። እባክዎ የዴይኬሩን አስተዳዳሪ ያነጋግሩ።" : "No child is linked to this account yet. Contact your daycare administrator to complete enrollment."}</Notice>
+      <Button title={dict.messages.startChat} onPress={()=>navigation.navigate("MainTabs",{screen:"Messages"})}/>
+      <Button title={dict.calendar.title} variant="outline" onPress={()=>navigation.navigate("CalendarPage")} style={{marginTop:12}}/>
     </Page>
   );
 
@@ -210,32 +223,32 @@ export function HomeScreen({ navigation }: any) {
 
   const actions = [
     {
-      label: "Message",
+      label: dict.tabs.Messages,
       Icon: ChatCircle,
       bg: "#F0F4F3",
       run: () => navigation.navigate("MainTabs", { screen: "Messages" }),
     },
-    { label: "Report", Icon: FileText, bg: "#FFF0C7", run: report },
+    { label: dict.home.dailyReport, Icon: FileText, bg: "#FFF0C7", run: report },
     {
-      label: "Health",
+      label: dict.home.healthNotices,
       Icon: Heart,
       bg: "#FFEAEA",
       run: () => navigation.navigate("HealthNotices"),
     },
     {
-      label: "Ask AI",
+      label: dict.home.askAiGuide,
       Icon: Robot,
       bg: "#EBE8F6",
       run: () => navigation.navigate("AIGuide"),
     },
     {
-      label: "Calendar",
+      label: dict.calendar.title,
       Icon: CalendarBlank,
       bg: "#FDEBD5",
       run: () => navigation.navigate("CalendarPage"),
     },
     {
-      label: "Fees",
+      label: dict.home.billsSummary,
       Icon: CreditCard,
       bg: "#E8F0FE",
       run: () => navigation.navigate("ChildCareFees"),
@@ -248,8 +261,8 @@ export function HomeScreen({ navigation }: any) {
     if (todayReport.meals && todayReport.meals.length > 0) {
       const m = todayReport.meals[0];
       highlights.push({
-        title: `${m.meal_type ? m.meal_type.charAt(0).toUpperCase() + m.meal_type.slice(1) : "Meal"}: ${m.portion || "recorded"}`,
-        label: "MEALS",
+        title: `${translateMealType(m.meal_type, dict) || dict.reports.lunch}: ${translatePortion(m.portion, dict) || dict.common.status.completed}`,
+        label: dict.reports.mealsSection,
         Icon: ForkKnife,
         bg: "#FFF7CF",
         ink: "#DD7B13",
@@ -259,8 +272,8 @@ export function HomeScreen({ navigation }: any) {
       const h = Math.floor(todayReport.sleep_duration_min / 60);
       const min = todayReport.sleep_duration_min % 60;
       highlights.push({
-        title: `Nap: ${h > 0 ? `${h}h ` : ""}${min}m`,
-        label: "SLEEP",
+        title: h > 0 ? t("common.hoursMinutes", { h, m: min }) : t("common.minutesShort", { count: min }),
+        label: dict.reports.sleepSection,
         Icon: Moon,
         bg: "#F1EDF6",
         ink: "#6745AF",
@@ -269,8 +282,8 @@ export function HomeScreen({ navigation }: any) {
     if (todayReport.activities && todayReport.activities.length > 0) {
       const a = todayReport.activities[0];
       highlights.push({
-        title: a.description || "Activity recorded",
-        label: (a.activity_type || "LEARNING").toUpperCase(),
+        title: a.description || dict.reports.activitiesSection,
+        label: dict.reports.activitiesSection,
         Icon: PuzzlePiece,
         bg: "#E8F6F3",
         ink: "#008794",
@@ -279,8 +292,8 @@ export function HomeScreen({ navigation }: any) {
     if (todayReport.activities && todayReport.activities.length > 1) {
       const a2 = todayReport.activities[1];
       highlights.push({
-        title: a2.description || "Play session",
-        label: "PLAY",
+        title: a2.description || dict.reports.activitiesSection,
+        label: dict.reports.activitiesSection,
         Icon: Car,
         bg: "#F0F6E8",
         ink: "#3B813C",
@@ -288,8 +301,8 @@ export function HomeScreen({ navigation }: any) {
     }
     if (todayReport.mood) {
       highlights.push({
-        title: todayReport.mood.charAt(0).toUpperCase() + todayReport.mood.slice(1),
-        label: "MOOD",
+        title: translateMood(todayReport.mood, dict),
+        label: dict.reports.moodSection,
         Icon: Smiley,
         bg: "#FFF0E9",
         ink: "#CC423E",
@@ -298,7 +311,7 @@ export function HomeScreen({ navigation }: any) {
     if (todayReport.general_observations) {
       highlights.push({
         title: todayReport.general_observations,
-        label: "OBSERVATION",
+        label: dict.reports.caregiverNoteSection,
         Icon: Eye,
         bg: "#FDEDED",
         ink: "#BD4264",
@@ -307,32 +320,32 @@ export function HomeScreen({ navigation }: any) {
   }
 
   // Attendance badge determination
-  let attendanceBadgeText = "Not checked in";
+  let attendanceBadgeText = dict.home.waitingArrival;
   let attendanceSubText = "";
   let attendanceTone: "green" | "gold" | "red" | "neutral" = "neutral";
   if (latestAttendance) {
     if (latestAttendance.event_type === "checkin") {
-      attendanceBadgeText = "At daycare";
+      attendanceBadgeText = dict.common.status.checkedIn;
       attendanceTone = "green";
-      attendanceSubText = `Checked in at ${formatEventTime(latestAttendance.event_time)}`;
+      attendanceSubText = t("home.checkedInAt", { time: formatEventTime(latestAttendance.event_time) });
     } else if (latestAttendance.event_type === "checkout") {
-      attendanceBadgeText = "Checked out";
-      attendanceSubText = `Picked up at ${formatEventTime(latestAttendance.event_time)}`;
+      attendanceBadgeText = dict.common.status.checkedOut;
+      attendanceSubText = t("home.checkedOutAt", { time: formatEventTime(latestAttendance.event_time) });
     } else if (latestAttendance.event_type === "absent") {
-      attendanceBadgeText = "Absent";
+      attendanceBadgeText = dict.common.status.absent;
       attendanceTone = "red";
     }
   }
   if (loading) {
-    attendanceBadgeText = "Checking attendance…";
+    attendanceBadgeText = dict.common.loading;
   } else if (loadError) {
-    attendanceBadgeText = "Attendance unavailable";
+    attendanceBadgeText = dict.errors.network;
   }
 
   return (
     <Page refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadDashboardData().finally(() => setRefreshing(false)); }}>
       <Text size={28} weight="bold" style={{ marginBottom: 16 }}>
-        Hello, {user?.name?.split(" ")[0] || "Parent"}
+        {locale === "am" ? `ሰላም፣ ${user?.name?.split(" ")[0] || "ወላጅ"}` : `Hello, ${user?.name?.split(" ")[0] || "Parent"}`}
       </Text>
 
       {/* Health & Incident Alert Card */}
@@ -419,8 +432,8 @@ export function HomeScreen({ navigation }: any) {
                     }
                   >
                     {latestHealthNotice.record_type === "incident"
-                      ? "INCIDENT NOTICE"
-                      : "HEALTH OBSERVATION"}
+                      ? dict.health.severityMedium
+                      : dict.health.title}
                   </Text>
                   {latestHealthNotice.severity && (
                     <View
@@ -437,19 +450,14 @@ export function HomeScreen({ navigation }: any) {
                       }}
                     >
                       <Text size={10} weight="bold" color="#FFFFFF">
-                        {latestHealthNotice.severity.toUpperCase()}
+                        {translateStatus(latestHealthNotice.severity, dict)}
                       </Text>
                     </View>
                   )}
                   {latestHealthNotice.recorded_at && (
                     <Text size={11} color={colors.textSecondary}>
                       ·{" "}
-                      {new Date(
-                        latestHealthNotice.recorded_at,
-                      ).toLocaleDateString([], {
-                        month: "short",
-                        day: "numeric",
-                      })}
+                      {formatLocalizedDate(latestHealthNotice.recorded_at, locale)}
                     </Text>
                   )}
                 </View>
@@ -469,7 +477,7 @@ export function HomeScreen({ navigation }: any) {
               icon={X}
               size={16}
               color={colors.textSecondary}
-              label="Dismiss health notice"
+              label={locale === "am" ? "የጤና ማሳወቂያን ዝጋ" : "Dismiss health notice"}
               onPress={() => dismissHealthNotice(latestHealthNotice.id)}
             />
           </View>
@@ -495,8 +503,8 @@ export function HomeScreen({ navigation }: any) {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
             <MotionPressable
               accessibilityRole="button"
-              accessibilityLabel={`Open announcement: ${latestAnnouncement.title}`}
-              accessibilityHint="Opens the full announcement"
+              accessibilityLabel={`${dict.messages.announcementsTab}: ${latestAnnouncement.title}`}
+              accessibilityHint={locale === "am" ? "ሙሉውን ማስታወቂያ ይከፍታል" : "Opens the full announcement"}
               onPress={() => navigation.navigate("AnnouncementDetail", { announcementId: latestAnnouncement.id })}
               style={{ flex: 1, minWidth: 0, minHeight: 56, flexDirection: "row", alignItems: "center", gap: 10, padding: 8, borderRadius: radii.subcard }}
             >
@@ -505,14 +513,18 @@ export function HomeScreen({ navigation }: any) {
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text size={11} weight="medium" color={colors.textSecondary} style={{ marginBottom: 3 }}>
-                  {latestAnnouncement.announcement_type === "alert" ? "Important notice" : latestAnnouncement.announcement_type === "meal_plan" ? "Meal plan" : "Announcement"}
+                  {latestAnnouncement.announcement_type === "alert"
+                    ? dict.common.status.urgent
+                    : latestAnnouncement.announcement_type === "meal_plan"
+                      ? dict.messages.mealPlansTab
+                      : dict.messages.announcementsTab}
                 </Text>
                 <Text size={14} weight="semibold" color={colors.textPrimary} numberOfLines={2} ellipsizeMode="tail" style={{ lineHeight: 20 }}>
                   {latestAnnouncement.title}
                 </Text>
               </View>
             </MotionPressable>
-            <IconButton icon={X} size={16} color={colors.textSecondary} label="Dismiss announcement" onPress={() => dismissAnnouncement(latestAnnouncement.id)} />
+            <IconButton icon={X} size={16} color={colors.textSecondary} label={locale === "am" ? "ማስታወቂያውን ዝጋ" : "Dismiss announcement"} onPress={() => dismissAnnouncement(latestAnnouncement.id)} />
           </View>
         </Card>
       )}
@@ -588,7 +600,7 @@ export function HomeScreen({ navigation }: any) {
       {!!loadError && (
         <>
           <Notice tone="error">{loadError}</Notice>
-          <Button title="Retry" variant="outline" onPress={loadDashboardData} />
+          <Button title={dict.common.retry} variant="outline" onPress={loadDashboardData} />
         </>
       )}
 
@@ -629,7 +641,7 @@ export function HomeScreen({ navigation }: any) {
       </View>
 
       {/* Highlights Section */}
-      <Section title="Today’s Highlights" action="View All" onPress={report} />
+      <Section title={dict.home.todaysSnapshot} action={dict.common.viewAll} onPress={report} />
 
       {loading ? (
         <Card style={{ alignItems: "center", paddingVertical: 32 }}>
@@ -690,7 +702,7 @@ export function HomeScreen({ navigation }: any) {
           <View style={s.row}>
             <Clock size={20} color="#858990" />
             <Text size={14} weight="medium" style={{ flexShrink: 1 }}>
-              No report yet today
+              {dict.home.noReportYetTitle}
             </Text>
           </View>
         </Card>
@@ -742,7 +754,7 @@ export function HomeScreen({ navigation }: any) {
               }}
             >
               <Text size={10} color="#6566A0" weight="bold">
-                {new Date(upcomingEvent.event_date).toLocaleString("en-US", { month: "short" }).toUpperCase()}
+                {formatLocalizedDate(upcomingEvent.event_date, locale).split(" ")[0].slice(0, 4)}
               </Text>
               <Text size={20} color="#6566A0" weight="bold">
                 {new Date(upcomingEvent.event_date).getDate()}
@@ -753,7 +765,7 @@ export function HomeScreen({ navigation }: any) {
                 {upcomingEvent.title}
               </Text>
               <Text size={13} color="#747984">
-                {upcomingEvent.event_time ? upcomingEvent.event_time : "All day"}
+                {upcomingEvent.event_time ? upcomingEvent.event_time : dict.common.today}
               </Text>
             </View>
             <ArrowRight size={24} color="#6566A0" />
@@ -786,15 +798,15 @@ export function HomeScreen({ navigation }: any) {
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text size={16} weight="bold" color={colors.textPrimary}>
-                Care Fees & Tuition
+                {dict.finances.title}
               </Text>
               <Text size={13} color={colors.textSecondary} style={{ marginTop: 2 }}>
-                Monthly tuition invoices & verified receipts
+                {dict.finances.subtitle}
               </Text>
             </View>
           </View>
           <Button
-            title="Invoices"
+            title={dict.finances.downloadReceipt}
             variant="outline"
             onPress={() => navigation.navigate("ChildCareFees")}
             style={{ minHeight: 44, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: colors.bgSurface }}

@@ -3,10 +3,12 @@ import { Switch, View } from 'react-native';
 import { Button, Card, Notice, Text } from '../../components/design/System';
 import { apiClient } from '../../api/client';
 import { colors } from '../../theme/tokens';
+import { useLanguage } from '../../context/LanguageContext';
 
 const preferenceUrl = '/billing-automation/my-reminders/preferences';
 
 export default function BillingReminderPreferences() {
+  const { dict, locale } = useLanguage();
   const [saved, setSaved] = useState<boolean | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -28,7 +30,7 @@ export default function BillingReminderPreferences() {
       setSaved(value);
       setEnabled(value);
     } catch {
-      if (mounted.current) setError('Could not load your billing email preference. Please retry.');
+      if (mounted.current) setError(locale === 'am' ? 'የክፍያ ኢሜይል ምርጫዎን መጫን አልተቻለም፤ እባክዎ ደግመው ይሞክሩ።' : 'Could not load your billing email preference. Please retry.');
     } finally {
       busy.current = false;
       if (mounted.current) setLoading(false);
@@ -53,9 +55,9 @@ export default function BillingReminderPreferences() {
       const value = data.billing_email === true;
       setSaved(value);
       setEnabled(value);
-      setSuccess(value ? 'Billing email reminders are allowed.' : 'Billing email reminders are turned off.');
+      setSuccess(value ? (locale === 'am' ? 'የክፍያ ኢሜይል ማስታወሻ ተበርቷል።' : 'Billing email reminders are allowed.') : (locale === 'am' ? 'የክፍያ ኢሜይል ማስታወሻ ጠፍቷል።' : 'Billing email reminders are turned off.'));
     } catch {
-      if (mounted.current) setError('Could not save your preference. Please try again.');
+      if (mounted.current) setError(locale === 'am' ? 'ምርጫዎን ማስቀመጥ አልተቻለም፤ እባክዎ ደግመው ይሞክሩ።' : 'Could not save your preference. Please try again.');
     } finally {
       busy.current = false;
       if (mounted.current) setSaving(false);
@@ -64,18 +66,20 @@ export default function BillingReminderPreferences() {
 
   return (
     <Card style={{ marginBottom: 18, gap: 12 }}>
-      <Text size={18} weight="bold">Billing reminders</Text>
+      <Text size={18} weight="bold">{dict.finances.reminderSettings}</Text>
       <Text color={colors.textSecondary}>
-        Receive reminders about unpaid fees when your daycare offers email reminders.
+        {locale === 'am'
+          ? 'ያልተከፈሉ ወርሃዊ ክፍያዎች ሲኖሩ በኢሜይል ማስታወሻ እንዲደርስዎ ይምረጡ።'
+          : 'Receive reminders about unpaid fees when your daycare offers email reminders.'}
       </Text>
-      {loading ? <Text>Loading your preference…</Text> : saved === null ? (
-        <><Notice tone="error">{error}</Notice><Button title="Retry preference" onPress={() => void load()} /></>
+      {loading ? <Text>{dict.common.loading}</Text> : saved === null ? (
+        <><Notice tone="error">{error}</Notice><Button title={dict.common.retry} onPress={() => void load()} /></>
       ) : (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 }}>
-            <Text weight="semibold" style={{ flex: 1 }}>Email care fee reminders</Text>
+            <Text weight="semibold" style={{ flex: 1 }}>{dict.finances.reminderSettings}</Text>
             <Switch
-              accessibilityLabel="Email care fee reminders"
+              accessibilityLabel={dict.finances.reminderSettings}
               style={{ minHeight: 44, minWidth: 44 }}
               disabled={saving}
               value={enabled}
@@ -85,7 +89,7 @@ export default function BillingReminderPreferences() {
           </View>
           {error ? <Notice tone="error">{error}</Notice> : null}
           {success ? <Text accessibilityLiveRegion="polite" color={colors.textSecondary}>{success}</Text> : null}
-          <Button title="Save reminder preference" onPress={() => void save()} loading={saving} disabled={saving || enabled === saved} />
+          <Button title={dict.common.save} onPress={() => void save()} loading={saving} disabled={saving || enabled === saved} />
         </>
       )}
     </Card>

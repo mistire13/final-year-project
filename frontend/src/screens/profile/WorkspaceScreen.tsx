@@ -4,29 +4,31 @@ import { Page, Card, Text, MenuRow } from "../../components/design/System";
 import { SquaresFour } from "phosphor-react-native/src/icons/SquaresFour";
 import { useAuth } from "../../context/AuthContext";
 import { usePackageFeatures } from "../../context/PackageFeaturesContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { getWebPortalUrl } from "../../utils/host";
 
 export function WorkspaceScreen() {
   const { user } = useAuth();
   const { features } = usePackageFeatures();
+  const { dict, locale } = useLanguage();
   const [error, setError] = useState("");
   const admin = user?.role === "admin";
   if (!admin && user?.role !== "caregiver") {
-    return <Page title="Workspace"><Text>Sign in with a staff account to access your workspace.</Text></Page>;
+    return <Page title={dict.tabs.Workspace}><Text>{dict.errors.forbidden}</Text></Page>;
   }
   const links = admin
-    ? [["Overview", "dashboard"], ["Children & families", "children"],
-       ["Caregivers & staff", "caregivers"], ["Groups & classrooms", "groups"],
-       ["Front-desk duties", "front-desk"], ["Attendance & pickups", "attendance"],
-       ["Daily reports", "reports"], ["Health & incidents", "health"],
-       ["Guardian verification", "biometric"], ["Communication", "communication"],
-       ["Events & calendar", "events"], ...(features.shop ? [["Products & stock", "store"]] : []),
-       ["Orders & payments", "orders"], ["Audit history", "audit"],
-       ["Center profile & plan", "settings"]]
-    : [["Front-desk workspace", "workspace"]];
+    ? [[dict.portal.nav.overview, "dashboard"], [dict.portal.nav.children, "children"],
+       [dict.portal.nav.staff, "caregivers"], [dict.child.classroom, "groups"],
+       [dict.desk.frontDeskTitle, "front-desk"], [dict.portal.nav.attendance, "attendance"],
+       [dict.portal.nav.reports, "reports"], [dict.portal.nav.health, "health"],
+       [dict.portal.nav.pickups, "biometric"], [dict.portal.nav.messages, "communication"],
+       [dict.portal.nav.events, "events"], ...(features.shop ? [[dict.portal.nav.store, "store"]] : []),
+       [dict.portal.nav.finances, "orders"], [dict.superAdmin.auditTab, "audit"],
+       [dict.portal.nav.settings, "settings"]]
+    : [[dict.desk.frontDeskTitle, "workspace"]];
   return (
-    <Page title={admin ? "Admin workspace" : "Staff workspace"}>
-      <Text style={{ marginBottom: 16 }}>Choose a page to open in the web portal. Sign in there if prompted.</Text>
+    <Page title={admin ? dict.portal.brandSubtitle : dict.desk.caregiverTitle}>
+      <Text style={{ marginBottom: 16 }}>{dict.landing.navPortal}</Text>
       {!!error && <Text color="#B42318" style={{ marginBottom: 12 }}>{error}</Text>}
       <Card style={{ paddingVertical: 0 }}>
         {links.map(([title, path], index) => (
@@ -39,7 +41,7 @@ export function WorkspaceScreen() {
                 return;
               }
               try { await Linking.openURL(getWebPortalUrl(target)); }
-              catch { setError("Could not open the portal. Please try again."); }
+              catch { setError(locale === "am" ? "ፖርታሉን መክፈት አልተቻለም፤ እባክዎ ደግመው ይሞክሩ።" : "Could not open the portal. Please try again."); }
             }} />
         ))}
       </Card>

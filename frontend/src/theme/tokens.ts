@@ -56,7 +56,31 @@ export const fonts = {
   medium: "Quicksand_500Medium",
   semibold: "Quicksand_600SemiBold",
   bold: "Quicksand_700Bold",
+  menbereRegular: "Menbere_400Regular",
+  menbereMedium: "Menbere_500Medium",
+  menbereSemibold: "Menbere_600SemiBold",
+  menbereBold: "Menbere_700Bold",
 } as const;
+
+export type FontWeightName = "regular" | "medium" | "semibold" | "bold";
+
+const ETHIOPIC_PATTERN = /[\u1200-\u137F\u2D80-\u2DDF\uAB00-\uAB2F]/;
+
+export function getFontFamily(
+  weight: FontWeightName = "regular",
+  localeOrText?: string | null,
+): string {
+  const isEthiopic =
+    localeOrText === "am" ||
+    (typeof localeOrText === "string" && ETHIOPIC_PATTERN.test(localeOrText));
+  if (isEthiopic) {
+    if (weight === "bold") return fonts.menbereBold;
+    if (weight === "semibold") return fonts.menbereSemibold;
+    if (weight === "medium") return fonts.menbereMedium;
+    return fonts.menbereRegular;
+  }
+  return fonts[weight];
+}
 
 export const typography = {
   h1: {

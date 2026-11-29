@@ -8,8 +8,11 @@ import { EyeSlash } from "phosphor-react-native/src/icons/EyeSlash";
 import { ShieldCheck } from "phosphor-react-native/src/icons/ShieldCheck";
 import { Page, Text, Button, Notice, Field, Card, s, IconButton } from "../../components/design/System";
 import { apiClient } from "../../api/client";
+import { useLanguage } from "../../context/LanguageContext";
+import { translateApiError } from "../../i18n";
 
 export function OTPScreen({ navigation, route }: any) {
+  const { dict, locale, t } = useLanguage();
   const initialEmail = route?.params?.email || "";
   const [requestId, setRequestId] = useState(route?.params?.requestId || '');
   const [resendAt, setResendAt] = useState(route?.params?.resendAt || 0);
@@ -27,15 +30,15 @@ export function OTPScreen({ navigation, route }: any) {
   const handleResetPassword = async () => {
     const trimmedToken = token.trim();
     if (!trimmedToken) {
-      setError("Enter the code from your email.");
+      setError(locale === "am" ? "በኢሜይል የደረሰዎትን ኮድ ያስገቡ።" : "Enter the code from your email.");
       return;
     }
     if (!newPassword || newPassword.length < 12) {
-      setError("New password must be at least 12 characters long.");
+      setError(locale === "am" ? "አዲሱ የይለፍ ቃል ቢያንስ 12 ፊደል መሆን አለበት።" : "New password must be at least 12 characters long.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match. Please re-enter.");
+      setError(locale === "am" ? "የይለፍ ቃሎቹ አይመሳሰሉም፤ እባክዎ ደግመው ያስገቡ።" : "Passwords do not match. Please re-enter.");
       return;
     }
 
@@ -56,14 +59,14 @@ export function OTPScreen({ navigation, route }: any) {
         err?.response?.data?.message ||
         err?.message ||
         "Invalid or expired verification code. Request a new code.";
-      setError(msg);
+      setError(translateApiError(msg, dict));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Page title="Account Recovery" back decorative>
+    <Page title={dict.auth.resetPasswordTitle} back decorative>
       <View style={{ alignItems: "center", paddingTop: 20, marginBottom: 20 }}>
         <View
           style={{
@@ -76,12 +79,12 @@ export function OTPScreen({ navigation, route }: any) {
           <LockKey size={34} color="#7D621E" />
         </View>
         <Text size={26} weight="bold" style={{ textAlign: "center", color: "#10263D" }}>
-          Reset Password
+          {dict.auth.resetPasswordTitle}
         </Text>
         <Text color="#747984" style={{ textAlign: "center", marginTop: 8, maxWidth: 320, fontSize: 13, lineHeight: 18 }}>
           {initialEmail
-            ? `Enter the code emailed to ${initialEmail}. It expires in 10 minutes.`
-            : "Enter your recovery token."}
+            ? t("auth.otpSubtitle", { email: initialEmail })
+            : dict.auth.otpCodeLabel}
         </Text>
       </View>
 
@@ -101,13 +104,13 @@ export function OTPScreen({ navigation, route }: any) {
             <CheckCircle size={36} color="#1E7E34" weight="fill" />
           </View>
           <Text size={20} weight="bold" color="#10263D" style={{ textAlign: "center" }}>
-            Password Reset Complete!
+            {locale === "am" ? "የይለፍ ቃሉ ተቀይሯል!" : "Password Reset Complete!"}
           </Text>
           <Text size={13} color="#55606E" style={{ textAlign: "center", marginTop: 8, lineHeight: 19 }}>
-            Your account credentials have been securely updated. You can now sign in to your daycare parent account.
+            {locale === "am" ? "አሁን በአዲሱ የይለፍ ቃልዎ መግባት ይችላሉ።" : "Your account credentials have been securely updated. You can now sign in to your daycare parent account."}
           </Text>
           <Button
-            title="Sign In with New Password"
+            title={dict.auth.signIn}
             icon={ArrowRight}
             onPress={() => navigation.navigate("Login")}
             style={{ marginTop: 20, width: "100%" }}
@@ -117,7 +120,7 @@ export function OTPScreen({ navigation, route }: any) {
         <Card style={{ padding: 20 }}>
           {/* Recovery Token Field */}
           <Text weight="semibold" size={13} style={{ marginBottom: 6, color: "#10263D" }}>
-            {requestId ? '6-digit email code' : 'Recovery token'} *
+            {dict.auth.otpCodeLabel} *
           </Text>
           <View style={[s.inputWrap, { marginBottom: 16 }]}>
             <ShieldCheck size={20} color="#737984" />
@@ -141,12 +144,12 @@ export function OTPScreen({ navigation, route }: any) {
 
           {/* New Password */}
           <Text weight="semibold" size={13} style={{ marginBottom: 6, color: "#10263D" }}>
-            New Password (minimum 12 characters) *
+            {dict.auth.newPasswordLabel} *
           </Text>
           <View style={[s.inputWrap, { marginBottom: 16 }]}>
             <TextInput
-              accessibilityLabel="New Password"
-              placeholder="Enter your new password"
+              accessibilityLabel={dict.auth.newPasswordLabel}
+              placeholder={dict.auth.newPasswordLabel}
               placeholderTextColor="#9295A1"
               style={s.input}
               value={newPassword}
@@ -159,19 +162,19 @@ export function OTPScreen({ navigation, route }: any) {
             />
             <IconButton
               icon={showPassword ? Eye : EyeSlash}
-              label={showPassword ? "Hide password" : "Show password"}
+              label={showPassword ? (locale === "am" ? "የይለፍ ቃል ደብቅ" : "Hide password") : (locale === "am" ? "የይለፍ ቃል አሳይ" : "Show password")}
               onPress={() => setShowPassword(!showPassword)}
             />
           </View>
 
           {/* Confirm New Password */}
           <Text weight="semibold" size={13} style={{ marginBottom: 6, color: "#10263D" }}>
-            Confirm New Password *
+            {dict.auth.confirmPasswordLabel} *
           </Text>
           <View style={[s.inputWrap, { marginBottom: 18 }]}>
             <TextInput
-              accessibilityLabel="Confirm New Password"
-              placeholder="Re-enter your new password"
+              accessibilityLabel={dict.auth.confirmPasswordLabel}
+              placeholder={dict.auth.confirmPasswordLabel}
               placeholderTextColor="#9295A1"
               style={s.input}
               value={confirmPassword}
@@ -191,7 +194,7 @@ export function OTPScreen({ navigation, route }: any) {
           ) : null}
 
           <Button
-            title={busy ? "Updating Password…" : "Update Password"}
+            title={busy ? dict.common.saving : dict.auth.verifyAndContinue}
             icon={busy ? undefined : ArrowRight}
             loading={busy}
             disabled={!token.trim() || !newPassword || !confirmPassword}
@@ -199,18 +202,18 @@ export function OTPScreen({ navigation, route }: any) {
           />
 
           <Button
-            title="Return to Sign In"
+            title={dict.auth.backToLogin}
             variant="secondary"
             onPress={() => navigation.navigate("Login")}
             style={{ marginTop: 12 }}
           />
-          {!!initialEmail && <Button title={cooldown ? `Resend in ${cooldown}s` : 'Resend code'} variant="secondary"
+          {!!initialEmail && <Button title={cooldown ? `${dict.auth.resendCode} (${cooldown}s)` : dict.auth.resendCode} variant="secondary"
             disabled={busy || cooldown > 0} style={{ marginTop: 12 }} onPress={async () => {
               setBusy(true); setError('');
               try {
                 const { data } = await apiClient.post('/email/request-code', { email: initialEmail, purpose: 'reset' });
                 setRequestId(data.request_id); setToken(''); setResendAt(Date.now() + data.resend_after * 1000);
-              } catch (e: any) { setError(e?.response?.data?.message || 'Unable to resend code. Try again.'); }
+              } catch (e: any) { setError(translateApiError(e?.response?.data?.message || dict.errors.serverError, dict)); }
               finally { setBusy(false); }
             }} />}
 
@@ -219,7 +222,9 @@ export function OTPScreen({ navigation, route }: any) {
             color="#808691"
             style={{ textAlign: "center", marginTop: 16, lineHeight: 17 }}
           >
-            Need a direct account reset? Your daycare administrator can also update your credentials from the center office.
+            {locale === "am"
+              ? "መለያዎን በቀጥታ ማደስ ይፈልጋሉ? የዴይኬር አስተዳዳሪዎ ከማዕከሉ ቢሮ የይለፍ ቃልዎን ሊያዘምንልዎ ይችላል።"
+              : "Need a direct account reset? Your daycare administrator can also update your credentials from the center office."}
           </Text>
         </Card>
       )}

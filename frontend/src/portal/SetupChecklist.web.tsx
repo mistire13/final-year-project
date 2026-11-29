@@ -1,8 +1,10 @@
 import React from 'react';
 import type { Dataset } from './model';
+import { useLanguage } from '../context/LanguageContext';
 import './journey.css';
 
 export interface SetupStep {
+  key: 'center' | 'caregivers' | 'rooms' | 'families' | 'assign' | 'duty';
   title: string;
   hint: string;
   done: boolean;
@@ -30,6 +32,7 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
 
   return [
     {
+      key: 'center',
       title: 'Confirm your center details',
       hint: 'Add your phone and address.',
       done: centerConfigured,
@@ -37,6 +40,7 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
       path: 'settings',
     },
     {
+      key: 'caregivers',
       title: 'Add your caregivers',
       hint: 'Create active staff accounts.',
       done: caregiversConfigured,
@@ -44,6 +48,7 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
       path: 'caregivers',
     },
     {
+      key: 'rooms',
       title: 'Create classrooms and assign leads',
       hint: 'Choose an active caregiver for every classroom.',
       done: classroomsConfigured,
@@ -51,6 +56,7 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
       path: 'groups',
     },
     {
+      key: 'families',
       title: 'Enroll children and link their families',
       hint: 'Add each child with a linked guardian.',
       done: familiesConfigured,
@@ -58,6 +64,7 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
       path: 'children',
     },
     {
+      key: 'assign',
       title: 'Assign children to classrooms and caregivers',
       hint: 'Check every active child’s assignment.',
       done: assignmentsConfigured,
@@ -65,6 +72,7 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
       path: 'children',
     },
     {
+      key: 'duty',
       title: 'Schedule attendance and pickup duty',
       hint: 'Assign check-in and pickup coverage.',
       done: dutiesConfigured,
@@ -75,7 +83,17 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
 }
 
 export default function SetupChecklist({ data }: { data: Dataset }) {
-  const steps = getSetupSteps(data);
+  const { dict, locale } = useLanguage();
+  const rawSteps = getSetupSteps(data);
+  const localizedByKey = {
+    center: { title: dict.setupChecklist.steps.centerTitle, hint: dict.setupChecklist.steps.centerHint },
+    caregivers: { title: dict.setupChecklist.steps.caregiversTitle, hint: dict.setupChecklist.steps.caregiversHint },
+    rooms: { title: dict.setupChecklist.steps.roomsTitle, hint: dict.setupChecklist.steps.roomsHint },
+    families: { title: dict.setupChecklist.steps.familiesTitle, hint: dict.setupChecklist.steps.familiesHint },
+    assign: { title: dict.setupChecklist.steps.assignTitle, hint: dict.setupChecklist.steps.assignHint },
+    duty: { title: dict.setupChecklist.steps.dutyTitle, hint: dict.setupChecklist.steps.dutyHint },
+  } as const;
+  const steps = rawSteps.map((s) => ({ ...s, ...localizedByKey[s.key] }));
   const count = steps.filter((s) => s.done).length;
   // Hide the onboarding checklist automatically once all center setup milestones are satisfied.
   if (count === steps.length) return null;
@@ -83,11 +101,11 @@ export default function SetupChecklist({ data }: { data: Dataset }) {
   return (
     <section className="journey j-panel" style={{ marginBottom: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-        <h2>Center setup</h2>
-        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--muted)' }}>{count} of {steps.length} complete</span>
+        <h2>{dict.setupChecklist.title}</h2>
+        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--muted)' }}>{count} {dict.setupChecklist.ofText} {steps.length} {dict.setupChecklist.completeLabel}</span>
       </div>
       <progress
-        aria-label="Daycare setup progress"
+        aria-label={dict.setupChecklist.title}
         value={count}
         max={steps.length}
         style={{ width: '100%', height: 8, accentColor: '#417b61', borderRadius: 4 }}
@@ -101,7 +119,7 @@ export default function SetupChecklist({ data }: { data: Dataset }) {
                 <small>{s.hint}</small>
               </span>
               <span className="j-checklist-action">
-                {s.done ? 'Complete' : s.available ? 'Continue →' : 'Next'}
+                {s.done ? dict.setupChecklist.completeLabel : s.available ? dict.setupChecklist.continueLabel : dict.setupChecklist.nextLabel}
               </span>
             </>
           );
@@ -118,7 +136,7 @@ export default function SetupChecklist({ data }: { data: Dataset }) {
       </ol>
       <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <a href="/admin/attendance" style={{ fontWeight: 600, color: 'var(--navy)', fontSize: 13 }}>
-          Open today’s attendance and pickups →
+          {locale === 'am' ? 'የዛሬውን መገኘትና መውጫ ይክፈቱ →' : 'Open today’s attendance and pickups →'}
         </a>
       </div>
     </section>

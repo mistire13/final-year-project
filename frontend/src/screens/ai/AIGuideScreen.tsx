@@ -22,42 +22,13 @@ import {
 import { artwork } from "../../theme/assets";
 import { useAuth } from "../../context/AuthContext";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { apiClient } from "../../api/client";
-const topics = [
-  {
-    title: "Activity Ideas",
-    Icon: Lightbulb,
-    color: "#E6EEFC",
-    prompt: "What is a simple activity we can do after daycare?",
-  },
-  {
-    title: "Meals",
-    Icon: ForkKnife,
-    color: "#FFF0C7",
-    prompt: "Can you suggest a simple meal idea?",
-  },
-  {
-    title: "Clothing",
-    Icon: TShirt,
-    color: "#FBE8D6",
-    prompt: "What should I pack for changing weather?",
-  },
-  {
-    title: "Daycare Prep",
-    Icon: Backpack,
-    color: "#EBEAED",
-    prompt: "What should I pack for daycare?",
-  },
-  {
-    title: "Routines",
-    Icon: Clock,
-    color: "#E6ECF8",
-    prompt: "How can we make morning routines easier?",
-  },
-];
+
 export function AIGuideScreen({ navigation, route }: any) {
   const { token, user } = useAuth();
   const { selectedChild } = useChild();
+  const { dict, locale } = useLanguage();
   const [input, setInput] = useState(route?.params?.initialPrompt || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -68,6 +39,23 @@ export function AIGuideScreen({ navigation, route }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const requestRevision = useRef(0);
   const requestBusy = useRef(false);
+
+  const topics =
+    locale === "am"
+      ? [
+          { title: "የጨዋታ ሀሳቦች", Icon: Lightbulb, color: "#E6EEFC", prompt: dict.aiGuide.starterPrompts[2] },
+          { title: "ምግብ እና መክሰስ", Icon: ForkKnife, color: "#FFF0C7", prompt: dict.aiGuide.starterPrompts[0] },
+          { title: "አለባበስ", Icon: TShirt, color: "#FBE8D6", prompt: "ለሚቀያየር የአየር ሁኔታ ምን ልብስ ላዘጋጅ?" },
+          { title: "የዴይኬር ዝግጅት", Icon: Backpack, color: "#EBEAED", prompt: dict.aiGuide.starterPrompts[1] },
+          { title: "የቀን ልምድ", Icon: Clock, color: "#E6ECF8", prompt: dict.aiGuide.starterPrompts[3] },
+        ]
+      : [
+          { title: "Activity Ideas", Icon: Lightbulb, color: "#E6EEFC", prompt: dict.aiGuide.starterPrompts[2] },
+          { title: "Meals", Icon: ForkKnife, color: "#FFF0C7", prompt: dict.aiGuide.starterPrompts[0] },
+          { title: "Clothing", Icon: TShirt, color: "#FBE8D6", prompt: "What should I pack for changing weather?" },
+          { title: "Daycare Prep", Icon: Backpack, color: "#EBEAED", prompt: dict.aiGuide.starterPrompts[1] },
+          { title: "Routines", Icon: Clock, color: "#E6ECF8", prompt: dict.aiGuide.starterPrompts[3] },
+        ];
 
   const loadHistory = async () => {
     if (!token) return;
@@ -127,13 +115,14 @@ export function AIGuideScreen({ navigation, route }: any) {
         const res = await apiClient.post("/ai/guide", {
           question: question.trim(),
           child_id: selectedChild?.id,
+          language: locale,
         });
         if (revision !== requestRevision.current) return;
         if (res.data.provider_connected !== undefined) setProviderStatus(res.data.provider_connected ? 'connected' : 'prepared');
         setMessages((m) => [...m, { mine: false, text: res.data.answer }]);
       }
     } catch {
-      if (revision === requestRevision.current) setError("Ankelba is unavailable right now. Please try again.");
+      if (revision === requestRevision.current) setError(dict.errors.serverError);
     } finally {
       if (revision === requestRevision.current) {
         requestBusy.current = false;
@@ -153,16 +142,16 @@ export function AIGuideScreen({ navigation, route }: any) {
         <View style={[s.row, { paddingVertical: 12, paddingHorizontal: 24, gap: 8 }]}>
           <IconButton
             icon={ArrowLeft}
-            label="Go back"
+            label={dict.common.back}
             onPress={() => navigation.goBack()}
             background="#F3F1F5"
           />
           <Text size={21} weight="medium" style={{ flex: 1, minWidth: 0 }}>
-            Ask Ankelba
+            {dict.aiGuide.title}
           </Text>
           <IconButton
             icon={ArrowsClockwise}
-            label="Refresh history"
+            label={dict.common.refresh}
             onPress={() => {
               setRefreshing(true);
               void loadHistory().finally(() => setRefreshing(false));
@@ -177,8 +166,8 @@ export function AIGuideScreen({ navigation, route }: any) {
       footer={
         <View style={s.inputWrap}>
           <TextInput
-            accessibilityLabel="Ask Ankelba"
-            placeholder="Ask Ankelba something…"
+            accessibilityLabel={dict.aiGuide.title}
+            placeholder={dict.aiGuide.inputPlaceholder}
             value={input}
             onChangeText={setInput}
             style={s.input}
@@ -186,7 +175,7 @@ export function AIGuideScreen({ navigation, route }: any) {
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Send question"
+            accessibilityLabel={dict.aiGuide.askButton}
             disabled={!input.trim() || busy}
             onPress={() => ask(input)}
             style={{
@@ -205,28 +194,30 @@ export function AIGuideScreen({ navigation, route }: any) {
       }
     >
       <Text color="#7D818B" size={13} style={{ marginBottom: 24 }}>
-        {providerStatus === 'connected' ? 'AI provider responded to your latest request.' : providerStatus === 'prepared' ? 'Prepared guidance is available while the AI provider is unavailable.' : 'General guidance for activities and routines. Provider availability is checked when you ask.'}
+        {dict.aiGuide.subtitle}
       </Text>
       <Card tint="#FAF8F9" style={{ padding: 24 }}>
         <View style={s.row}>
           <CaringBloom />
           <Text size={17} style={{ flex: 1 }}>
-            Hi {user?.name ? user.name.split(" ")[0] : "Parent"},{"\n"}How can I help you today?
+            {locale === "am"
+              ? `ሰላም ${user?.name ? user.name.split(" ")[0] : "ወላጅ"}፣\nዛሬ ምን ልርዳዎት?`
+              : `Hi ${user?.name ? user.name.split(" ")[0] : "Parent"},\nHow can I help you today?`}
           </Text>
         </View>
         <Text size={14} color="#6E7580" style={{ marginTop: 22 }}>
-          Ideas for activities, meals, routines, and little everyday moments.
+          {dict.aiGuide.subtitle}
         </Text>
       </Card>
       <Card style={{ marginTop: 20, padding: 16 }}>
         <View style={s.row}>
           <Avatar source={selectedChild?.photo_url?{uri:selectedChild.photo_url}:undefined} initials={selectedChild?.full_name ? selectedChild.full_name.slice(0, 2).toUpperCase() : "CH"} />
           <View style={{ marginLeft: 10 }}>
-            <Text size={10} color="#818690" style={{ letterSpacing: 1 }}>
-              GUIDANCE FOR
+            <Text size={10} color="#818690" style={{ letterSpacing: locale === "am" ? 0 : 1 }}>
+              {dict.home.selectedChild}
             </Text>
             <Text size={17} weight="medium">
-              {selectedChild?.full_name || "Enrolled Child"} · {selectedChild?.group_name || "Early Learning"}
+              {selectedChild?.full_name || dict.home.selectedChild}{selectedChild?.group_name ? ` · ${selectedChild.group_name}` : ""}
             </Text>
           </View>
         </View>
@@ -234,9 +225,9 @@ export function AIGuideScreen({ navigation, route }: any) {
       <Text
         size={13}
         color="#727985"
-        style={{ marginTop: 28, marginBottom: 14, letterSpacing: 1 }}
+        style={{ marginTop: 28, marginBottom: 14, letterSpacing: locale === "am" ? 0 : 1 }}
       >
-        WHAT CAN I HELP WITH?
+        {locale === "am" ? "ምን መጠየቅ ይፈልጋሉ?" : "WHAT CAN I HELP WITH?"}
       </Text>
       <View
         style={{
@@ -246,25 +237,25 @@ export function AIGuideScreen({ navigation, route }: any) {
           marginBottom: 24,
         }}
       >
-        {topics.map((t) => (
+        {topics.map((topic) => (
           <Pressable
-            key={t.title}
+            key={topic.title}
             accessibilityRole="button"
-            onPress={() => setInput(t.prompt)}
+            onPress={() => setInput(topic.prompt)}
             style={[
               s.row,
               {
                 paddingVertical: 10,
                 paddingHorizontal: 13,
                 borderRadius: 22,
-                backgroundColor: t.color,
+                backgroundColor: topic.color,
                 gap: 7,
               },
             ]}
           >
-            <t.Icon size={18} color="#4E6278" />
+            <topic.Icon size={18} color="#4E6278" />
             <Text size={13} color="#4E6278">
-              {t.title}
+              {topic.title}
             </Text>
           </Pressable>
         ))}
@@ -282,7 +273,7 @@ export function AIGuideScreen({ navigation, route }: any) {
             }}
           >
             <Text size={14}>
-              My daughter is 4. What simple activity can we do after daycare?
+              {dict.aiGuide.starterPrompts[0]}
             </Text>
           </View>
           <View
@@ -295,9 +286,9 @@ export function AIGuideScreen({ navigation, route }: any) {
             }}
           >
             <Text size={14} color="#526D89">
-              Example guidance: try a color-sorting game with safe household objects. Let your child
-              group them by color, then name each one. Keep it short and
-              playful.
+              {locale === "am"
+                ? "ምሳሌ፦ በቤት ውስጥ በትልልቅ የመጫወቻ እቃዎች ቀለም መለየትን አብረው ይጫወቱ። ልጅዎ ቀለሞቹን እየለየ ስማቸውን እንዲጠራ ይርዱት።"
+                : "Example guidance: try a color-sorting game with safe household objects. Let your child group them by color, then name each one. Keep it short and playful."}
             </Text>
           </View>
         </>
@@ -322,13 +313,12 @@ export function AIGuideScreen({ navigation, route }: any) {
       )}
       {busy && (
         <Text size={13} color="#7C8290">
-          Thinking…
+          {dict.common.loading}
         </Text>
       )}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Notice>
-        General guidance only. For medical, nutritional, or developmental
-        concerns, speak with a qualified professional.
+        {dict.aiGuide.disclaimer}
       </Notice>
     </Page>
   );

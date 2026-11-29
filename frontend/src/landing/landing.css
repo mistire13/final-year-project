@@ -53,7 +53,7 @@
 }
 
 :is(.ankelba-home-container, .landing-container) {
-  font-family: 'Quicksand', Quicksand_500Medium, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Quicksand', Quicksand_500Medium, 'Menbere', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--ankelba-cream-soft);
   color: var(--ankelba-navy);
   min-height: 100vh;

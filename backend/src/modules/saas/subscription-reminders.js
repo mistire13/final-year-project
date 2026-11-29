@@ -1,4 +1,5 @@
 'use strict';
+const { getMessages, fillTemplate, normalizeLanguage } = require('../../i18n/messages');
 
 function createReminderWorker({pool, transporter, from, portalUrl, logger = console}) {
   async function run() {
@@ -34,7 +35,7 @@ function createReminderWorker({pool, transporter, from, portalUrl, logger = cons
         // A renewal or cancellation between enqueue and send makes this notice stale.
         // Compare database timestamps directly: PostgreSQL retains microseconds
         // that would be lost if the period were round-tripped through JS Date.
-        const {rows: recipients} = await pool.query(`SELECT u.email,d.name FROM subscription_reminders r
+        const {rows: recipients} = await pool.query(`SELECT u.email,d.name,COALESCE(to_jsonb(u)->>'preferred_language','en') AS preferred_language FROM subscription_reminders r
           JOIN users u ON u.id=r.user_id AND u.daycare_id=r.daycare_id
           JOIN daycares d ON d.id=r.daycare_id
           WHERE r.id=$1 AND r.status='sending' AND r.attempts=$2 AND u.role_id=1 AND u.status='active' AND d.status='active'
@@ -44,9 +45,11 @@ function createReminderWorker({pool, transporter, from, portalUrl, logger = cons
           await pool.query("UPDATE subscription_reminders SET status='cancelled',lease_until=NULL WHERE id=$1 AND status='sending' AND attempts=$2",[reminder.id,reminder.attempts]);
           continue;
         }
-        const date = new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Addis_Ababa',dateStyle:'long'}).format(new Date(reminder.period_end));
-        await transporter.sendMail({from,to:recipients[0].email,subject:'Urgent: Your Ankelba subscription expires in 3 days',
-          text:`Urgent notice: Your Ankelba subscription for ${recipients[0].name} ends on ${date}. Sign in to review your subscription and complete your renewal to avoid service disruption: ${portalUrl}`});
+        const lang = normalizeLanguage(recipients[0].preferred_language);
+        const date = new Intl.DateTimeFormat(lang === 'am' ? 'am-ET' : 'en-GB',{timeZone:'Africa/Addis_Ababa',dateStyle:'long'}).format(new Date(reminder.period_end));
+        const emailCopy = getMessages(lang).email;
+        await transporter.sendMail({from,to:recipients[0].email,subject:emailCopy.subscriptionExpirySubject,
+          text:fillTemplate(emailCopy.subscriptionExpiryText,{daycareName:recipients[0].name,date,url:portalUrl})});
         await pool.query("UPDATE subscription_reminders SET status='sent',sent_at=NOW(),lease_until=NULL,last_error=NULL WHERE id=$1 AND status='sending' AND attempts=$2",[reminder.id,reminder.attempts]);
       } catch (error) {
         logger.error('Subscription reminder delivery failed', {reminder_id:reminder.id, error: String(error.message).slice(0,300)});

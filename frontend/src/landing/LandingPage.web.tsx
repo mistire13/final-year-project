@@ -7,6 +7,8 @@ import AppShowcase from "./AppShowcase.web";
 import LandingExperience from "./LandingExperience.web";
 import LandingFooter from "./LandingFooter.web";
 import PublicNavMenu from "./PublicNavMenu.web";
+import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
 
@@ -23,6 +25,7 @@ function NurseryBackdrop() {
 }
 
 export default function LandingPage() {
+  const { dict } = useLanguage();
   const reduce = useReducedMotion();
   const scrollRoot = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
@@ -90,19 +93,20 @@ export default function LandingPage() {
           <img src={logo} alt="Ankelba Emblem" className="ankelba-home-brand-logo" />
           <div className="ankelba-home-brand-text">
             <strong>Ankelba</strong>
-            <span>NURTURE • CONNECT • SAFEGUARD</span>
+            <span>{dict.landing.brandTagline}</span>
           </div>
         </a>
 
         <PublicNavMenu activePage="home" />
 
         <div className="ankelba-home-nav-actions">
+          <LanguageSwitcher variant="web-pill" />
           <a
             className="btn-pill btn-pill-secondary"
             href="/download"
-            title="Download Ankelba Android App for Parents"
+            title={dict.landing.downloadAppTitle}
           >
-            Download App
+            {dict.landing.downloadAppBtn}
           </a>
           <motion.button
             whileHover={reduce ? undefined : { y: -1 }}
@@ -111,7 +115,7 @@ export default function LandingPage() {
             className="btn-pill btn-pill-ghost"
             onClick={() => navigateTo("/admin/login")}
           >
-            Staff Sign In
+            {dict.landing.navPortal}
           </motion.button>
           <motion.button
             whileHover={reduce ? undefined : { y: -1 }}
@@ -120,7 +124,7 @@ export default function LandingPage() {
             className="btn-pill btn-pill-primary"
             onClick={() => openPricing()}
           >
-            Register Daycare <Icon name="arrow" size={16} />
+            {dict.landing.startTrialCta} <Icon name="arrow" size={16} />
           </motion.button>
         </div>
       </header>
@@ -133,11 +137,11 @@ export default function LandingPage() {
           transition={{ duration: 0.6, ease: "easeOut" as const }}
         >
           <h1 className="hero-title">
-            Big peace of mind.<br />
-            <span className="highlight">For their little world.</span>
+            {dict.landing.heroTitleLine1}<br />
+            <span className="highlight">{dict.landing.heroTitleLine2}</span>
           </h1>
           <p className="hero-subtitle">
-            Follow meals, naps and activities, message your daycare, and keep pickup details in one place.
+            {dict.landing.heroSubtitle}
           </p>
 
           <div className="hero-cta-group">
@@ -149,7 +153,7 @@ export default function LandingPage() {
               onClick={() => openPricing()}
               style={{ padding: "0.85rem 1.75rem", fontSize: "1rem" }}
             >
-              Register your daycare <Icon name="arrow" size={18} />
+              {dict.landing.startTrialCta} <Icon name="arrow" size={18} />
             </motion.button>
             <motion.button
               whileHover={reduce ? undefined : { y: -1 }}
@@ -161,7 +165,7 @@ export default function LandingPage() {
               }}
               style={{ padding: "0.85rem 1.5rem" }}
             >
-              See How It Works
+              {dict.landing.viewPricingCta}
             </motion.button>
           </div>
 
@@ -177,31 +181,31 @@ export default function LandingPage() {
         <NurseryBackdrop />
         <motion.div className="section-head" {...fadeIn}>
 
-          <h2 className="section-title">Keep records in one place</h2>
+          <h2 className="section-title">{dict.landing.keepRecordsTitle}</h2>
         </motion.div>
 
         <motion.div className="care-comparison" {...fadeIn}>
           <table>
-            <caption className="comparison-sr-only">How Ankelba supports everyday daycare routines compared with paper records</caption>
-            <thead><tr><th scope="col">Everyday care</th><th scope="col"><strong>Paper & phone calls</strong></th><th scope="col" className="comparison-better"><strong>With Ankelba</strong></th></tr></thead>
+            <caption className="comparison-sr-only">{dict.landing.keepRecordsTitle}</caption>
+            <thead><tr><th scope="col">{dict.landing.comparison.topicCol}</th><th scope="col"><strong>{dict.landing.comparison.beforeCol}</strong></th><th scope="col" className="comparison-better"><strong>{dict.landing.comparison.afterCol}</strong></th></tr></thead>
             <tbody>{[
-              { icon: "clock", label: "Attendance", before: "Sign-in sheets to fill out, file and find again.", after: "Check-in and checkout times, together in one clear record." },
-              { icon: "shield", label: "Pickup", before: "Guardian details scattered across forms and phone calls.", after: "Authorized guardian photos and details ready for staff to verify." },
-              { icon: "file", label: "Care fees", before: "Paper receipts and separate payment records to reconcile.", after: "Organized fee tracking and payment records for the daycare office." },
-              { icon: "heart", label: "Daily moments", before: "Families waiting until pickup to hear about meals, naps and play.", after: "Daily reports that bring families closer to their child’s day." },
-            ].map(item => <tr key={item.label}><th scope="row"><span className="comparison-topic"><Icon name={item.icon} size={19} />{item.label}</span></th><td><span className="comparison-mobile-label">Paper & phone calls</span><span className="comparison-cell"><span className="comparison-marker"><Icon name="close" size={14} /></span>{item.before}</span></td><td className="comparison-better"><span className="comparison-mobile-label">With Ankelba</span><span className="comparison-cell"><span className="comparison-marker"><Icon name="check" size={14} /></span>{item.after}</span></td></tr>)}</tbody>
+              { icon: "clock", label: dict.landing.comparison.attendanceLabel, before: dict.landing.comparison.attendanceBefore, after: dict.landing.comparison.attendanceAfter },
+              { icon: "shield", label: dict.landing.comparison.pickupLabel, before: dict.landing.comparison.pickupBefore, after: dict.landing.comparison.pickupAfter },
+              { icon: "file", label: dict.landing.comparison.feesLabel, before: dict.landing.comparison.feesBefore, after: dict.landing.comparison.feesAfter },
+              { icon: "heart", label: dict.landing.comparison.momentsLabel, before: dict.landing.comparison.momentsBefore, after: dict.landing.comparison.momentsAfter },
+            ].map(item => <tr key={item.label}><th scope="row"><span className="comparison-topic"><Icon name={item.icon} size={19} />{item.label}</span></th><td><span className="comparison-mobile-label">{dict.landing.comparison.beforeCol}</span><span className="comparison-cell"><span className="comparison-marker"><Icon name="close" size={14} /></span>{item.before}</span></td><td className="comparison-better"><span className="comparison-mobile-label">{dict.landing.comparison.afterCol}</span><span className="comparison-cell"><span className="comparison-marker"><Icon name="check" size={14} /></span>{item.after}</span></td></tr>)}</tbody>
           </table>
         </motion.div>
       </section>
 
       <section className="ankelba-home-faq" id="questions">
         <NurseryBackdrop />
-        <motion.div {...fadeIn}><h2 className="section-title">Common questions</h2></motion.div>
+        <motion.div {...fadeIn}><h2 className="section-title">{dict.landing.commonQuestionsTitle}</h2></motion.div>
         <div className="faq-list">{[
-          { question: "Who is Ankelba for?", answer: "Ankelba connects parents and guardians with caregivers and daycare administrators. Families use the parent app, while staff manage their responsibilities through the daycare portal." },
-          { question: "How do parents get connected?", answer: "Your daycare needs to be registered with Ankelba. Ask the daycare team about getting your parent account connected to your child’s profile, then sign in through the parent app." },
-          { question: "What can families follow during the day?", answer: "Caregivers can record meals, sleep, learning, play, mood and observations. Parents can review the reports shared by their daycare and use messages to keep the conversation going." },
-          { question: "How does a daycare get started?", answer: "Choose Standard or Plus, select a billing period, and confirm your payment. Then submit your daycare application for review and follow its progress on the application status page." },
+          { question: dict.landing.faqs.q1, answer: dict.landing.faqs.a1 },
+          { question: dict.landing.faqs.q2, answer: dict.landing.faqs.a2 },
+          { question: dict.landing.faqs.q3, answer: dict.landing.faqs.a3 },
+          { question: dict.landing.faqs.q4, answer: dict.landing.faqs.a4 },
         ].map(item => <details key={item.question}><summary>{item.question}<span aria-hidden="true">+</span></summary><p>{item.answer}</p></details>)}</div>
       </section>
       <LandingFooter

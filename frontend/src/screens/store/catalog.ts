@@ -1,4 +1,5 @@
 import { artwork } from "../../theme/assets";
+import { formatCurrencyETB, getActiveLocale } from "../../i18n";
 export const catalog = [
   {
     id: 2,
@@ -38,4 +39,4 @@ export const catalog = [
   },
 ];
 export const formatMoney = (value: number) =>
-  value.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ETB";
+  formatCurrencyETB(value, getActiveLocale());

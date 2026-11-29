@@ -57,6 +57,7 @@ import {
   BrandMark,
 } from "../../components/design/System";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 import {
   getMyChildren,
   updateChildProfile,
@@ -110,7 +111,7 @@ interface ContactEntry {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-function ageFromDOB(dob?: string) {
+function ageFromDOB(dob?: string, isAm = false) {
   if (!dob) return "";
   const parts = dob.trim().split("-");
   if (parts.length !== 3) return "";
@@ -132,11 +133,11 @@ function ageFromDOB(dob?: string) {
     years--;
     months += 12;
   }
-  if (years < 0) return "Invalid date (in the future)";
-  if (years === 0 && months <= 0) return "Newborn (< 1 month old)";
-  if (years === 0) return `${months} month${months !== 1 ? "s" : ""} old`;
-  if (months === 0) return `${years} year${years !== 1 ? "s" : ""} old`;
-  return `${years} yr${years !== 1 ? "s" : ""}, ${months} mo${months !== 1 ? "s" : ""} old`;
+  if (years < 0) return isAm ? "የተሳሳተ ቀን (ወደፊት ያለ ቀን)" : "Invalid date (in the future)";
+  if (years === 0 && months <= 0) return isAm ? "አራስ (< 1 ወር)" : "Newborn (< 1 month old)";
+  if (years === 0) return isAm ? `${months} ወር` : `${months} month${months !== 1 ? "s" : ""} old`;
+  if (months === 0) return isAm ? `${years} ዓመት` : `${years} year${years !== 1 ? "s" : ""} old`;
+  return isAm ? `${years} ዓመት ከ ${months} ወር` : `${years} yr${years !== 1 ? "s" : ""}, ${months} mo${months !== 1 ? "s" : ""} old`;
 }
 
 // ─── Sub-component: Small tag chip ───────────────────────────────────────────
@@ -209,6 +210,14 @@ function InlineField({
 
 // ─── Sub-component: Step Indicator ───────────────────────────────────────────
 function StepIndicator({ step, total }: { step: number; total: number }) {
+  const { dict } = useLanguage();
+  const stepNames = [
+    dict.staffMobile.wizardSteps.childParent,
+    dict.staffMobile.wizardSteps.allergies,
+    dict.staffMobile.wizardSteps.medical,
+    dict.staffMobile.wizardSteps.emergency,
+    dict.staffMobile.wizardSteps.careNotes,
+  ];
   const progress = step / total;
   const anim = useRef(new Animated.Value(progress)).current;
 
@@ -230,10 +239,10 @@ function StepIndicator({ step, total }: { step: number; total: number }) {
         }}
       >
         <Text size={12} color={TEXT_MUTED} weight="medium">
-          Step {step} of {total}
+          {step} / {total}
         </Text>
         <Text size={12} color={BRAND} weight="semibold">
-          {STEPS[step - 1].label}
+          {stepNames[step - 1] || STEPS[step - 1].label}
         </Text>
       </View>
       <View
@@ -262,6 +271,14 @@ function StepIndicator({ step, total }: { step: number; total: number }) {
 
 // ─── Sub-component: Step Header Card ─────────────────────────────────────────
 function StepHeader({ stepIndex }: { stepIndex: number }) {
+  const { dict } = useLanguage();
+  const stepNames = [
+    dict.staffMobile.wizardSteps.childParent,
+    dict.staffMobile.wizardSteps.allergies,
+    dict.staffMobile.wizardSteps.medical,
+    dict.staffMobile.wizardSteps.emergency,
+    dict.staffMobile.wizardSteps.careNotes,
+  ];
   const s = STEPS[stepIndex];
   const Icon = s.icon as any;
   return (
@@ -285,7 +302,7 @@ function StepHeader({ stepIndex }: { stepIndex: number }) {
         color={TEXT_DARK}
         style={{ textAlign: "center" }}
       >
-        {s.label}
+        {stepNames[stepIndex] || s.label}
       </Text>
     </View>
   );
@@ -310,17 +327,28 @@ function StepChildInfo({
   pickupAuthorized,
   setPickupAuthorized,
 }: any) {
-  const calculatedAge = ageFromDOB(dob);
+  const { locale, dict } = useLanguage();
+  const isAm = locale === "am";
+  const calculatedAge = ageFromDOB(dob, isAm);
   const selectedGroup = groups.find((g: GroupRecord) => g.id === groupId);
 
   const DOB_PRESETS = [
-    { label: "Infant (2026)", val: "2026-02-15" },
-    { label: "1 yr (2025)", val: "2025-04-10" },
-    { label: "2 yrs (2024)", val: "2024-05-12" },
-    { label: "3 yrs (2023)", val: "2023-03-20" },
-    { label: "4 yrs (2022)", val: "2022-07-15" },
-    { label: "5 yrs (2021)", val: "2021-09-01" },
+    { label: isAm ? "ጨቅላ (2026)" : "Infant (2026)", val: "2026-02-15" },
+    { label: isAm ? "1 ዓመት (2025)" : "1 yr (2025)", val: "2025-04-10" },
+    { label: isAm ? "2 ዓመት (2024)" : "2 yrs (2024)", val: "2024-05-12" },
+    { label: isAm ? "3 ዓመት (2023)" : "3 yrs (2023)", val: "2023-03-20" },
+    { label: isAm ? "4 ዓመት (2022)" : "4 yrs (2022)", val: "2022-07-15" },
+    { label: isAm ? "5 ዓመት (2021)" : "5 yrs (2021)", val: "2021-09-01" },
   ];
+
+  const RELATIONSHIP_LABELS: Record<string, string> = {
+    "Mother": isAm ? "እናት" : "Mother",
+    "Father": isAm ? "አባት" : "Father",
+    "Legal Guardian": isAm ? "ህጋዊ አሳዳጊ" : "Legal Guardian",
+    "Grandparent": isAm ? "አያት" : "Grandparent",
+    "Aunt / Uncle": isAm ? "አክስት / አጎት" : "Aunt / Uncle",
+    "Foster Parent": isAm ? "አሳዳጊ" : "Foster Parent",
+  };
 
   return (
     <View>
@@ -330,7 +358,9 @@ function StepChildInfo({
         color={TEXT_MUTED}
         style={{ textAlign: "center", marginBottom: 20, lineHeight: 22 }}
       >
-        Review your child’s details and your relationship. Your daycare manages the classroom assignment.
+        {isAm
+          ? "የልጅዎን መረጃ እና ከልጅዎ ጋር ያለዎትን ዝምድና ያረጋግጡ። የክፍል ምደባውን የዴይኬሩ አስተዳደር ያስተካክላል።"
+          : "Review your child’s details and your relationship. Your daycare manages the classroom assignment."}
       </Text>
 
       {/* ─── PARENT INFORMATION SECTION ─── */}
@@ -364,7 +394,7 @@ function StepChildInfo({
               <User size={18} color={BRAND} weight="bold" />
             </View>
             <Text size={15} weight="bold" color={TEXT_DARK}>
-              Parent / Guardian Information
+              {isAm ? "የወላጅ / አሳዳጊ መረጃ" : "Parent / Guardian Information"}
             </Text>
           </View>
           <View
@@ -376,16 +406,16 @@ function StepChildInfo({
             }}
           >
             <Text size={11} weight="semibold" color={BRAND}>
-              Account Linked
+              {isAm ? "መለያው ተያይዟል" : "Account Linked"}
             </Text>
           </View>
         </View>
 
         <InlineField
-          label="Your Full Name (Registered Parent)"
+          label={isAm ? "ሙሉ ስምዎ (የተመዘገበ ወላጅ)" : "Your Full Name (Registered Parent)"}
           value={parentName}
           onChangeText={setParentName}
-          placeholder="e.g. Jane Doe"
+          placeholder={isAm ? "ምሳሌ፦ ሰላም ታደሰ" : "e.g. Jane Doe"}
         />
 
         <View
@@ -398,21 +428,21 @@ function StepChildInfo({
           }}
         >
           <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
-            <Text size={12} color={TEXT_MUTED}>Email (Login Account):</Text>
+            <Text size={12} color={TEXT_MUTED}>{isAm ? "ኢሜይል (የመግቢያ መለያ)፦" : "Email (Login Account):"}</Text>
             <Text size={12} weight="semibold" color={TEXT_DARK}>
-              {user?.email || "Account email"}
+              {user?.email || (isAm ? "የመለያ ኢሜይል" : "Account email")}
             </Text>
           </View>
           <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
-            <Text size={12} color={TEXT_MUTED}>Account Role:</Text>
+            <Text size={12} color={TEXT_MUTED}>{isAm ? "የመለያ ድርሻ፦" : "Account Role:"}</Text>
             <Text size={12} weight="semibold" color={BRAND}>
-              Parent / Guardian
+              {isAm ? "ወላጅ / አሳዳጊ" : "Parent / Guardian"}
             </Text>
           </View>
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text size={12} color={TEXT_MUTED}>Account Status:</Text>
+            <Text size={12} color={TEXT_MUTED}>{isAm ? "የመለያ ሁኔታ፦" : "Account Status:"}</Text>
             <Text size={12} weight="semibold" color="#16A34A">
-              ● Active & Authorized
+              {isAm ? "● ንቁ እና የተፈቀደ" : "● Active & Authorized"}
             </Text>
           </View>
         </View>
@@ -449,7 +479,7 @@ function StepChildInfo({
               <Baby size={18} color="#2563EB" weight="bold" />
             </View>
             <Text size={15} weight="bold" color={TEXT_DARK}>
-              Child Profile & Identity
+              {isAm ? "የልጅ መገለጫ እና ማንነት" : "Child Profile & Identity"}
             </Text>
           </View>
           <View
@@ -461,24 +491,24 @@ function StepChildInfo({
             }}
           >
             <Text size={11} weight="semibold" color="#2563EB">
-              Required
+              {isAm ? "አስፈላጊ" : "Required"}
             </Text>
           </View>
         </View>
 
         {/* Child Full Name */}
         <InlineField
-          label="Child's Full Name *"
+          label={isAm ? "የልጅዎ ሙሉ ስም *" : "Child's Full Name *"}
           value={fullName}
           onChangeText={setFullName}
-          placeholder="e.g. Liya Hana"
+          placeholder={isAm ? "ምሳሌ፦ ሊያ ሃና" : "e.g. Liya Hana"}
         />
 
         {/* Date of Birth & Age */}
         <View style={{ marginBottom: 14 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
             <Text size={13} weight="semibold" color={TEXT_MUTED}>
-              Date of Birth (YYYY-MM-DD) *
+              {isAm ? "የትውልድ ቀን (YYYY-MM-DD) *" : "Date of Birth (YYYY-MM-DD) *"}
             </Text>
             {calculatedAge ? (
               <View
@@ -515,14 +545,14 @@ function StepChildInfo({
           {/* Quick DOB Presets */}
           <View style={{ marginTop: 8 }}>
             <Text size={11} color={TEXT_MUTED} style={{ marginBottom: 4 }}>
-              Quick age selection:
+              {isAm ? "ፈጣን የዕድሜ ምርጫ፦" : "Quick age selection:"}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {DOB_PRESETS.map((p) => {
                 const isSelected = dob === p.val;
                 return (
                   <Pressable
-                    key={p.label}
+                    key={p.val}
                     onPress={() => setDob(p.val)}
                     style={{
                       paddingHorizontal: 9,
@@ -554,12 +584,12 @@ function StepChildInfo({
           color={TEXT_MUTED}
           style={{ marginBottom: 8 }}
         >
-          Gender *
+          {isAm ? "ጾታ *" : "Gender *"}
         </Text>
         <View style={{ flexDirection: "row", gap: 10, marginBottom: 16 }}>
           {[
-            { val: "female", label: "Female" },
-            { val: "male", label: "Male" },
+            { val: "female", label: isAm ? "ሴት" : "Female" },
+            { val: "male", label: isAm ? "ወንድ" : "Male" },
           ].map((g) => {
             const active = gender?.toLowerCase() === g.val;
             return (
@@ -596,7 +626,7 @@ function StepChildInfo({
             color={TEXT_MUTED}
             style={{ marginBottom: 8 }}
           >
-            Classroom assignment (managed by daycare)
+            {isAm ? "የክፍል ምደባ (በዴይኬሩ የሚተዳደር)" : "Classroom assignment (managed by daycare)"}
           </Text>
           <View
             style={{
@@ -636,7 +666,7 @@ function StepChildInfo({
               );
             })}
           </View>
-          <Text size={12} color={TEXT_MUTED}>Contact the office to request a classroom change.</Text>
+          <Text size={12} color={TEXT_MUTED}>{isAm ? "የክፍል ለውጥ ለመጠየቅ ቢሮውን ያነጋግሩ።" : "Contact the office to request a classroom change."}</Text>
         </View>
       </View>
 
@@ -671,7 +701,7 @@ function StepChildInfo({
               <Users size={18} color="#7C3AED" weight="bold" />
             </View>
             <Text size={15} weight="bold" color={TEXT_DARK}>
-              Relationship & Pickup Authorization
+              {isAm ? "ዝምድና እና የመውሰድ ፍቃድ" : "Relationship & Pickup Authorization"}
             </Text>
           </View>
           <View
@@ -683,7 +713,7 @@ function StepChildInfo({
             }}
           >
             <Text size={11} weight="semibold" color="#7C3AED">
-              Safety & Release
+              {isAm ? "ደህንነት እና ርክክብ" : "Safety & Release"}
             </Text>
           </View>
         </View>
@@ -695,7 +725,7 @@ function StepChildInfo({
           color={TEXT_MUTED}
           style={{ marginBottom: 8 }}
         >
-          Your Relationship to Child *
+          {isAm ? "ከልጁ ጋር ያለዎት ዝምድና *" : "Your Relationship to Child *"}
         </Text>
         <View
           style={{
@@ -725,7 +755,7 @@ function StepChildInfo({
                   weight={active ? "bold" : "medium"}
                   color={active ? BRAND : TEXT_DARK}
                 >
-                  {rel}
+                  {RELATIONSHIP_LABELS[rel] || rel}
                 </Text>
               </Pressable>
             );
@@ -735,7 +765,7 @@ function StepChildInfo({
         {/* Pickup Authorization Card */}
         <Pressable
           disabled
-          accessibilityLabel="Pickup approval is managed by daycare administration"
+          accessibilityLabel={isAm ? "የመውሰድ ፍቃድ በዴይኬሩ አስተዳደር ይተዳደራል" : "Pickup approval is managed by daycare administration"}
           style={{
             backgroundColor: pickupAuthorized ? "#F0FDF4" : "#FFFBEB",
             borderRadius: 12,
@@ -765,14 +795,16 @@ function StepChildInfo({
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <Text size={13} weight="bold" color={pickupAuthorized ? "#166534" : "#92400E"}>
-                Authorized for Daycare Pickup
+                {isAm ? "ልጅን ከዴይኬር ለመውሰድ የተፈቀደ" : "Authorized for Daycare Pickup"}
               </Text>
               <Text size={11} weight="bold" color={pickupAuthorized ? "#16A34A" : "#D97706"}>
-                {pickupAuthorized ? "AUTHORIZED" : "NOT AUTHORIZED"}
+                {pickupAuthorized ? (isAm ? "የተፈቀደ" : "AUTHORIZED") : (isAm ? "ያልተፈቀደ" : "NOT AUTHORIZED")}
               </Text>
             </View>
             <Text size={12} color={pickupAuthorized ? "#15803D" : "#B45309"} style={{ marginTop: 4, lineHeight: 17 }}>
-              This is the daycare's recorded approval status. Contact administration to request a change; this care form cannot grant pickup permission.
+              {isAm
+                ? "ይህ በዴይኬሩ የተመዘገበው የፍቃድ ሁኔታ ነው። ለውጥ ለመጠየቅ አስተዳደሩን ያነጋግሩ፤ ይህ ቅጽ የመውሰድ ፍቃድ አይሰጥም።"
+                : "This is the daycare's recorded approval status. Contact administration to request a change; this care form cannot grant pickup permission."}
             </Text>
           </View>
         </Pressable>
@@ -790,17 +822,17 @@ function StepChildInfo({
         }}
       >
         <Text size={12} weight="bold" color={BRAND} style={{ marginBottom: 6 }}>
-          ● Live Verification Preview:
+          {isAm ? "● ቀጥታ የማረጋገጫ ቅድመ እይታ፦" : "● Live Verification Preview:"}
         </Text>
         <Text size={13} weight="semibold" color={TEXT_DARK}>
-          {fullName ? fullName : "Child (Pending Name)"}
+          {fullName ? fullName : (isAm ? "ልጅ (ስም በመጠባበቅ ላይ)" : "Child (Pending Name)")}
           {calculatedAge ? ` • ${calculatedAge}` : ""}
-          {gender ? ` • ${gender.charAt(0).toUpperCase() + gender.slice(1)}` : ""}
+          {gender ? ` • ${gender === "female" ? (isAm ? "ሴት" : "Female") : gender === "male" ? (isAm ? "ወንድ" : "Male") : gender}` : ""}
         </Text>
         <Text size={12} color={TEXT_MUTED} style={{ marginTop: 2 }}>
-          Classroom: <Text weight="semibold" color={TEXT_DARK}>{selectedGroup?.name || "None Selected"}</Text> •
-          Guardian: <Text weight="semibold" color={TEXT_DARK}>{parentName || user?.name || "Parent"} ({relationship})</Text> •
-          Pickup: <Text weight="semibold" color={pickupAuthorized ? "#16A34A" : "#D97706"}>{pickupAuthorized ? "Authorized" : "Pending"}</Text>
+          {isAm ? "ክፍል፦ " : "Classroom: "}<Text weight="semibold" color={TEXT_DARK}>{selectedGroup?.name || (isAm ? "አልተመረጠም" : "None Selected")}</Text> •{" "}
+          {isAm ? "አሳዳጊ፦ " : "Guardian: "}<Text weight="semibold" color={TEXT_DARK}>{parentName || user?.name || (isAm ? "ወላጅ" : "Parent")} ({RELATIONSHIP_LABELS[relationship] || relationship})</Text> •{" "}
+          {isAm ? "መውሰድ፦ " : "Pickup: "}<Text weight="semibold" color={pickupAuthorized ? "#16A34A" : "#D97706"}>{pickupAuthorized ? (isAm ? "የተፈቀደ" : "Authorized") : dict.common.status.pending}</Text>
         </Text>
       </View>
     </View>
@@ -809,22 +841,22 @@ function StepChildInfo({
 
 // ─── STEP 2: Food & Allergies ─────────────────────────────────────────────────
 const COMMON_ALLERGENS = [
-  { label: "Peanuts (Groundnuts)", category: "Nuts & Legumes" },
-  { label: "Tree Nuts (Almonds, Cashews, Walnuts)", category: "Nuts & Legumes" },
-  { label: "Cow's Milk & Dairy (Lactose)", category: "Dairy & Eggs" },
-  { label: "Eggs & Egg Products", category: "Dairy & Eggs" },
-  { label: "Wheat & Gluten", category: "Grains & Cereals" },
-  { label: "Soy & Soybeans", category: "Nuts & Legumes" },
-  { label: "Fish (Tilapia, Tuna, Salmon)", category: "Seafood" },
-  { label: "Shellfish (Shrimp, Crab, Prawns)", category: "Seafood" },
-  { label: "Sesame & Tahini", category: "Seeds & Grains" },
-  { label: "Fava Beans (Bakela / G6PD)", category: "Legumes" },
-  { label: "Honey", category: "Sweeteners" },
-  { label: "Strawberries & Berries", category: "Fruits & Veggies" },
-  { label: "Citrus (Oranges, Lemons)", category: "Fruits & Veggies" },
-  { label: "Corn / Maize", category: "Grains & Cereals" },
-  { label: "Chocolate / Cocoa", category: "Sweeteners" },
-  { label: "Tomatoes", category: "Fruits & Veggies" },
+  { label: "Peanuts (Groundnuts)", labelAm: "ኦቾሎኒ", category: "Nuts & Legumes", categoryAm: "ለውዝ እና ጥራጥሬ" },
+  { label: "Tree Nuts (Almonds, Cashews, Walnuts)", labelAm: "የዛፍ ለውዝ (አልሞንድ፣ ካሽው፣ ዎልነት)", category: "Nuts & Legumes", categoryAm: "ለውዝ እና ጥራጥሬ" },
+  { label: "Cow's Milk & Dairy (Lactose)", labelAm: "የላም ወተት እና የወተት ተዋጽኦ", category: "Dairy & Eggs", categoryAm: "ወተት እና እንቁላል" },
+  { label: "Eggs & Egg Products", labelAm: "እንቁላል እና የእንቁላል ምርቶች", category: "Dairy & Eggs", categoryAm: "ወተት እና እንቁላል" },
+  { label: "Wheat & Gluten", labelAm: "ስንዴ እና ግሉተን", category: "Grains & Cereals", categoryAm: "እህል" },
+  { label: "Soy & Soybeans", labelAm: "አኩሪ አተር", category: "Nuts & Legumes", categoryAm: "ለውዝ እና ጥራጥሬ" },
+  { label: "Fish (Tilapia, Tuna, Salmon)", labelAm: "ዓሳ", category: "Seafood", categoryAm: "የባህር ምግብ" },
+  { label: "Shellfish (Shrimp, Crab, Prawns)", labelAm: "ሼልፊሽ (ሽሪምፕ፣ ክራብ)", category: "Seafood", categoryAm: "የባህር ምግብ" },
+  { label: "Sesame & Tahini", labelAm: "ሰሊጥ", category: "Seeds & Grains", categoryAm: "ቅባት እህል" },
+  { label: "Fava Beans (Bakela / G6PD)", labelAm: "ባቄላ (G6PD)", category: "Legumes", categoryAm: "ጥራጥሬ" },
+  { label: "Honey", labelAm: "ማር", category: "Sweeteners", categoryAm: "ጣፋጭ ምግብ" },
+  { label: "Strawberries & Berries", labelAm: "እንጆሪ እና ቤሪዎች", category: "Fruits & Veggies", categoryAm: "ፍራፍሬ እና አትክልት" },
+  { label: "Citrus (Oranges, Lemons)", labelAm: "ሲትረስ (ብርቱካን፣ ሎሚ)", category: "Fruits & Veggies", categoryAm: "ፍራፍሬ እና አትክልት" },
+  { label: "Corn / Maize", labelAm: "በቆሎ", category: "Grains & Cereals", categoryAm: "እህል" },
+  { label: "Chocolate / Cocoa", labelAm: "ቸኮሌት / ካካዎ", category: "Sweeteners", categoryAm: "ጣፋጭ ምግብ" },
+  { label: "Tomatoes", labelAm: "ቲማቲም", category: "Fruits & Veggies", categoryAm: "ፍራፍሬ እና አትክልት" },
 ];
 
 function StepAllergies({
@@ -833,6 +865,8 @@ function StepAllergies({
   dietNotes,
   setDietNotes,
 }: any) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [customInput, setCustomInput] = useState("");
@@ -873,8 +907,17 @@ function StepAllergies({
 
   const filteredAllergens = COMMON_ALLERGENS.filter((item) =>
     item.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    item.category.toLowerCase().includes(searchQuery.toLowerCase())
+    item.labelAm.includes(searchQuery) ||
+    item.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    item.categoryAm.includes(searchQuery)
   );
+
+  const allergenDisplayText = (stored: string) => {
+    const found = COMMON_ALLERGENS.find((c) => c.label.toLowerCase() === stored.toLowerCase());
+    if (found) return isAm ? found.labelAm : found.label;
+    if (stored === "No Known Allergies") return isAm ? "የታወቀ አለርጂ የለም" : "No Known Allergies";
+    return stored;
+  };
 
   return (
     <View>
@@ -884,8 +927,9 @@ function StepAllergies({
         color={TEXT_MUTED}
         style={{ textAlign: "center", marginBottom: 20, lineHeight: 22 }}
       >
-        Select your child’s food allergies from the dropdown list or add custom items.
-        These notes are shared with your daycare team. Contact the team directly about meal safety or changes to your child’s allergies.
+        {isAm
+          ? "የልጅዎን የምግብ አለርጂዎች ከዝርዝሩ ይምረጡ ወይም ሌላ ካለ ይጨምሩ። ይህ መረጃ ለዴይኬር ቡድንዎ ይጋራል። ስለ ምግብ ደህንነት ወይም ለውጦች ቡድኑን በቀጥታ ያነጋግሩ።"
+          : "Select your child’s food allergies from the dropdown list or add custom items. These notes are shared with your daycare team. Contact the team directly about meal safety or changes to your child’s allergies."}
       </Text>
 
       {/* ─── ALLERGEN DROPDOWN SELECTOR ─── */}
@@ -896,7 +940,7 @@ function StepAllergies({
           color={TEXT_MUTED}
           style={{ marginBottom: 6 }}
         >
-          Select Food Allergens (Dropdown List)
+          {isAm ? "የምግብ አለርጂዎችን ይምረጡ (ዝርዝር)" : "Select Food Allergens (Dropdown List)"}
         </Text>
 
         {/* Dropdown Header Trigger */}
@@ -938,8 +982,10 @@ function StepAllergies({
               weight={allergies.length > 0 ? "semibold" : "regular"}
             >
               {allergies.length > 0
-                ? `${allergies.length} food allergen${allergies.length !== 1 ? "s" : ""} selected — Tap to edit`
-                : "Choose a food from allergen list…"}
+                ? (isAm
+                    ? `${allergies.length} የምግብ አለርጂ ተመርጧል — ለማስተካከል ይንኩ`
+                    : `${allergies.length} food allergen${allergies.length !== 1 ? "s" : ""} selected — Tap to edit`)
+                : (isAm ? "ከዝርዝሩ የምግብ አለርጂ ይምረጡ…" : "Choose a food from allergen list…")}
             </Text>
           </View>
           {dropdownOpen ? (
@@ -981,7 +1027,7 @@ function StepAllergies({
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Search food (e.g. Milk, Peanut, Egg, Wheat)…"
+                placeholder={isAm ? "ምግብ ይፈልጉ (ምሳሌ፦ ወተት፣ ኦቾሎኒ፣ እንቁላል)…" : "Search food (e.g. Milk, Peanut, Egg, Wheat)…"}
                 placeholderTextColor="#A0AEA6"
                 style={{
                   flex: 1,
@@ -1031,10 +1077,10 @@ function StepAllergies({
                           weight={checked ? "bold" : "medium"}
                           color={checked ? BRAND : TEXT_DARK}
                         >
-                          {item.label}
+                          {isAm ? item.labelAm : item.label}
                         </Text>
                         <Text size={10} color={TEXT_MUTED}>
-                          {item.category}
+                          {isAm ? item.categoryAm : item.category}
                         </Text>
                       </View>
                     </View>
@@ -1059,11 +1105,11 @@ function StepAllergies({
               {filteredAllergens.length === 0 && (
                 <View style={{ paddingVertical: 12, alignItems: "center" }}>
                   <Text size={13} color={TEXT_MUTED}>
-                    No matching food found in standard list.
+                    {isAm ? "በመደበኛው ዝርዝር ውስጥ የሚዛመድ ምግብ አልተገኘም።" : "No matching food found in standard list."}
                   </Text>
                   {searchQuery.trim() ? (
                     <Button
-                      title={`+ Add "${searchQuery.trim()}"`}
+                      title={isAm ? `+ "${searchQuery.trim()}" ጨምር` : `+ Add "${searchQuery.trim()}"`}
                       variant="secondary"
                       onPress={() => {
                         toggleAllergen(searchQuery.trim());
@@ -1090,11 +1136,11 @@ function StepAllergies({
             >
               <Pressable onPress={setNoAllergies}>
                 <Text size={12} color={BRAND} weight="semibold">
-                  Clear All / None
+                  {isAm ? "ሁሉንም አጽዳ / የለም" : "Clear All / None"}
                 </Text>
               </Pressable>
               <Button
-                title="Done Selecting"
+                title={isAm ? "ምርጫው አልቋል" : "Done Selecting"}
                 variant="primary"
                 onPress={() => setDropdownOpen(false)}
                 style={{ minHeight: 34, paddingHorizontal: 14 }}
@@ -1108,12 +1154,12 @@ function StepAllergies({
       <View style={{ marginBottom: 18 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           <Text size={13} weight="semibold" color={TEXT_MUTED}>
-            Active Allergens for Your Child ({allergies.length})
+            {isAm ? `የተመረጡ የልጅዎ አለርጂዎች (${allergies.length})` : `Active Allergens for Your Child (${allergies.length})`}
           </Text>
           {allergies.length > 0 ? (
             <Pressable onPress={() => setAllergies([])}>
               <Text size={11} color={DANGER} weight="semibold">
-                Remove All
+                {isAm ? "ሁሉንም አስወግድ" : "Remove All"}
               </Text>
             </Pressable>
           ) : null}
@@ -1124,7 +1170,7 @@ function StepAllergies({
             {allergies.map((a: AllergyEntry) => (
               <Chip
                 key={a.id}
-                label={a.text}
+                label={allergenDisplayText(a.text)}
                 onRemove={() =>
                   setAllergies((p: AllergyEntry[]) => p.filter((x) => x.id !== a.id))
                 }
@@ -1145,7 +1191,7 @@ function StepAllergies({
             }}
           >
             <Text size={12} color={TEXT_MUTED}>
-              No food allergies currently selected.
+              {isAm ? "ምንም የምግብ አለርጂ አልተመረጠም።" : "No food allergies currently selected."}
             </Text>
             <Pressable
               onPress={() =>
@@ -1159,7 +1205,7 @@ function StepAllergies({
               }}
             >
               <Text size={11} color={BRAND} weight="bold">
-                ✓ Mark "No Known Allergies"
+                {isAm ? "✓ \"የታወቀ አለርጂ የለም\" ምልክት አድርግ" : "✓ Mark \"No Known Allergies\""}
               </Text>
             </Pressable>
           </View>
@@ -1174,13 +1220,13 @@ function StepAllergies({
           color={TEXT_MUTED}
           style={{ marginBottom: 6 }}
         >
-          Or Add Any Other Specific Food:
+          {isAm ? "ወይም ሌላ የተለየ ምግብ ይጨምሩ፦" : "Or Add Any Other Specific Food:"}
         </Text>
         <View style={{ flexDirection: "row", gap: 10 }}>
           <TextInput
             value={customInput}
             onChangeText={setCustomInput}
-            placeholder="Type other food (e.g. Mango, Mustard, Food Dye)…"
+            placeholder={isAm ? "ሌላ ምግብ ይጻፉ (ምሳሌ፦ ማንጎ፣ ሰናፍጭ)…" : "Type other food (e.g. Mango, Mustard, Food Dye)…"}
             placeholderTextColor="#A0AEA6"
             onSubmitEditing={addCustomAllergy}
             returnKeyType="done"
@@ -1197,7 +1243,7 @@ function StepAllergies({
             }}
           />
           <Button
-            title="Add Food"
+            title={isAm ? "ምግብ ጨምር" : "Add Food"}
             variant="secondary"
             onPress={addCustomAllergy}
             style={{ minHeight: 44, paddingHorizontal: 16 }}
@@ -1207,10 +1253,10 @@ function StepAllergies({
 
       {/* ─── DIETARY PREFERENCES & NOTES ─── */}
       <InlineField
-        label="Dietary Preferences & Meal Instructions"
+        label={isAm ? "የአመጋገብ ምርጫዎች እና መመሪያዎች" : "Dietary Preferences & Meal Instructions"}
         value={dietNotes}
         onChangeText={setDietNotes}
-        placeholder="e.g. Vegetarian, Halal, Kosher, avoid artificial food coloring, cut grapes in half…"
+        placeholder={isAm ? "ምሳሌ፦ የጾም ምግብ፣ ሃላል፣ ፍራፍሬው ተቆርጦ ይሰጥ…" : "e.g. Vegetarian, Halal, Kosher, avoid artificial food coloring, cut grapes in half…"}
         multiline
       />
     </View>
@@ -1224,6 +1270,8 @@ function StepMedical({
   conditions,
   setConditions,
 }: any) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const [name, setName] = useState("");
   const [dosage, setDosage] = useState("");
   const [schedule, setSchedule] = useState("");
@@ -1252,8 +1300,9 @@ function StepMedical({
         color={TEXT_MUTED}
         style={{ textAlign: "center", marginBottom: 24, lineHeight: 22 }}
       >
-        Provide any prescription medicines to be administered, alongside chronic
-        conditions or medical alerts.
+        {isAm
+          ? "ልጅዎ የሚወስዳቸውን በሐኪም የታዘዙ መድሃኒቶች፣ ቀጣይነት ያላቸው የጤና ሁኔታዎች ወይም የሕክምና ማስታወሻዎች ያስገቡ።"
+          : "Provide any prescription medicines to be administered, alongside chronic conditions or medical alerts."}
       </Text>
 
       <Text
@@ -1262,7 +1311,7 @@ function StepMedical({
         color={TEXT_MUTED}
         style={{ marginBottom: 8 }}
       >
-        Prescription Medications
+        {isAm ? "በሐኪም የታዘዙ መድሃኒቶች" : "Prescription Medications"}
       </Text>
       {medications.map((m: MedEntry) => (
         <View
@@ -1284,12 +1333,12 @@ function StepMedical({
             </Text>
             {m.dosage ? (
               <Text size={12} color={TEXT_MUTED}>
-                Dosage: {m.dosage}
+                {isAm ? `መጠን፦ ${m.dosage}` : `Dosage: ${m.dosage}`}
               </Text>
             ) : null}
             {m.schedule ? (
               <Text size={12} color={TEXT_MUTED}>
-                When: {m.schedule}
+                {isAm ? `የሚሰጥበት ሰዓት፦ ${m.schedule}` : `When: ${m.schedule}`}
               </Text>
             ) : null}
           </View>
@@ -1319,28 +1368,28 @@ function StepMedical({
           color={TEXT_DARK}
           style={{ marginBottom: 12 }}
         >
-          Add Medication
+          {isAm ? "መድሃኒት ጨምር" : "Add Medication"}
         </Text>
         <InlineField
-          label="Medication Name"
+          label={isAm ? "የመድሃኒቱ ስም" : "Medication Name"}
           value={name}
           onChangeText={setName}
-          placeholder="e.g. Amoxicillin, Ventolin"
+          placeholder={isAm ? "ምሳሌ፦ Amoxicillin, Ventolin" : "e.g. Amoxicillin, Ventolin"}
         />
         <InlineField
-          label="Dosage"
+          label={isAm ? "መጠን" : "Dosage"}
           value={dosage}
           onChangeText={setDosage}
-          placeholder="e.g. 5ml, 1 puff"
+          placeholder={isAm ? "ምሳሌ፦ 5ml፣ 1 puff" : "e.g. 5ml, 1 puff"}
         />
         <InlineField
-          label="Schedule / Timing"
+          label={isAm ? "የሚሰጥበት ሰዓት" : "Schedule / Timing"}
           value={schedule}
           onChangeText={setSchedule}
-          placeholder="e.g. 12:30 PM after lunch"
+          placeholder={isAm ? "ምሳሌ፦ ከምሳ በኋላ ከቀኑ 6:30" : "e.g. 12:30 PM after lunch"}
         />
         <Button
-          title="Add Medication"
+          title={isAm ? "መድሃኒት ጨምር" : "Add Medication"}
           variant="secondary"
           onPress={addMed}
           style={{ marginTop: 6 }}
@@ -1348,10 +1397,10 @@ function StepMedical({
       </View>
 
       <InlineField
-        label="Medical Conditions & Health Notes"
+        label={isAm ? "የጤና ሁኔታዎች እና ማስታወሻዎች" : "Medical Conditions & Health Notes"}
         value={conditions}
         onChangeText={setConditions}
-        placeholder="e.g. Mild asthma (keep inhaler in bag), prone to ear infections…"
+        placeholder={isAm ? "ምሳሌ፦ ቀላል አስም (መተንፈሻውን በቦርሳው ውስጥ ያስቀምጡ)…" : "e.g. Mild asthma (keep inhaler in bag), prone to ear infections…"}
         multiline
       />
     </View>
@@ -1360,6 +1409,8 @@ function StepMedical({
 
 // ─── STEP 4: Emergency Contacts ───────────────────────────────────────────────
 function StepEmergency({ contacts, setContacts }: any) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const addContact = () => {
     if (contacts.length >= 3) return;
     setContacts((prev: ContactEntry[]) => [
@@ -1386,7 +1437,9 @@ function StepEmergency({ contacts, setContacts }: any) {
         color={TEXT_MUTED}
         style={{ textAlign: "center", marginBottom: 24, lineHeight: 22 }}
       >
-        Provide emergency contact details for your daycare team. Add another trusted adult who can be reached when you are unavailable.
+        {isAm
+          ? "ለዴይኬር ቡድንዎ የአደጋ ጊዜ መገናኛ ሰው መረጃ ይስጡ። እርስዎ ካልተገኙ ሊደወልለት የሚችል ታማኝ ሰው ይጨምሩ።"
+          : "Provide emergency contact details for your daycare team. Add another trusted adult who can be reached when you are unavailable."}
       </Text>
 
       {contacts.map((c: ContactEntry, idx: number) => (
@@ -1410,7 +1463,7 @@ function StepEmergency({ contacts, setContacts }: any) {
             }}
           >
             <Text size={14} weight="bold" color={TEXT_DARK}>
-              Contact #{idx + 1}
+              {isAm ? `የአደጋ ጊዜ ተጠሪ #${idx + 1}` : `Contact #${idx + 1}`}
             </Text>
             {contacts.length > 1 ? (
               <Pressable onPress={() => removeContact(c.id)}>
@@ -1419,19 +1472,19 @@ function StepEmergency({ contacts, setContacts }: any) {
             ) : null}
           </View>
           <InlineField
-            label="Full Name *"
+            label={isAm ? "ሙሉ ስም *" : "Full Name *"}
             value={c.name}
             onChangeText={(v: string) => updateContact(c.id, "name", v)}
-            placeholder="e.g. Kebede Alemu"
+            placeholder={isAm ? "ምሳሌ፦ ከበደ አለሙ" : "e.g. Kebede Alemu"}
           />
           <InlineField
-            label="Relationship *"
+            label={isAm ? "ዝምድና *" : "Relationship *"}
             value={c.relationship}
             onChangeText={(v: string) => updateContact(c.id, "relationship", v)}
-            placeholder="e.g. Father, Aunt, Neighbor"
+            placeholder={isAm ? "ምሳሌ፦ አባት፣ አክስት፣ ጎረቤት" : "e.g. Father, Aunt, Neighbor"}
           />
           <InlineField
-            label="Phone Number *"
+            label={isAm ? "ስልክ ቁጥር *" : "Phone Number *"}
             value={c.phone}
             onChangeText={(v: string) => updateContact(c.id, "phone", v)}
             placeholder="+251 91 123 4567"
@@ -1442,7 +1495,7 @@ function StepEmergency({ contacts, setContacts }: any) {
 
       {contacts.length < 3 ? (
         <Button
-          title="Add Another Contact"
+          title={isAm ? "ሌላ ተጠሪ ጨምር" : "Add Another Contact"}
           variant="secondary"
           icon={Plus}
           onPress={addContact}
@@ -1464,6 +1517,8 @@ function StepCareNotes({
   extraNotes,
   setExtraNotes,
 }: any) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   return (
     <View>
       <StepHeader stepIndex={4} />
@@ -1472,39 +1527,40 @@ function StepCareNotes({
         color={TEXT_MUTED}
         style={{ textAlign: "center", marginBottom: 24, lineHeight: 22 }}
       >
-        Share details about your child’s daily routine, favorite comfort items,
-        and habits to help caregivers keep them happy and calm.
+        {isAm
+          ? "ተንከባካቢዎች ልጅዎን ደስተኛና የተረጋጋ እንዲያደርጉ የዕለት እንቅልፍ ልማዱን፣ የሚወዳቸውን ነገሮች እና ልምዶቹን ያጋሩ።"
+          : "Share details about your child’s daily routine, favorite comfort items, and habits to help caregivers keep them happy and calm."}
       </Text>
 
       <InlineField
-        label="Nap & Sleep Routine"
+        label={isAm ? "የእንቅልፍ እና የእረፍት ልማድ" : "Nap & Sleep Routine"}
         value={napRoutine}
         onChangeText={setNapRoutine}
-        placeholder="e.g. Usually naps at 1:00 PM for 1.5 hours with soft music…"
+        placeholder={isAm ? "ምሳሌ፦ ብዙ ጊዜ ከሰዓት 7:00 ለ1.5 ሰዓት ይተኛል…" : "e.g. Usually naps at 1:00 PM for 1.5 hours with soft music…"}
         multiline
       />
 
       <InlineField
-        label="Comfort Items & Soothing"
+        label={isAm ? "የሚወደው ነገር እና ማረጋጊያ" : "Comfort Items & Soothing"}
         value={comfortItems}
         onChangeText={setComfortItems}
-        placeholder="e.g. Blue blanket in backpack, likes back patting…"
+        placeholder={isAm ? "ምሳሌ፦ በቦርሳው ውስጥ ያለ ሰማያዊ ብርድ ልብስ፣ ጀርባውን ሲነኩት ይወዳል…" : "e.g. Blue blanket in backpack, likes back patting…"}
         multiline
       />
 
       <InlineField
-        label="Special Needs or Calming Strategies"
+        label={isAm ? "ልዩ ፍላጎቶች ወይም የማረጋጊያ ዘዴዎች" : "Special Needs or Calming Strategies"}
         value={specialNeeds}
         onChangeText={setSpecialNeeds}
-        placeholder="e.g. Sensitive to loud noises, prefers quiet corners when overwhelmed…"
+        placeholder={isAm ? "ምሳሌ፦ ከፍተኛ ድምጽ አይወድም፣ ጸጥ ያለ ጥግ ይመርጣል…" : "e.g. Sensitive to loud noises, prefers quiet corners when overwhelmed…"}
         multiline
       />
 
       <InlineField
-        label="Any Other Notes for Caregivers"
+        label={isAm ? "ለተንከባካቢዎች ሌላ ማስታወሻ" : "Any Other Notes for Caregivers"}
         value={extraNotes}
         onChangeText={setExtraNotes}
-        placeholder="Anything else you’d like your child’s caregivers to know…"
+        placeholder={isAm ? "የልጅዎ ተንከባካቢዎች እንዲያውቁት የሚፈልጉት ሌላ ማንኛውም ነገር…" : "Anything else you’d like your child’s caregivers to know…"}
         multiline
       />
     </View>
@@ -1513,6 +1569,8 @@ function StepCareNotes({
 
 // ─── MAIN WIZARD SCREEN ───────────────────────────────────────────────────────
 export function ChildProfileWizardScreen({ navigation, route }: any) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const { user, refreshUser, logout } = useAuth();
   const {selectedChild}=useChild();
   const [version,setVersion]=useState("");
@@ -1589,7 +1647,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
           if (c.pickup_authorized !== undefined) setPickupAuthorized(Boolean(c.pickup_authorized));
         }
       } catch (e: any) {
-        setError("Could not load child profile. Please check your connection.");
+        setError(isAm ? "የልጁን መገለጫ መጫን አልተቻለም። ግንኙነትዎን ያረጋግጡ።" : "Could not load child profile. Please check your connection.");
       }
     })();
   }, []);
@@ -1599,19 +1657,19 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
 
   const validateStep = (): string | null => {
     if (step === 1) {
-      if (!fullName.trim()) return "Please enter your child's full name.";
+      if (!fullName.trim()) return isAm ? "እባክዎ የልጅዎን ሙሉ ስም ያስገቡ።" : "Please enter your child's full name.";
       if (!dob.trim() || dob.trim().length < 8)
-        return "Please enter a valid date of birth (e.g. 2022-05-12).";
+        return isAm ? "እባክዎ ትክክለኛ የትውልድ ቀን ያስገቡ (ምሳሌ፦ 2022-05-12)።" : "Please enter a valid date of birth (e.g. 2022-05-12).";
       if (!relationship.trim())
-        return "Please select your relationship to the child.";
+        return isAm ? "ከልጁ ጋር ያለዎትን ዝምድና ይምረጡ።" : "Please select your relationship to the child.";
     }
     if (step === 4) {
       const valid = contacts.filter((c) => c.name.trim() && c.phone.trim());
       if (valid.length === 0)
-        return "Please add at least one valid emergency contact with name and phone.";
+        return isAm ? "ቢያንስ አንድ የአደጋ ጊዜ ተጠሪ ስም እና ስልክ ያስገቡ።" : "Please add at least one valid emergency contact with name and phone.";
       for (const c of contacts) {
         if ((c.name.trim() || c.phone.trim()) && c.phone.trim().length < 7) {
-          return "Each contact needs a valid phone number (at least 7 digits).";
+          return isAm ? "እያንዳንዱ ተጠሪ ትክክለኛ ስልክ ቁጥር (ቢያንስ 7 አሃዝ) ሊኖረው ይገባል።" : "Each contact needs a valid phone number (at least 7 digits).";
         }
       }
     }
@@ -1643,7 +1701,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
       return;
     }
     if (!childId) {
-      setError("No child linked to your account. Please contact your daycare.");
+      setError(isAm ? "ከመለያዎ ጋር የተያያዘ ልጅ የለም። እባክዎ ዴይኬርዎን ያነጋግሩ።" : "No child linked to your account. Please contact your daycare.");
       return;
     }
 
@@ -1701,7 +1759,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
           instruction_text: extraNotes.trim(),
         });
 
-      if(!version) throw new Error('Reload the profile before saving.');
+      if(!version) throw new Error(isAm ? 'ከማስቀመጥዎ በፊት መገለጫውን እንደገና ይጫኑ።' : 'Reload the profile before saving.');
       const result=await apiClient.patch(`/parent/children/${childId}/care-profile`,{
         version,profile:{full_name:fullName.trim(),dob:dob.trim(),gender:gender||'female',relationship:relationship.trim()},
         parent_name:parentName.trim()||undefined,
@@ -1720,7 +1778,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
       const msg =
         e?.response?.data?.error ||
         e?.message ||
-        "Failed to save profile. Please try again.";
+        (isAm ? "መገለጫውን ማስቀመጥ አልተቻለም። እባክዎ እንደገና ይሞክሩ።" : "Failed to save profile. Please try again.");
       setError(msg);
     } finally {
       setSaving(false);
@@ -1838,7 +1896,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             >
               <House size={13} color={BRAND} weight="bold" style={{ marginRight: 4 }} />
               <Text size={11} weight="bold" color={BRAND}>
-                Home
+                {dict.tabs.Home}
               </Text>
             </Pressable>
           </View>
@@ -1864,13 +1922,13 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             >
               <ArrowLeft size={13} color="#4A5568" weight="bold" style={{ marginRight: 3 }} />
               <Text size={11} weight="bold" color="#4A5568">
-                First Page
+                {dict.common.back}
               </Text>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Sign out"
+              accessibilityLabel={dict.auth.signOut}
               onPress={async () => {
                 await logout();
               }}
@@ -1888,7 +1946,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             >
               <SignOut size={13} color={DANGER} weight="bold" style={{ marginRight: 3 }} />
               <Text size={11} weight="bold" color={DANGER}>
-                Sign out
+                {dict.auth.signOut}
               </Text>
             </Pressable>
           </View>
@@ -1929,7 +1987,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
           <Pressable
             onPress={handleBack}
             accessibilityRole="button"
-            accessibilityLabel="Go to previous step"
+            accessibilityLabel={dict.common.back}
             style={{
               flex: 1,
               minWidth: 100,
@@ -1945,7 +2003,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
           >
             <ArrowLeft size={18} color={TEXT_DARK} />
             <Text size={15} weight="semibold" color={TEXT_DARK}>
-              Back
+              {dict.common.back}
             </Text>
           </Pressable>
         )}
@@ -1953,7 +2011,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
           <Pressable
             onPress={handleNext}
             accessibilityRole="button"
-            accessibilityLabel="Go to next step"
+            accessibilityLabel={dict.common.continue}
             style={{
               flex: 2,
               minWidth: 140,
@@ -1967,7 +2025,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             }}
           >
             <Text size={15} weight="semibold" color="#fff">
-              Continue
+              {dict.common.continue}
             </Text>
             <ArrowRight size={18} color="#fff" weight="bold" />
           </Pressable>
@@ -1976,7 +2034,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             onPress={handleFinish}
             disabled={saving}
             accessibilityRole="button"
-            accessibilityLabel="Submit profile and continue"
+            accessibilityLabel={dict.common.done}
             style={{
               flex: 2,
               minWidth: 140,
@@ -1995,7 +2053,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
               <>
                 <CheckCircle size={20} color="#fff" weight="fill" />
                 <Text size={15} weight="semibold" color="#fff">
-                  Complete Profile
+                  {dict.common.done}
                 </Text>
               </>
             )}

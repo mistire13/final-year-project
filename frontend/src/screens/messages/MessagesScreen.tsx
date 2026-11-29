@@ -16,6 +16,8 @@ import {
 } from "../../components/design/System";
 import { artwork } from "../../theme/assets";
 import { useRealtime } from "../../hooks/useRealtime";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate } from "../../i18n";
 import {
   getDirectMessages,
   getAnnouncements,
@@ -37,6 +39,7 @@ interface ChatThreadSummary {
 }
 
 export function MessagesScreen({ navigation, route }: any) {
+  const { dict, locale } = useLanguage();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"Messages" | "Announcements" | "Meal Plans">("Messages");
   const [messages, setMessages] = useState<DirectMessage[]>([]);
@@ -135,17 +138,17 @@ export function MessagesScreen({ navigation, route }: any) {
     : visibleAnnouncements;
 
   return (
-    <Page title="Messages" refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadData().finally(() => setRefreshing(false)); }}>
+    <Page title={dict.messages.title} refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadData().finally(() => setRefreshing(false)); }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
         {([
-          ["Messages", "Chats"],
-          ["Announcements", "Notices"],
-          ["Meal Plans", "Meals"],
+          ["Messages", dict.messages.chatsTab],
+          ["Announcements", dict.messages.announcementsTab],
+          ["Meal Plans", dict.messages.mealPlansTab],
         ] as const).map(([key, label]) => (
           <Pressable
             key={key}
             accessibilityRole="button"
-            accessibilityLabel={key}
+            accessibilityLabel={label}
             accessibilityState={{ selected: tab === key }}
             onPress={() => setTab(key)}
             style={{
@@ -169,17 +172,17 @@ export function MessagesScreen({ navigation, route }: any) {
 
       <Field
         icon={MagnifyingGlass}
-        placeholder={tab === "Messages" ? "Search chats" : tab === "Meal Plans" ? "Search meals" : "Search notices"}
+        placeholder={dict.common.search}
         value={search}
         onChangeText={setSearch}
       />
 
       {loading ? (
-        <ActivityIndicator accessibilityLabel="Loading messages and notices" color={colors.bgNavy} />
+        <ActivityIndicator accessibilityLabel={dict.common.loading} color={colors.bgNavy} />
       ) : loadError ? (
         <>
-          <Notice tone="error">{loadError}</Notice>
-          <Button title="Retry" variant="secondary" onPress={loadData} />
+          <Notice tone="error">{dict.errors.network}</Notice>
+          <Button title={dict.common.retry} variant="secondary" onPress={loadData} />
         </>
       ) : tab === "Messages" ? (
         visibleThreads.length ? visibleThreads.map((thread) => (
@@ -222,16 +225,19 @@ export function MessagesScreen({ navigation, route }: any) {
             </View>
           </Card>
         )) : (
-          <Notice>{query ? "No matching chats." : "No staff contacts yet. Contact your daycare for access."}</Notice>
+          <Notice>{dict.messages.noChatsBody}</Notice>
         )
       ) : (
         <>
           {tab === "Meal Plans" && (
             <Button
-              title="Ask for dinner ideas"
+              title={dict.home.askAiGuide}
               variant="secondary"
               onPress={() => navigation.navigate("AIGuide", {
-                initialPrompt: "Based on our daycare's weekly menu, can you suggest easy, balanced dinner ideas to balance what my child eats during the day?",
+                initialPrompt:
+                  locale === "am"
+                    ? "በዴይኬሩ የሳምንት የምግብ ዝርዝር መሰረት ማታ እቤት ውስጥ ምን ቀላል እራት ብንሰራ ጥሩ ነው?"
+                    : "Based on our daycare's weekly menu, can you suggest easy, balanced dinner ideas to balance what my child eats during the day?",
               })}
               style={{ marginBottom: 12 }}
             />
@@ -250,8 +256,8 @@ export function MessagesScreen({ navigation, route }: any) {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text size={15} weight="semibold" numberOfLines={2}>{item.title}</Text>
                     <Text size={12} color={colors.textSecondary}>
-                      {item.announcement_type === "alert" ? "Important · " : ""}
-                      {new Date(item.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                      {item.announcement_type === "alert" ? `${dict.common.status.urgent} · ` : ""}
+                      {formatLocalizedDate(item.created_at, locale)}
                     </Text>
                   </View>
                   <CaretRight size={16} color={colors.textSecondary} />
@@ -259,12 +265,12 @@ export function MessagesScreen({ navigation, route }: any) {
               </Card>
             );
           }) : (
-            <Notice>{query ? "No matching notices." : tab === "Meal Plans" ? "No meal plans yet." : "No notices yet."}</Notice>
+            <Notice>{tab === "Meal Plans" ? dict.messages.noMealPlans : dict.messages.noAnnouncements}</Notice>
           )}
         </>
       )}
       {query && !loading && !loadError && !(tab === "Messages" ? visibleThreads.length : visibleNotices.length) && (
-        <Button title="Clear search" variant="secondary" onPress={() => setSearch("")} />
+        <Button title={dict.common.cancel} variant="secondary" onPress={() => setSearch("")} />
       )}
     </Page>
   );

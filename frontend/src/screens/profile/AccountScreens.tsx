@@ -1,4 +1,6 @@
 import {usePackageFeatures} from '../../context/PackageFeaturesContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { formatLocalizedDate, translateStatus } from '../../i18n';
 import React, { useState, useEffect, useCallback } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { LockKey } from "phosphor-react-native/src/icons/LockKey";
@@ -27,6 +29,7 @@ import {paymentProvenanceLabel} from '../../types/daycarePayments';
 
 export function OrdersScreen({ navigation }: any) {
   const {features}=usePackageFeatures();
+  const {dict,locale} = useLanguage();
   const {
     data: orders,
     loading,
@@ -59,22 +62,22 @@ export function OrdersScreen({ navigation }: any) {
   };
 
   const formatStatus = (status: string) => {
-    return status.replace(/_/g, " ").toUpperCase();
+    return translateStatus(status, dict);
   };
 
   return (
-    <Page title="My Orders" back tabs activeTab="Profile" refreshing={refreshing} onRefresh={loadOrders}>
+    <Page title={dict.store.myOrdersTitle} back tabs activeTab="Profile" refreshing={refreshing} onRefresh={loadOrders}>
       {error ? (
         <>
           <Notice tone="error">{error}</Notice>
-          <Button title="Retry" onPress={loadOrders} />
+          <Button title={dict.common.retry} onPress={loadOrders} />
         </>
       ) : null}
       {error && !loaded ? null : loading ? (
         <View style={{ paddingVertical: 40, alignItems: "center" }}>
           <ActivityIndicator size="small" color="#061224" />
           <Text size={13} color="#8A919B" style={{ marginTop: 12 }}>
-            Loading orders…
+            {dict.common.loading}
           </Text>
         </View>
       ) : orders.length > 0 ? (
@@ -101,7 +104,7 @@ export function OrdersScreen({ navigation }: any) {
               <View style={{ flex: 1 }}>
                 <View style={[s.between, { flexWrap: "wrap", gap: 4 }]}>
                   <Text size={16} weight="semibold">
-                    Order #{o.id}
+                    {locale === "am" ? `ትዕዛዝ #${o.id}` : `Order #${o.id}`}
                   </Text>
                   <Badge
                     title={formatStatus(o.order_status)}
@@ -109,11 +112,7 @@ export function OrdersScreen({ navigation }: any) {
                   />
                 </View>
                 <Text size={12} color="#818A96" style={{ marginTop: 4 }}>
-                  {new Date(o.created_at).toLocaleDateString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
+                  {formatLocalizedDate(o.created_at, locale, { includeYear: true })}
                 </Text>
                 {o.items && o.items.length > 0 ? (
                   <Text size={13} color="#4D5663" style={{ marginTop: 6 }}>
@@ -134,7 +133,9 @@ export function OrdersScreen({ navigation }: any) {
                   ]}
                 >
                   <Text size={12} color="#8A919B">
-                    Payment: {o.payment_status.toUpperCase()}{o.payment_method==='demo'?' · DEMO':o.payment_method==='no_charge'?' · NO CHARGE':''}
+                    {locale === "am"
+                      ? `ክፍያ፦ ${translateStatus(o.payment_status, dict)}${o.payment_method === 'demo' ? ' · የሙከራ' : o.payment_method === 'no_charge' ? ' · ነጻ' : ''}`
+                      : `Payment: ${o.payment_status.toUpperCase()}${o.payment_method==='demo'?' · DEMO':o.payment_method==='no_charge'?' · NO CHARGE':''}`}
                   </Text>
                   <Text size={15} weight="bold" color="#10263D">
                     {formatMoney(Number(o.total))}
@@ -146,7 +147,7 @@ export function OrdersScreen({ navigation }: any) {
                   weight="semibold"
                   style={{ marginTop: 6 }}
                 >
-                  Tap to view receipt & collection details →
+                  {locale === "am" ? "ደረሰኝ እና የመውሰጃ ዝርዝር ለማየት ይንኩ →" : "Tap to view receipt & collection details →"}
                 </Text>
               </View>
             </View>
@@ -156,16 +157,18 @@ export function OrdersScreen({ navigation }: any) {
         <Card style={{ padding: 24, alignItems: "center" }}>
           <Package size={48} color="#A2A7B0" />
           <Text size={19} weight="semibold" style={{ marginTop: 14 }}>
-            No orders placed yet
+            {locale === "am" ? "እስካሁን ምንም ትዕዛዝ አልተሰጠም" : "No orders placed yet"}
           </Text>
           <Text
             color="#7E8793"
             style={{ textAlign: "center", marginTop: 8, marginBottom: 20 }}
           >
-            {features.shop?'Browse uniforms, books, diapers, and supplies available in the daycare store.':'Your existing daycare orders and receipts will appear here.'}
+            {features.shop
+              ? (locale === "am" ? "በዴይኬሩ ሱቅ ውስጥ ያሉ ዩኒፎርሞችን፣ መጽሐፍትን፣ ዳይፐሮችን እና ቁሳቁሶችን ይመልከቱ።" : "Browse uniforms, books, diapers, and supplies available in the daycare store.")
+              : (locale === "am" ? "የቀድሞ የአንቀልባ ትዕዛዞችዎ እና ደረሰኞችዎ እዚህ ይታያሉ።" : "Your existing daycare orders and receipts will appear here.")}
           </Text>
           {features.shop&&<Button
-            title="Visit Store"
+            title={locale === "am" ? "ሱቁን ይጎብኙ" : "Visit Store"}
             onPress={() => navigation.navigate("DaycareStore")}
           />}
         </Card>
@@ -187,7 +190,7 @@ export function OrdersScreen({ navigation }: any) {
           <View style={s.between}>
             <View>
               <Text size={11} color="#7E8793" style={{ letterSpacing: 0.5 }}>
-                DAYCARE ORDER RECEIPT
+                {locale === "am" ? "የዴይኬር ትዕዛዝ ደረሰኝ" : "DAYCARE ORDER RECEIPT"}
               </Text>
               <Text size={20} weight="bold" color="#061224">
                 #ANK-{selectedOrder.id}
@@ -214,7 +217,7 @@ export function OrdersScreen({ navigation }: any) {
               color="#10263D"
               style={{ marginBottom: 6 }}
             >
-              Itemized Items:
+              {locale === "am" ? "የታዘዙ እቃዎች፦" : "Itemized Items:"}
             </Text>
             {(selectedOrder.items || []).map((item, idx) => (
               <View key={idx} style={[s.between, { paddingVertical: 4 }]}>
@@ -238,7 +241,7 @@ export function OrdersScreen({ navigation }: any) {
               ]}
             >
               <Text size={14} weight="bold">
-                Total Amount
+                {dict.store.total}
               </Text>
               <Text size={16} weight="bold" color="#10263D">
                 {formatMoney(Number(selectedOrder.total))}
@@ -247,15 +250,23 @@ export function OrdersScreen({ navigation }: any) {
           </View>
 
           {selectedOrder.note ? (
-            <Notice>Order note: {selectedOrder.note}</Notice>
+            <Notice>{locale === "am" ? `የትዕዛዝ ማስታወሻ፦ ${selectedOrder.note}` : `Order note: ${selectedOrder.note}`}</Notice>
           ) : null}
-          {selectedOrder.payment_method==='demo' && <Notice>SIMULATED PAYMENT · No money transferred. Reference: {selectedOrder.payment_reference}</Notice>}
-          {selectedOrder.payment_method==='no_charge' && <Notice>No payment required for this zero-total order.</Notice>}
-          {selectedOrder.payment_status==='paid'&&selectedOrder.payment_method!=='demo'&&selectedOrder.payment_method!=='no_charge'&&<Notice>{paymentProvenanceLabel(selectedOrder.verification_source)}. Original receipt: {selectedOrder.payment_reference||'Available from daycare'}</Notice>}
-          {selectedOrder.refund&&<Card><Text weight="bold">Cash return recorded by your daycare</Text><Text>{formatMoney(Number(selectedOrder.refund.amount))} · {new Date(selectedOrder.refund.refunded_at).toLocaleString('en-GB',{timeZone:'Africa/Addis_Ababa'})} (Addis Ababa)</Text><Text>Return receipt: {selectedOrder.refund.refund_reference}</Text><Text>Original receipt: {selectedOrder.refund.original_payment_reference}</Text><Text>{selectedOrder.refund.reason}</Text><Text>This records cash returned outside Ankelba. The app did not transfer money.</Text></Card>}
+          {selectedOrder.payment_method==='demo' && <Notice>{locale === "am" ? `የሙከራ ክፍያ · ምንም ገንዘብ አልተላለፈም። መለያ፦ ${selectedOrder.payment_reference}` : `SIMULATED PAYMENT · No money transferred. Reference: ${selectedOrder.payment_reference}`}</Notice>}
+          {selectedOrder.payment_method==='no_charge' && <Notice>{locale === "am" ? "ለዚህ ባዶ ድምር ትዕዛዝ ምንም ክፍያ አያስፈልግም።" : "No payment required for this zero-total order."}</Notice>}
+          {selectedOrder.payment_status==='paid'&&selectedOrder.payment_method!=='demo'&&selectedOrder.payment_method!=='no_charge'&&<Notice>{paymentProvenanceLabel(selectedOrder.verification_source, locale)}. {locale === "am" ? "ዋናው ደረሰኝ፦" : "Original receipt:"} {selectedOrder.payment_reference || (locale === "am" ? "ከዴይኬሩ ይገኛል" : "Available from daycare")}</Notice>}
+          {selectedOrder.refund&&<Card><Text weight="bold">{locale === "am" ? "በዴይኬርዎ የተመዘገበ የገንዘብ ተመላሽ" : "Cash return recorded by your daycare"}</Text><Text>{formatMoney(Number(selectedOrder.refund.amount))} · {new Date(selectedOrder.refund.refunded_at).toLocaleString(locale === "am" ? "am-ET" : "en-GB",{timeZone:'Africa/Addis_Ababa'})} ({locale === "am" ? "አዲስ አበባ" : "Addis Ababa"})</Text><Text>{locale === "am" ? `የተመላሽ ደረሰኝ፦ ${selectedOrder.refund.refund_reference}` : `Return receipt: ${selectedOrder.refund.refund_reference}`}</Text><Text>{locale === "am" ? `ዋናው ደረሰኝ፦ ${selectedOrder.refund.original_payment_reference}` : `Original receipt: ${selectedOrder.refund.original_payment_reference}`}</Text><Text>{selectedOrder.refund.reason}</Text><Text>{locale === "am" ? "ይህ ከአንቀልባ ውጭ የተመለሰ ጥሬ ገንዘብን ይመዘግባል። መተግበሪያው ገንዘብ አላስተላለፈም።" : "This records cash returned outside Ankelba. The app did not transfer money."}</Text></Card>}
           <View style={{ marginBottom: 14 }}>
             <Text size={12} color="#6B7280" style={{ lineHeight: 17 }}>
-              {selectedOrder.order_status==='cancelled'?'This order was cancelled. No collection is due.':selectedOrder.order_status==='collected'?'Collection recorded by your daycare.':selectedOrder.order_status==='ready_for_pickup'?`Present Order #ANK-${selectedOrder.id} at the daycare office during collection hours.`:'Awaiting daycare preparation. Check the order status before visiting to collect.'}
+              {locale === "am"
+                ? (selectedOrder.order_status === 'cancelled'
+                    ? 'ይህ ትዕዛዝ ተሰርዟል።'
+                    : selectedOrder.order_status === 'collected'
+                      ? 'በዴይኬሩ መውሰድዎ ተመዝግቧል።'
+                      : selectedOrder.order_status === 'ready_for_pickup'
+                        ? `ትዕዛዝ #ANK-${selectedOrder.id}ን ከዴይኬሩ ቢሮ መውሰድ ይችላሉ።`
+                        : 'ዴይኬርዎ እስኪያዘጋጀው በመጠባበቅ ላይ ነው።')
+                : (selectedOrder.order_status==='cancelled'?'This order was cancelled. No collection is due.':selectedOrder.order_status==='collected'?'Collection recorded by your daycare.':selectedOrder.order_status==='ready_for_pickup'?`Present Order #ANK-${selectedOrder.id} at the daycare office during collection hours.`:'Awaiting daycare preparation. Check the order status before visiting to collect.')}
             </Text>
             <Text
               size={12}
@@ -265,16 +276,13 @@ export function OrdersScreen({ navigation }: any) {
               weight="medium"
               style={{ marginTop: 4 }}
             >
-              Payment status: {selectedOrder.payment_status.toUpperCase()}
-              {selectedOrder.order_status==='cancelled' ? ' (Order cancelled)' : selectedOrder.payment_status !== "paid"
-                ? " (Not settled; check payment options)"
-                : selectedOrder.order_status==='collected' ? " (Collection recorded)" : selectedOrder.order_status==='ready_for_pickup' ? " (Ready for collection)" : " (Awaiting preparation)"}
+              {dict.checkout.paymentStatusLabel} {translateStatus(selectedOrder.payment_status, dict)}
             </Text>
           </View>
 
           {selectedOrder.payment_status !== "paid" && selectedOrder.order_status!=='cancelled' && (
             <Button
-              title="Payment options"
+              title={dict.checkout.paymentMethodLabel}
               variant="outline"
               onPress={() => {
                 const target = selectedOrder;
@@ -290,7 +298,7 @@ export function OrdersScreen({ navigation }: any) {
           )}
 
           <Button
-            title="Dismiss Receipt"
+            title={dict.common.close}
             variant="secondary"
             onPress={() => setSelectedOrder(null)}
           />
@@ -301,6 +309,8 @@ export function OrdersScreen({ navigation }: any) {
 }
 
 export function NotificationsScreen({ navigation }: any) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [inbox, setInbox] = useState<any>(null);
   const [read, setRead] = useState<number[]>([]);
   const [readAnnouncements, setReadAnnouncements] = useState<number[]>([]);
@@ -317,9 +327,9 @@ export function NotificationsScreen({ navigation }: any) {
       setRead(prefs.data.read_alert_ids || []);
       setReadAnnouncements(prefs.data.read_announcement_ids || []);
     } catch {
-      setError("Could not load notifications. Please retry.");
+      setError(dict.errors.serverError);
     }
-  }, []);
+  }, [dict.errors.serverError]);
   useEffect(() => {
     void load();
     const unsubscribe = navigation.addListener("focus", load);
@@ -330,18 +340,18 @@ export function NotificationsScreen({ navigation }: any) {
       (event.type === 'resource.changed' && ['announcements', 'health', 'alerts'].includes(event.resource))) void load();
   });
   return (
-    <Page title="Notifications" back refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }}>
+    <Page title={dict.profile.notifications} back refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }}>
       {error ? (
         <>
           <Notice>{error}</Notice>
-          <Button title="Retry" onPress={load} />
+          <Button title={dict.common.retry} onPress={load} />
         </>
       ) : !inbox ? (
         <ActivityIndicator />
       ) : (
         <>
           <Text size={18} weight="bold">
-            Daycare announcements
+            {dict.messages.announcementsTab}
           </Text>
           {inbox.announcements?.recent && inbox.announcements.recent.length ? (
             inbox.announcements.recent
@@ -355,17 +365,17 @@ export function NotificationsScreen({ navigation }: any) {
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                     <Text weight="bold" size={15} style={{ flex: 1, color: "#10263D" }}>{item.title}</Text>
                     <View style={{ backgroundColor: "#BD4264", paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 8, marginLeft: 6 }}>
-                      <Text size={9} color="#fff" weight="bold">NEW</Text>
+                      <Text size={9} color="#fff" weight="bold">{isAm ? "አዲስ" : "NEW"}</Text>
                     </View>
                   </View>
                   <Text size={13} color="#4B5563" numberOfLines={2} style={{ marginVertical: 6 }}>
                     {item.body}
                   </Text>
                   <Text size={11} color="#6B7280">
-                    Posted by {item.author_name || "Center Administration"} · {new Date(item.created_at).toLocaleDateString()}
+                    {item.author_name || dict.portal.brandSubtitle} · {new Date(item.created_at).toLocaleDateString()}
                   </Text>
                   <Button
-                    title="Mark as read"
+                    title={dict.messages.read}
                     variant="outline"
                     style={{ marginTop: 10 }}
                     onPress={async () => {
@@ -377,18 +387,18 @@ export function NotificationsScreen({ navigation }: any) {
                         setReadAnnouncements(response.data.read_announcement_ids || []);
                         void load();
                       } catch {
-                        setError("Could not mark this announcement as read. Please retry.");
+                        setError(dict.errors.serverError);
                       }
                     }}
                   />
                 </Card>
               ))
           ) : (
-            <Notice>You’re up to date with center announcements.</Notice>
+            <Notice>{dict.messages.noAnnouncements}</Notice>
           )}
 
           <Text size={18} weight="bold" style={{ marginTop: 24 }}>
-            Unread messages
+            {dict.portal.unreadParentChats}
           </Text>
           {inbox.unread_messages.recent.length ? (
             inbox.unread_messages.recent.map((item: any) => (
@@ -407,10 +417,10 @@ export function NotificationsScreen({ navigation }: any) {
               </Card>
             ))
           ) : (
-            <Notice>You’re up to date with your messages.</Notice>
+            <Notice>{dict.messages.noChats}</Notice>
           )}
           <Text size={18} weight="bold" style={{ marginTop: 24 }}>
-            Daycare alerts
+            {isAm ? "የዴይኬር ማሳሰቢያዎች" : "Daycare alerts"}
           </Text>
           {inbox.alerts.recent
             .filter((item: any) => !read.includes(item.id))
@@ -421,7 +431,7 @@ export function NotificationsScreen({ navigation }: any) {
                   {new Date(item.created_at).toLocaleString()}
                 </Text>
                 <Button
-                  title="Mark as read"
+                  title={dict.messages.read}
                   variant="outline"
                   onPress={async () => {
                     try {
@@ -431,9 +441,7 @@ export function NotificationsScreen({ navigation }: any) {
                       );
                       setRead(response.data.read_alert_ids);
                     } catch {
-                      setError(
-                        "Could not mark this alert as read. Please retry.",
-                      );
+                      setError(dict.errors.serverError);
                     }
                   }}
                 />
@@ -441,17 +449,17 @@ export function NotificationsScreen({ navigation }: any) {
             ))}
           {!inbox.alerts.recent.some(
             (item: any) => !read.includes(item.id),
-          ) && <Notice>No unread daycare alerts.</Notice>}
+          ) && <Notice>{dict.common.noData}</Notice>}
           <Card style={{ marginTop: 20 }}>
             <MenuRow
-              title="Reports"
+              title={dict.tabs.Reports}
               icon={CalendarBlank}
               onPress={() =>
                 navigation.navigate("MainTabs", { screen: "Reports" })
               }
             />
             <MenuRow
-              title="Announcements"
+              title={dict.messages.announcementsTab}
               icon={ChatCircle}
               onPress={() =>
                 navigation.navigate("MainTabs", {
@@ -462,7 +470,7 @@ export function NotificationsScreen({ navigation }: any) {
             />
             {inbox.unpaid_orders.count > 0 && (
               <MenuRow
-                title={`${inbox.unpaid_orders.count} unpaid orders`}
+                title={`${inbox.unpaid_orders.count} · ${dict.common.status.unpaid}`}
                 icon={Package}
                 onPress={() => navigation.navigate("Orders")}
               />
@@ -478,6 +486,7 @@ import { EmailVerificationCard } from '../../components/EmailVerificationCard';
 
 export function SecurityScreen() {
   const { token } = useAuth();
+  const { dict } = useLanguage();
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -486,13 +495,11 @@ export function SecurityScreen() {
 
   const save = async () => {
     if (!token) {
-      setMessage("Sign in to change your password.");
+      setMessage(dict.auth.signIn);
       return;
     }
     if (password !== confirm || password.length < 12) {
-      setMessage(
-        "Use at least 12 characters and make sure both passwords match.",
-      );
+      setMessage(dict.errors.validationGeneric);
       return;
     }
     setBusy(true);
@@ -501,38 +508,36 @@ export function SecurityScreen() {
         current_password: current,
         new_password: password,
       });
-      setMessage("Password updated successfully.");
+      setMessage(dict.common.status.completed);
       setCurrent("");
       setPassword("");
       setConfirm("");
     } catch {
-      setMessage(
-        "Unable to update your password. Check your current password and try again.",
-      );
+      setMessage(dict.errors.serverError);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Page title="Security & Password" back>
+    <Page title={dict.profile.security} back>
       <EmailVerificationCard />
       <Card>
         <Field
-          label="Current Password"
+          label={dict.profile.currentPassword}
           icon={LockKey}
           secureTextEntry
           value={current}
           onChangeText={setCurrent}
         />
         <Field
-          label="New Password"
+          label={dict.auth.newPasswordLabel}
           secureTextEntry
           value={password}
           onChangeText={setPassword}
         />
         <Field
-          label="Confirm New Password"
+          label={dict.auth.confirmPasswordLabel}
           secureTextEntry
           value={confirm}
           onChangeText={setConfirm}
@@ -540,7 +545,7 @@ export function SecurityScreen() {
       </Card>
       {message ? <Notice>{message}</Notice> : null}
       <Button
-        title="Update Password"
+        title={dict.profile.changePassword}
         loading={busy}
         onPress={save}
         style={{ marginTop: 24 }}

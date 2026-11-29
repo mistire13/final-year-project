@@ -20,9 +20,12 @@ import {
 import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { artwork } from "../../theme/assets";
 import { useDesign } from "../../context/DesignContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate } from "../../i18n";
 import { getDaycareEvents, CalendarEvent } from "../../api/parentApi";
 
 export function EventDetailScreen({ navigation, route }: any) {
+  const { dict, locale } = useLanguage();
   const eventId = route.params?.eventId ?? route.params?.eventData?.id;
   const {
     data: event,
@@ -44,11 +47,11 @@ export function EventDetailScreen({ navigation, route }: any) {
 
   if (loading) {
     return (
-      <Page title="Event Details" back tabs activeTab="Calendar" refreshing={refreshing} onRefresh={refresh}>
+      <Page title={dict.calendar.eventDetailTitle} back tabs activeTab="Calendar" refreshing={refreshing} onRefresh={refresh}>
         <Card style={{ alignItems: "center", paddingVertical: 40 }}>
           <ActivityIndicator color="#061224" />
           <Text size={13} color="#7E828A" style={{ marginTop: 10 }}>
-            Loading event details…
+            {dict.common.loading}
           </Text>
         </Card>
       </Page>
@@ -57,27 +60,22 @@ export function EventDetailScreen({ navigation, route }: any) {
 
   if (!event) {
     return (
-      <Page title="Event Details" back tabs activeTab="Calendar" refreshing={refreshing} onRefresh={refresh}>
+      <Page title={dict.calendar.eventDetailTitle} back tabs activeTab="Calendar" refreshing={refreshing} onRefresh={refresh}>
         <Card style={{ padding: 24, alignItems: "center" }}>
           <Text size={15} weight="medium">
-            {error || "This event is unavailable."}
+            {error || dict.errors.notFound}
           </Text>
-          {error ? <Button title="Retry" onPress={refresh} /> : null}
+          {error ? <Button title={dict.common.retry} onPress={refresh} /> : null}
         </Card>
       </Page>
     );
   }
 
   const reminded = reminders.includes(event.id);
-  const formattedDate = new Date(event.event_date).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  const formattedDate = formatLocalizedDate(event.event_date, locale, { includeWeekday: true, includeYear: true });
 
   return (
-    <Page title="Event Details" back tabs activeTab="Calendar" refreshing={refreshing} onRefresh={refresh}>
+    <Page title={dict.calendar.eventDetailTitle} back tabs activeTab="Calendar" refreshing={refreshing} onRefresh={refresh}>
       {!!error && <Notice tone="error">{error}</Notice>}
       {!!persistenceError && <Notice>{persistenceError}</Notice>}
       <Card>
@@ -96,33 +94,32 @@ export function EventDetailScreen({ navigation, route }: any) {
         {event.event_time ? (
           <View style={[s.row, { marginTop: 8 }]}>
             <Text size={14} color="#555E69" style={{ marginLeft: 26 }}>
-              Time: {event.event_time}
+              {dict.calendar.whenLabel}: {event.event_time}
             </Text>
           </View>
         ) : null}
       </Card>
 
-      <Section title="Description & Information" />
+      <Section title={dict.calendar.notesLabel} />
       <Card>
         <Text size={14} color="#2D3748" style={{ lineHeight: 22 }}>
-          {event.description ||
-            "No special instructions provided for this event. Please reach out to staff with any questions."}
+          {event.description || dict.common.noData}
         </Text>
       </Card>
 
-      <Section title="Reminders" />
+      <Section title={dict.finances.reminderSettings} />
       <Card>
         <View style={{ gap: 12 }}>
           <View style={[s.row, { minWidth: 0 }]}>
             <Bell size={20} color={reminded ? "#2D6A4F" : "#8A909B"} />
             <Text size={14} weight="medium" style={{ marginLeft: 10, flex: 1 }}>
               {reminded
-                ? "Saved in your event reminders"
-                : "Save this event to your reminders"}
+                ? (locale === "am" ? "በማስታወሻዎ ውስጥ ተቀምጧል" : "Saved in your event reminders")
+                : (locale === "am" ? "ይህን ዝግጅት ለማስታወስ ያስቀምጡ" : "Save this event to your reminders")}
             </Text>
           </View>
           <Button
-            title={reminded ? "Turn Off" : "Save reminder"}
+            title={reminded ? (locale === "am" ? "አጥፋ" : "Turn Off") : dict.common.save}
             variant={reminded ? "outline" : "primary"}
             onPress={() => toggleReminder(event.id)}
             style={{ minHeight: 44, paddingHorizontal: 14, alignSelf: "stretch", maxWidth: "100%" }}
@@ -131,7 +128,7 @@ export function EventDetailScreen({ navigation, route }: any) {
       </Card>
 
       <Button
-        title="Message Daycare"
+        title={dict.messages.startChat}
         icon={ChatCircle}
         variant="secondary"
         onPress={() =>

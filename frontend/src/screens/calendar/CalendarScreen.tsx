@@ -17,8 +17,11 @@ import {
 } from "../../components/design/System";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { getDaycareEvents, CalendarEvent } from "../../api/parentApi";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate } from "../../i18n";
 
 export function CalendarScreen({ navigation, route }: any) {
+  const { dict, locale } = useLanguage();
   const {
     data: eventsList,
     loading,
@@ -71,31 +74,36 @@ export function CalendarScreen({ navigation, route }: any) {
     <Page
       refreshing={refreshing}
       onRefresh={refresh}
-      title="Calendar"
+      title={dict.calendar.title}
       back={route?.name === "CalendarPage"}
     >
       {error ? (
         <>
           <Notice tone="error">{error}</Notice>
-          <Button title="Retry" onPress={refresh} />
+          <Button title={dict.common.retry} onPress={refresh} />
         </>
       ) : null}
       <View style={[s.row, { marginBottom: 20, flexWrap: "wrap", gap: 8 }]}>
-        {["All", "Special", "Meeting", "Program"].map((f) => (
+        {[
+          { key: "All", label: dict.common.all },
+          { key: "Special", label: locale === "am" ? "ልዩ ቀን" : "Special" },
+          { key: "Meeting", label: locale === "am" ? "ስብሰባ" : "Meeting" },
+          { key: "Program", label: locale === "am" ? "ፕሮግራም" : "Program" },
+        ].map((f) => (
           <Pressable
-            key={f}
+            key={f.key}
             accessibilityRole="button"
-            aria-pressed={filter === f}
-            onPress={() => setFilter(f)}
+            aria-pressed={filter === f.key}
+            onPress={() => setFilter(f.key)}
             style={{
               paddingHorizontal: 15,
               paddingVertical: 8,
               borderRadius: 20,
-              backgroundColor: filter === f ? "#061224" : "#F0EDF0",
+              backgroundColor: filter === f.key ? "#061224" : "#F0EDF0",
             }}
           >
-            <Text size={12} color={filter === f ? "white" : "#575D68"}>
-              {f}
+            <Text size={12} color={filter === f.key ? "white" : "#575D68"}>
+              {f.label}
             </Text>
           </Pressable>
         ))}
@@ -106,24 +114,24 @@ export function CalendarScreen({ navigation, route }: any) {
         <View style={s.between}>
           <IconButton
             icon={CaretLeft}
-            label="Previous month"
+            label={dict.common.back}
             onPress={() => change(-1)}
           />
           <Text weight="semibold" style={{ flexShrink: 1, textAlign: "center" }}>
-            {new Date(year, month).toLocaleDateString("en-US", {
-              month: "long",
-              year: "numeric",
-            })}
+            {`${formatLocalizedDate(new Date(year, month, 1), locale).split(" ")[0]} ${year}`}
           </Text>
           <IconButton
             icon={CaretRight}
-            label="Next month"
+            label={dict.common.next}
             onPress={() => change(1)}
           />
         </View>
 
         <View style={{ flexDirection: "row", marginVertical: 12 }}>
-          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+          {(locale === "am"
+            ? ["እሁ", "ሰኞ", "ማክ", "ረቡ", "ሐሙ", "አር", "ቅዳ"]
+            : ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+          ).map((d) => (
             <Text
               key={d}
               size={11}
@@ -186,13 +194,13 @@ export function CalendarScreen({ navigation, route }: any) {
         </View>
       </Card>
 
-      <Section title={day ? `Events on Day ${day}` : "Events this Month"} />
+      <Section title={day ? `${day} · ${dict.calendar.title}` : dict.home.upcomingEvents} />
 
       {error ? null : loading ? (
         <View style={{ alignItems: "center", paddingVertical: 32 }}>
           <ActivityIndicator color="#061224" />
           <Text size={13} color="#7E828A" style={{ marginTop: 8 }}>
-            Loading events…
+            {dict.common.loading}
           </Text>
         </View>
       ) : upcoming.length > 0 ? (
@@ -214,11 +222,7 @@ export function CalendarScreen({ navigation, route }: any) {
               <Badge title={e.event_type.replace("_", " ")} tone="neutral" />
             </View>
             <Text size={13} color="#7E828A" style={{ marginTop: 6 }}>
-              {new Date(e.event_date).toLocaleDateString("en-US", {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-              })}
+              {formatLocalizedDate(e.event_date, locale, { includeWeekday: true })}
               {e.event_time ? ` · ${e.event_time}` : ""}
             </Text>
             {e.description ? (
@@ -237,7 +241,7 @@ export function CalendarScreen({ navigation, route }: any) {
         <Card style={{ padding: 24, alignItems: "center" }}>
           <CalendarBlank size={32} color="#8A909B" />
           <Text size={15} weight="medium" style={{ marginTop: 8 }}>
-            No events scheduled
+            {dict.calendar.emptyTitle}
           </Text>
         </Card>
       )}

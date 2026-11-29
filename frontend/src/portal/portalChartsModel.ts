@@ -1,4 +1,5 @@
 import { addDays, dayOf, localDay, metrics, type Dataset } from './model';
+import { getActiveLocale } from '../i18n';
 
 export type OverviewChartMetric = 'growth' | 'attendance' | 'reports';
 export type ChartDisplayMode = 'line' | 'bar';
@@ -71,14 +72,15 @@ function normalizeDay(value: unknown): string {
 /** Builds a chronological day sequence ending at `endDate` using timezone-safe UTC noon formatting. */
 export function buildDayWindow(endDate: string, days: number): ChartDayMeta[] {
   const safeDays = Math.max(1, Math.floor(days));
+  const loc = getActiveLocale() === 'am' ? 'am-ET' : 'en-US';
   return Array.from({ length: safeDays }, (_, index) => {
     const day = addDays(endDate, index - safeDays + 1);
     const parsed = new Date(day + 'T12:00:00Z');
     const label =
       safeDays <= 7
-        ? parsed.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
-        : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-    const fullDate = parsed.toLocaleDateString('en-US', {
+        ? parsed.toLocaleDateString(loc, { weekday: 'short', timeZone: 'UTC' })
+        : parsed.toLocaleDateString(loc, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const fullDate = parsed.toLocaleDateString(loc, {
       weekday: 'long',
       month: 'short',
       day: 'numeric',

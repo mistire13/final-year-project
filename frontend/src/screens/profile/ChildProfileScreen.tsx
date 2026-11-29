@@ -26,10 +26,13 @@ import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { artwork } from "../../theme/assets";
 import { useAuth } from "../../context/AuthContext";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate, translateRelationship, translateStatus } from "../../i18n";
 import { getMyChild, FullChildProfile } from "../../api/parentApi";
 
 export function ChildProfileScreen({ route, navigation }: any) {
   const { user } = useAuth();
+  const { dict, locale, t } = useLanguage();
   const { selectedChild } = useChild();
   const childId = route?.params?.childId || selectedChild?.id;
 
@@ -50,16 +53,13 @@ export function ChildProfileScreen({ route, navigation }: any) {
   }, [navigation, loadData]);
   if (!childId)
     return (
-      <Page title="Child profile" back>
-        <Notice>
-          No child is linked to this account yet. Contact your daycare
-          administrator.
-        </Notice>
+      <Page title={dict.child.profileTitle} back>
+        <Notice>{dict.common.noData}</Notice>
       </Page>
     );
-  const childName = profile?.full_name || selectedChild?.full_name || "Child";
+  const childName = profile?.full_name || selectedChild?.full_name || dict.home.selectedChild;
   const groupName =
-    profile?.group_name || selectedChild?.group_name || "Daycare Group";
+    profile?.group_name || selectedChild?.group_name || dict.child.classroom;
 
   // Calculate age string
   const formatAge = (dob?: string) => {
@@ -67,7 +67,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
     const birth = new Date(dob);
     const today = new Date();
     const years = today.getFullYear() - birth.getFullYear();
-    return years > 0 ? `${years} years old` : "Under 1 year";
+    return years > 0 ? t("common.yearsOld", { count: years }) : t("common.monthsOld", { count: Math.max(1, today.getMonth() - birth.getMonth()) });
   };
 
   const allergies = (profile?.care_instructions || []).filter(
@@ -85,19 +85,19 @@ export function ChildProfileScreen({ route, navigation }: any) {
   const contacts = profile?.emergency_contacts || [];
 
   return (
-    <Page title="Child Profile" back tabs activeTab="Profile" refreshing={refreshing} onRefresh={loadData}>
+    <Page title={dict.child.profileTitle} back tabs activeTab="Profile" refreshing={refreshing} onRefresh={loadData}>
       {loading ? (
         <Card style={{ alignItems: "center", paddingVertical: 40 }}>
           <ActivityIndicator color="#061224" />
           <Text size={14} color="#858A93" style={{ marginTop: 12 }}>
-            Loading profile…
+            {dict.common.loading}
           </Text>
         </Card>
       ) : error && !profile ? (
         <Card style={{ alignItems: "center", paddingVertical: 32 }}>
           <Notice tone="error">{error}</Notice>
           <Button
-            title="Retry"
+            title={dict.common.retry}
             icon={ArrowClockwise}
             onPress={loadData}
             style={{ marginTop: 16 }}
@@ -111,11 +111,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
             <Avatar source={profile?.photo_url ? {uri:profile.photo_url} : undefined} initials={childName.split(' ').map(n=>n[0]).join('').slice(0,2)} size={90} />
             <View style={{ marginTop: -5, marginBottom: 14 }}>
               <Badge
-                title={
-                  profile?.enrollment_status === "active"
-                    ? "● Active Enrollment"
-                    : "● Daycare Enrolled"
-                }
+                title={`● ${translateStatus(profile?.enrollment_status || "active", dict)}`}
               />
             </View>
             <Text size={23} weight="semibold">
@@ -126,7 +122,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
             </Text>
             <View style={[s.row, { marginTop: 23, width: "100%" }]}>
               <Button
-                title="Report"
+                title={dict.home.dailyReport}
                 icon={CalendarBlank}
                 onPress={() =>
                   navigation.navigate("FullDailyReport", { childId: childId })
@@ -134,7 +130,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
                 style={{ flex: 1, minHeight: 45, paddingHorizontal: 10 }}
               />
               <Button
-                title="Message"
+                title={dict.tabs.Messages}
                 icon={ChatCircle}
                 variant="secondary"
                 onPress={() =>
@@ -153,7 +149,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
           {/* Edit Safety / Care Prompt */}
           <View style={{ marginTop: 16 }}>
             <Button
-              title="Update Care, Allergies & Safety"
+              title={dict.child.editNotes}
               icon={PencilSimple}
               variant="outline"
               onPress={() =>
@@ -163,42 +159,29 @@ export function ChildProfileScreen({ route, navigation }: any) {
           </View>
 
           {/* Basic Info */}
-          <Section title="Basic Information" />
+          <Section title={dict.child.profileTitle} />
           <Card>
             <Text size={11} color="#89909B">
-              DATE OF BIRTH
+              {dict.child.dateOfBirth}
             </Text>
             <Text style={{ marginTop: 4 }}>
               {profile?.dob
-                ? new Date(profile.dob).toLocaleDateString("en-US", {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })
+                ? formatLocalizedDate(profile.dob, locale, { includeYear: true })
                 : "—"}
             </Text>
             <Text size={11} color="#89909B" style={{ marginTop: 18 }}>
-              GENDER
-            </Text>
-            <Text style={{ marginTop: 4 }}>
-              {profile?.gender
-                ? profile.gender.charAt(0).toUpperCase() +
-                  profile.gender.slice(1)
-                : "—"}
-            </Text>
-            <Text size={11} color="#89909B" style={{ marginTop: 18 }}>
-              DAYCARE GROUP
+              {dict.child.classroom}
             </Text>
             <Text style={{ marginTop: 4 }}>{groupName}</Text>
           </Card>
 
           {/* Food Allergies Section */}
-          <Section title="Allergies & Food Safety" />
+          <Section title={dict.child.allergies} />
           <Card>
             <View style={[s.row, { marginBottom: 12 }]}>
               <Warning size={20} color="#E76F51" weight="bold" />
               <Text weight="semibold" size={15} color="#1B2E24">
-                Known Food Allergies
+                {dict.child.allergies}
               </Text>
             </View>
             {allergies.length > 0 ? (
@@ -230,14 +213,14 @@ export function ChildProfileScreen({ route, navigation }: any) {
               ))
             ) : (
               <Text color="#7C838F" size={13}>
-                No food allergies recorded.
+                {dict.child.noAllergies}
               </Text>
             )}
 
             {dietary.length > 0 && (
               <View style={{ marginTop: 16 }}>
                 <Text size={11} color="#89909B" style={{ marginBottom: 6 }}>
-                  DIETARY RESTRICTIONS
+                  {dict.child.dietaryNotes}
                 </Text>
                 {dietary.map((d, idx) => (
                   <View key={d.id || idx} style={[s.row, { marginBottom: 6 }]}>
@@ -252,12 +235,12 @@ export function ChildProfileScreen({ route, navigation }: any) {
           </Card>
 
           {/* Medical & Prescriptions */}
-          <Section title="Medical & Medications" />
+          <Section title={dict.child.medicalNotes} />
           <Card>
             <View style={[s.row, { marginBottom: 12 }]}>
               <Pill size={20} color="#6745AF" weight="bold" />
               <Text weight="semibold" size={15} color="#1B2E24">
-                Prescriptions & Care Instructions
+                {dict.child.medicalNotes}
               </Text>
             </View>
             {medical.length > 0 ? (
@@ -280,7 +263,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
               ))
             ) : (
               <Text color="#7C838F" size={13}>
-                No regular medications or medical conditions recorded.
+                {dict.common.none}
               </Text>
             )}
           </Card>
@@ -288,7 +271,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
           {/* Routine & Comfort Notes */}
           {general.length > 0 && (
             <>
-              <Section title="Daily Routine & Notes" />
+              <Section title={dict.reports.caregiverNoteSection} />
               <Card>
                 {general.map((g, idx) => (
                   <View key={g.id || idx} style={{ marginBottom: 10 }}>
@@ -302,7 +285,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
           )}
 
           {/* Emergency Contacts */}
-          <Section title="Emergency Contacts" />
+          <Section title={dict.child.emergencyContact} />
           <Card>
             {contacts.length > 0 ? (
               contacts.map((c, idx) => (
@@ -313,7 +296,7 @@ export function ChildProfileScreen({ route, navigation }: any) {
                         {c.name}
                       </Text>
                       <Text size={12} color="#858B96">
-                        {c.relationship || "Contact"}
+                        {translateRelationship(c.relationship, dict)}
                       </Text>
                     </View>
                     <Pressable
@@ -352,19 +335,19 @@ export function ChildProfileScreen({ route, navigation }: any) {
               ))
             ) : (
               <Text color="#7C838F" size={13}>
-                No emergency contacts recorded.
+                {locale === "am" ? "ምንም የአደጋ ጊዜ ተጠሪ አልተመዘገበም።" : "No emergency contacts recorded."}
               </Text>
             )}
 
             <View style={{ gap: 10, marginTop: 20 }}>
               <Button
-                title="View Authorized Pickups"
+                title={dict.biometric.title}
                 icon={UsersThree}
                 variant="outline"
                 onPress={() => navigation.navigate("AuthorizedGuardians")}
               />
               <Button
-                title="Pickup Status & Biometrics"
+                title={dict.biometric.verifyPickupTitle}
                 icon={ShieldCheck}
                 variant="outline"
                 onPress={() => navigation.navigate("PickupVerification")}

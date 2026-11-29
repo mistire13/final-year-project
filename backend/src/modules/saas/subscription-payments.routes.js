@@ -52,5 +52,5 @@ router.post('/super-admin/payment-intents/:id/apply', auth, allowRoles('super_ad
     {expectedVersion:value.version,restartOverdue:true,reason:value.reason});
 }));
 router.post('/super-admin/payment-intents/:id/recover', auth, allowRoles('super_admin'), id,
-  run(req => service.recover(req.params.id,req.body,req.user.id)));
+  run(req => service.recover(req.params.id,req.body,req.user.id,req.headers['accept-language'])));
 module.exports = router;

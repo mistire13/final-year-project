@@ -43,11 +43,24 @@ const subscriptionAccess = require('./middleware/subscription-access')
   .createSubscriptionAccess(subscriptionDb.control || subscriptionDb);
 
 const app = express();
+if (process.env.TRUST_PROXY_HOPS) {
+  const hops = Number(process.env.TRUST_PROXY_HOPS);
+  if (!Number.isInteger(hops) || hops < 1) throw new Error('TRUST_PROXY_HOPS must be a positive integer.');
+  app.set('trust proxy', hops);
+}
 
 // ──────────────────────────────────────────────
 // 1. Security headers (NFR-SEC-04)
 // ──────────────────────────────────────────────
 app.use(helmet({
+  contentSecurityPolicy: process.env.FRONTEND_DIST ? { directives: {
+    ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+    'script-src': ["'self'"],
+    'connect-src': ["'self'", 'wss:'],
+    'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+    'font-src': ["'self'", 'data:'],
+    'worker-src': ["'self'", 'blob:'],
+  } } : undefined,
   crossOriginResourcePolicy: { policy: "cross-origin" },
 }));
 
@@ -119,7 +132,7 @@ const limiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later.' },
 });
-app.use(limiter);
+app.use('/api', limiter);
 
 // Stricter limiter for auth endpoints (NFR-SEC-04)
 const authLimiter = require('./middleware/auth-rate-limit')();
@@ -147,11 +160,12 @@ app.use(cookieParser());  // Required for req.cookies to be populated (JWT cooki
 // ──────────────────────────────────────────────
 // 7. Health & Root Check (unauthenticated)
 // ──────────────────────────────────────────────
-app.get('/health', (req, res) => {
+app.get(['/health', '/healthz'], (req, res) => {
   res.json({ status: 'ok', service: 'ankelba-backend', timestamp: new Date().toISOString() });
 });
 
-app.get('/', (req, res) => {
+app.get('/', (req, res, next) => {
+  if (process.env.FRONTEND_DIST) return next();
   res.json({
     status: 'ok',
     message: 'Ankelba Backend API is running.',
@@ -169,7 +183,7 @@ app.get('/', (req, res) => {
   });
 });
 
-app.get('/favicon.ico', (req, res) => res.status(204).end());
+app.get('/favicon.ico', (req, res, next) => process.env.FRONTEND_DIST ? next() : res.status(204).end());
 
 // ──────────────────────────────────────────────
 // 8. API routes
@@ -243,6 +257,9 @@ app.use('/api/search', searchRoutes);
 // ──────────────────────────────────────────────
 // 9. 404 handler
 // ──────────────────────────────────────────────
+if (process.env.FRONTEND_DIST) {
+  app.use(require('./middleware/frontend').frontendRouter(process.env.FRONTEND_DIST));
+}
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });
 });

@@ -1,0 +1,50 @@
+# Ankelba on EthioDeploy
+
+One Docker container serves the exported Expo website and the Express API. PostgreSQL is a separate managed addon. The repository root is the build context.
+
+## Project settings
+
+- Service: Web Service
+- Root directory: empty (repository root)
+- Builder: Dockerfile
+- Dockerfile path: `Dockerfile`
+- Install, build and start command overrides: empty
+- Health endpoint: `/healthz`
+- Port: use the platform's `PORT` (default 3000)
+
+## Runtime environment
+
+Set secrets in EthioDeploy, never in source files or build arguments:
+
+- `DATABASE_URL`: provided by the PostgreSQL addon; migration account requires permission to create/grant restricted PostgreSQL roles.
+- `APP_DB_PASSWORD`, `CONTROL_DB_PASSWORD`: different random values, at least 32 characters each.
+- `JWT_SECRET`: a new random value of at least 32 characters.
+- `FRONTEND_URL`: exact public HTTPS origin.
+- `DAYCARE_AUTH_ENABLED=false`: the alternative authentication implementation is a development-only preview.
+- `SUBSCRIPTION_NAME_AMOUNT_TEST_MODE=false`
+- `TRUST_PROXY_HOPS=1`: only if the service is behind one trusted reverse proxy; verify against the hosting topology.
+- `EMAIL_DELIVERY_ENABLED=true` plus `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` to enable verification and recovery emails. Until SMTP is configured, those flows cannot deliver codes.
+- Optional AI/payment provider credentials must be supplied separately for those integrations.
+
+`DB_SSL=false` is appropriate only for a private addon connection without TLS. TLS URLs enable certificate verification unless `DB_SSL` explicitly overrides it. Existing split `DB_*` configurations remain supported.
+
+Startup applies pending migrations, provisions restricted tenant/control logins, verifies them, removes migration credentials from the HTTP process, and starts the server. To use separately managed migrations, set `RUN_MIGRATIONS=false` after provisioning the roles yourself. A failed migration prevents startup; do not override the start command to bypass it. Development user seeds are never run; the production database has no default administrator password. Provision the production owner deliberately before operating the platform.
+
+## Local verification
+
+```powershell
+docker build -t ankelba:ethiodeploy .
+docker run --rm -p 3000:3000 --env-file path/to/private-runtime.env ankelba:ethiodeploy
+node --test backend/scripts/deployment.test.cjs
+node --test backend/scripts/deployment-database.test.cjs
+```
+
+The database test uses a new disposable local database and drops only that database. It does not migrate the application's database.
+
+Verify `/`, `/admin/login`, `/healthz` and `/api/saas/packages`. Unknown API paths must return JSON 404s, not the website. Test an authenticated browser session and realtime messaging after an owner/account is provisioned.
+
+The free tier has limited memory. Receipt OCR can need more memory than ordinary web requests; test it before relying on this tier for operational use. Containers have ephemeral storage. Image data currently saved in PostgreSQL survives redeploys but counts toward the database quota. Local APKs are excluded from the image; the download page needs a separately published release URL. Mobile apps need a build configured with the new absolute HTTPS API URL.
+
+The old Render configuration contained embedded secrets. They have been removed from the working configuration; rotate previously published credentials at their original providers. Removing values does not erase Git history.
+
+Reference: https://ethiodeploy.com/docs/deploys and https://ethiodeploy.com/docs/addons

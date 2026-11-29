@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import PlusStaffScheduling from "./PlusStaffScheduling.web";
 import { Duties, type PageContext } from "./pages.web";
 
@@ -13,18 +14,20 @@ export default function FrontDeskWorkspace({
   plus: boolean;
   onDataChanged?: () => void;
 }) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const [view, setView] = useState<View>("duties");
   useEffect(() => {
     if (!plus) setView("duties");
   }, [plus]);
 
   const tabs: { key: View; label: string }[] = [
-    { key: "duties", label: "Duties" },
+    { key: "duties", label: isAm ? "ኃላፊነቶች" : "Duties" },
     ...(plus
       ? [
-          { key: "schedules" as const, label: "Weekly schedules" },
-          { key: "leave" as const, label: "Leave" },
-          { key: "substitutions" as const, label: "Substitutions" },
+          { key: "schedules" as const, label: isAm ? "ሳምንታዊ መርሐግብሮች" : "Weekly schedules" },
+          { key: "leave" as const, label: isAm ? "ፈቃድ" : "Leave" },
+          { key: "substitutions" as const, label: isAm ? "ምትክ ሰራተኞች" : "Substitutions" },
         ]
       : []),
   ];
@@ -32,7 +35,7 @@ export default function FrontDeskWorkspace({
   return (
     <div className="p-front-desk-workspace">
       {plus && (
-        <div className="p-tabs" role="tablist" aria-label="Front-desk tools">
+        <div className="p-tabs" role="tablist" aria-label={isAm ? "የመግቢያ ክፍል መሳሪያዎች" : "Front-desk tools"}>
           {tabs.map((tab) => (
             <button
               type="button"

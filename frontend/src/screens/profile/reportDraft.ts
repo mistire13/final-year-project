@@ -12,6 +12,7 @@ export type MealDraft = {
   meal_type: (typeof mealTypes)[number];
   description: string;
   portion: (typeof portions)[number];
+  photo_url?: string;
 };
 export type ActivityDraft = {
   activity_type: (typeof activityTypes)[number];
@@ -35,30 +36,36 @@ export function reportPayload(draft: {
   notes: string;
   meals: MealDraft[];
   activities: ActivityDraft[];
-}) {
+}, locale?: "en" | "am") {
+  const isAm = locale === "am";
   const date = new Date(draft.date + "T00:00:00Z");
   if (!Number.isSafeInteger(draft.childId) || draft.childId <= 0)
-    throw Error("Choose an assigned child.");
+    throw Error(isAm ? "የተመደበ ልጅ ይምረጡ።" : "Choose an assigned child.");
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(draft.date) ||
     !Number.isFinite(date.getTime()) ||
     date.toISOString().slice(0, 10) !== draft.date ||
     draft.date > reportToday()
   )
-    throw Error("Enter a valid report date that is not in the future.");
+    throw Error(isAm ? "ወደፊት ያልሆነ ትክክለኛ የሪፖርት ቀን ያስገቡ።" : "Enter a valid report date that is not in the future.");
   if (
     draft.sleep.trim() &&
     (!/^\d+$/.test(draft.sleep.trim()) || Number(draft.sleep) > 1440)
   )
-    throw Error("Rest must be a whole number from 0 to 1440 minutes.");
+    throw Error(isAm ? "እረፍት ከ0 እስከ 1440 ደቂቃ ባለው ሙሉ ቁጥር መሆን አለበት።" : "Rest must be a whole number from 0 to 1440 minutes.");
   const meals = draft.meals
-    .filter((m) => m.description.trim())
-    .map((m) => ({ ...m, description: m.description.trim() }));
+    .filter((m) => m.description.trim() || m.photo_url)
+    .map((m) => ({
+      meal_type: m.meal_type,
+      description: m.description.trim(),
+      portion: m.portion,
+      ...(m.photo_url ? { photo_url: m.photo_url } : {}),
+    }));
   const activities = draft.activities
     .filter((a) => a.description.trim())
     .map((a) => ({ ...a, description: a.description.trim() }));
   if (meals.length > 10 || activities.length > 20)
-    throw Error("Use at most 10 meal entries and 20 activity entries.");
+    throw Error(isAm ? "ቢበዛ 10 የምግብ እና 20 የተግባር መዝገቦችን ብቻ ይጠቀሙ።" : "Use at most 10 meal entries and 20 activity entries.");
   if (
     !meals.length &&
     !activities.length &&
@@ -67,7 +74,7 @@ export function reportPayload(draft: {
     !draft.sleep.trim() &&
     !draft.sleepNotes.trim()
   )
-    throw Error("Record a meal, activity, rest or observation before saving.");
+    throw Error(isAm ? "ከማስቀመጥዎ በፊት ምግብ፣ ተግባር፣ እረፍት ወይም ማስታወሻ ይመዝግቡ።" : "Record a meal, activity, rest or observation before saving.");
   return {
     child_id: draft.childId,
     report_date: draft.date,

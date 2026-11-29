@@ -27,6 +27,7 @@ const newPassword = Joi.string().min(12).max(72).required();
 const forgotPasswordSchema = Joi.object({ email: recoveryEmail });
 const resetPasswordSchema = Joi.object({ token: Joi.string().pattern(/^lr1\.[a-f0-9]{64}\.[a-f0-9]{64}$/).required(), new_password: newPassword });
 const changePasswordSchema = Joi.object({ current_password: Joi.string().max(128).required(), new_password: newPassword });
+const languageSchema = Joi.object({ preferred_language: Joi.string().valid('en', 'am').required() });
 
-module.exports = { loginSchema, registerSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema };
+module.exports = { loginSchema, registerSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, languageSchema };
 

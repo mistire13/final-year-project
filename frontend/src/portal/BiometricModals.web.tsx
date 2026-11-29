@@ -6,6 +6,7 @@
  */
 
 import { PickupVerification } from "./PickupVerification.web";
+import { useLanguage } from "../context/LanguageContext";
 import { isPortalPreviewPath } from "./previewPolicy";
 import React, { useEffect, useRef, useState } from "react";
 import { biometricSerial, SerialScannerStatus, ScanPrompt, nextAvailableSlot } from "../services/biometricSerial";
@@ -62,6 +63,8 @@ function BiometricScanVisualizer({
   guardian?: { name: string; relationship?: string; slotId?: number } | null;
   childName?: string;
 }) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   return (
     <div
       style={{
@@ -305,8 +308,8 @@ function BiometricScanVisualizer({
           </div>
 
           <div style={{ fontSize: 12, color: "#64748B", marginTop: 4 }}>
-            {childName ? `Authorized Pickup for ${childName} · ` : ""}
-            {guardian.slotId ? `Sensor Slot #${guardian.slotId}` : "Biometric Verified"}
+            {childName ? (isAm ? `ለ${childName} የተፈቀደ መውሰድ · ` : `Authorized Pickup for ${childName} · `) : ""}
+            {guardian.slotId ? (isAm ? `የስካነር ቦታ #${guardian.slotId}` : `Sensor Slot #${guardian.slotId}`) : (isAm ? "በጣት አሻራ ተረጋግጧል" : "Biometric Verified")}
           </div>
         </div>
       )}
@@ -315,6 +318,8 @@ function BiometricScanVisualizer({
 }
 
 export function BiometricStatusBadge() {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const [status, setStatus] = useState<SerialScannerStatus>(biometricSerial.getStatus());
   const [detail, setDetail] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -331,10 +336,10 @@ export function BiometricStatusBadge() {
   if (!biometricSerial.isSupported()) {
     return (
       <span
-        title="Use Chrome or Edge over HTTPS or localhost for USB fingerprint scanning."
+        title={isAm ? "USB የጣት አሻራ ስካነር ለመጠቀም Chrome ወይም Edge በ HTTPS ወይም localhost ላይ ይጠቀሙ።" : "Use Chrome or Edge over HTTPS or localhost for USB fingerprint scanning."}
         style={{ fontSize: 13, color: "#6b7280", padding: "4px 8px", background: "#f3f4f6", borderRadius: 6 }}
       >
-        Scanner unavailable · Use HTTPS / localhost
+        {isAm ? "ስካነሩ አይገኝም · HTTPS / localhost ይጠቀሙ" : "Scanner unavailable · Use HTTPS / localhost"}
       </span>
     );
   }
@@ -346,7 +351,7 @@ export function BiometricStatusBadge() {
         await biometricSerial.disconnect();
       } else {
         if (!(await biometricSerial.requestPort()) && biometricSerial.getStatus() === 'error') {
-          alert('The scanner did not respond. Check the USB connection and Arduino sketch.');
+          alert(isAm ? 'ስካነሩ ምላሽ አልሰጠም። የUSB ግንኙነቱን እና Arduino sketch ያረጋግጡ።' : 'The scanner did not respond. Check the USB connection and Arduino sketch.');
         }
       }
     } catch (e: any) {
@@ -377,7 +382,7 @@ export function BiometricStatusBadge() {
           fontSize: 13,
           fontWeight: 600,
         }}
-        title={isReady ? "R307S Fingerprint Scanner Connected (Click to disconnect)" : detail || "Click to connect USB Fingerprint Scanner"}
+        title={isReady ? (isAm ? "R307S የጣት አሻራ ስካነር ተገናኝቷል (ለማላቀቅ ጠቅ ያድርጉ)" : "R307S Fingerprint Scanner Connected (Click to disconnect)") : detail || (isAm ? "USB የጣት አሻራ ስካነር ለማገናኘት ጠቅ ያድርጉ" : "Click to connect USB Fingerprint Scanner")}
       >
         <span
           style={{
@@ -390,14 +395,14 @@ export function BiometricStatusBadge() {
         />
         <span>
           {isReady
-            ? "R307S Ready"
+            ? (isAm ? "R307S ዝግጁ ነው" : "R307S Ready")
             : isBusy
-            ? "Scanning..."
+            ? (isAm ? "በመቃኘት ላይ..." : "Scanning...")
             : status === "connecting"
-            ? "Connecting..."
+            ? (isAm ? "በመገናኘት ላይ..." : "Connecting...")
             : status === "error"
-            ? "Scanner connection failed"
-            : "Connect Scanner"}
+            ? (isAm ? "የስካነር ግንኙነት አልተሳካም" : "Scanner connection failed")
+            : (isAm ? "ስካነር አገናኝ" : "Connect Scanner")}
         </span>
       </button>
     </div>
@@ -407,8 +412,9 @@ export function BiometricStatusBadge() {
 export function BiometricPickupModal({ row, data, onSave, onClose }: {
   row: any; data: Dataset; onSave: (values: any) => Promise<void> | void; onClose: () => void;
 }) {
+  const { locale } = useLanguage();
   const [busy, setBusy] = useState(false);
-  return <Modal title="Verify pickup" onClose={onClose} closeDisabled={busy}>
+  return <Modal title={locale === "am" ? "መውሰድን ያረጋግጡ" : "Verify pickup"} onClose={onClose} closeDisabled={busy}>
     <PickupVerification row={row} data={data} onSave={onSave} onClose={onClose}
       onBusyChange={setBusy} preview={isPortalPreviewPath(window.location.pathname)} />
   </Modal>;
@@ -431,6 +437,8 @@ export function BiometricEnrollModal({
   onSuccess: () => void;
   onClose: () => void;
 }) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const [scannerStatus, setScannerStatus] = useState<SerialScannerStatus>(biometricSerial.getStatus());
   const [slotId, setSlotId] = useState<number | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(true);
@@ -449,7 +457,7 @@ export function BiometricEnrollModal({
   const [recoverySlot, setRecoverySlot] = useState<number | null>(null);
   const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
-  const [promptText, setPromptText] = useState<string>("Checking scanner and available sensor slot...");
+  const [promptText, setPromptText] = useState<string>(isAm ? "ስካነሩን እና ክፍት ቦታን በመፈተሽ ላይ..." : "Checking scanner and available sensor slot...");
   const [error, setError] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -484,7 +492,7 @@ export function BiometricEnrollModal({
       })
       .catch(() => {
         if (!active) return;
-        setSlotError("Could not load available fingerprint slots. Retry the slot check.");
+        setSlotError(isAm ? "ክፍት የጣት አሻራ ቦታዎችን መጫን አልተቻለም። ፍተሻውን እንደገና ይሞክሩ።" : "Could not load available fingerprint slots. Retry the slot check.");
       })
       .finally(() => {
         if (active) setSlotsLoading(false);
@@ -497,40 +505,42 @@ export function BiometricEnrollModal({
 
   const visibleError = slotError || error;
   const slotLabel = slotsLoading
-    ? "Searching..."
+    ? (isAm ? "በመፈለግ ላይ..." : "Searching...")
     : slotError
-      ? "Unavailable"
+      ? (isAm ? "አይገኝም" : "Unavailable")
       : slotId
         ? `#${slotId}`
-        : "No database slots";
+        : (isAm ? "ክፍት የDB ቦታ የለም" : "No database slots");
   const idlePrompt = slotsLoading
-    ? "Checking scanner and available sensor slot..."
+    ? (isAm ? "ስካነሩን እና ክፍት ቦታን በመፈተሽ ላይ..." : "Checking scanner and available sensor slot...")
     : slotError
-      ? "Fingerprint slots are unavailable. Retry the slot check."
+      ? (isAm ? "የጣት አሻራ ቦታዎች አልተገኙም። እንደገና ይሞክሩ።" : "Fingerprint slots are unavailable. Retry the slot check.")
       : guardianEnrolled
-        ? `An active fingerprint is already enrolled${linkedSlot ? ` (Slot #${linkedSlot})` : ""}. Enter your administrator password to delete the old fingerprint and enroll a new one.`
+        ? (isAm
+            ? `ንቁ የጣት አሻራ ቀድሞ ተመዝግቧል${linkedSlot ? ` (ቦታ #${linkedSlot})` : ""}። የድሮውን አሻራ ሰርዘው አዲስ ለመመዝገብ የአስተዳዳሪ የይለፍ ቃልዎን ያስገቡ።`
+            : `An active fingerprint is already enrolled${linkedSlot ? ` (Slot #${linkedSlot})` : ""}. Enter your administrator password to delete the old fingerprint and enroll a new one.`)
         : reenrollCleared
-          ? "Old fingerprint deleted. Place the new finger on the scanner and click Start 2-Phase Enrollment."
+          ? (isAm ? "የድሮው አሻራ ተሰርዟል። አዲሱን ጣት በስካነሩ ላይ ያኖሩ እና 'ምዝገባ ጀምር'ን ይጫኑ።" : "Old fingerprint deleted. Place the new finger on the scanner and click Start 2-Phase Enrollment.")
           : !slotId
-            ? "No fingerprint slots are available in the database."
+            ? (isAm ? "በዳታቤዝ ውስጥ ክፍት የጣት አሻራ ቦታ የለም።" : "No fingerprint slots are available in the database.")
             : scannerStatus === "ready"
-              ? "Ready: click Start Enrollment to begin 2-phase scanning."
-              : "Connect the USB scanner to begin enrollment.";
+              ? (isAm ? "ዝግጁ፦ ባለ 2-ደረጃ ቅኝት ለመጀመር 'ምዝገባ ጀምር'ን ይጫኑ።" : "Ready: click Start Enrollment to begin 2-phase scanning.")
+              : (isAm ? "ምዝገባ ለመጀመር USB ስካነሩን ያገናኙ።" : "Connect the USB scanner to begin enrollment.");
 
   const handleConfirmReenrollDelete = async () => {
     if (enrollmentPending.current) return;
     if (!adminPassword) {
-      setError("Enter your administrator password to delete the old fingerprint and re-enroll.");
+      setError(isAm ? "የድሮውን አሻራ ሰርዘው አዲስ ለመመዝገብ የአስተዳዳሪ የይለፍ ቃልዎን ያስገቡ።" : "Enter your administrator password to delete the old fingerprint and re-enroll.");
       return;
     }
     if (scannerStatus !== "ready") {
-      setError("Connect the USB scanner first so the old fingerprint can be cleared from the sensor before enrolling a new one.");
+      setError(isAm ? "አዲስ ከመመዝገብዎ በፊት የድሮው አሻራ ከስካነሩ እንዲጸዳ መጀመሪያ USB ስካነሩን ያገናኙ።" : "Connect the USB scanner first so the old fingerprint can be cleared from the sensor before enrolling a new one.");
       return;
     }
     enrollmentPending.current = true;
     setBusy(true);
     setError(null);
-    setPromptText("Verifying administrator password and removing old fingerprint...");
+    setPromptText(isAm ? "የአስተዳዳሪ የይለፍ ቃልን በማረጋገጥ እና የድሮውን አሻራ በማጥፋት ላይ..." : "Verifying administrator password and removing old fingerprint...");
     try {
       const revoked = await portalApi.revokeGuardianBiometric(row.guardian_link_id, adminPassword);
       const freedSlot = revoked.slot_id ?? linkedSlot;
@@ -550,11 +560,13 @@ export function BiometricEnrollModal({
       );
       setSlotId(next);
       setPromptText(
-        `Old fingerprint deleted${freedSlot ? ` (Slot #${freedSlot} cleared)` : ""}. Click Start 2-Phase Enrollment to register the new finger.`,
+        isAm
+          ? `የድሮው አሻራ ተሰርዟል${freedSlot ? ` (ቦታ #${freedSlot} ጸድቷል)` : ""}። አዲሱን ጣት ለመመዝገብ 'ባለ 2-ደረጃ ምዝገባ ጀምር'ን ይጫኑ።`
+          : `Old fingerprint deleted${freedSlot ? ` (Slot #${freedSlot} cleared)` : ""}. Click Start 2-Phase Enrollment to register the new finger.`,
       );
     } catch (e: any) {
       setError(apiError(e));
-      setPromptText("Could not remove the existing fingerprint.");
+      setPromptText(isAm ? "ነባሩን የጣት አሻራ ማጥፋት አልተቻለም።" : "Could not remove the existing fingerprint.");
     } finally {
       enrollmentPending.current = false;
       setBusy(false);
@@ -564,43 +576,47 @@ export function BiometricEnrollModal({
   const handleStartEnroll = async () => {
     if (enrollmentPending.current || needsReconciliation) return;
     if (!slotId) {
-      setError("No available slot on the sensor.");
+      setError(isAm ? "በስካነሩ ላይ ክፍት ቦታ የለም።" : "No available slot on the sensor.");
       return;
     }
     enrollmentPending.current = true;
     setEnrolling(true);
     setError(null);
-    setPromptText("Checking your staff session before enrollment...");
+    setPromptText(isAm ? "ከምዝገባው በፊት የሰራተኛ ክፍለ-ጊዜዎን በመፈተሽ ላይ..." : "Checking your staff session before enrollment...");
     let sensorStored = false;
     let scannerStarted = false;
     try {
       const user = await portalApi.session();
       if (!user || user.role !== "admin") {
-        setError("Your administrator session is no longer valid. Sign in again before enrolling a fingerprint.");
-        setPromptText("Sign in again to continue.");
+        setError(isAm ? "የአስተዳዳሪ ክፍለ-ጊዜዎ አልቋል። አሻራ ከመመዝገብዎ በፊት እንደገና ይግቡ።" : "Your administrator session is no longer valid. Sign in again before enrolling a fingerprint.");
+        setPromptText(isAm ? "ለመቀጠል እንደገና ይግቡ።" : "Sign in again to continue.");
         return;
       }
       const slots = await portalApi.getBiometricSlots(row.guardian_link_id);
-      if (typeof slots.guardian_enrolled !== "boolean") throw Error("Restart the updated backend before enrolling.");
+      if (typeof slots.guardian_enrolled !== "boolean") throw Error(isAm ? "ከመመዝገብዎ በፊት የዘመነውን ባክኤንድ እንደገና ያስጀምሩ።" : "Restart the updated backend before enrolling.");
       if (slots.guardian_enrolled) {
-        setError(`This guardian already has an enrollment${slots.linked_slot ? ` in slot #${slots.linked_slot}` : ""}. Use Scan existing fingerprint to check it before creating another template.`);
+        setError(
+          isAm
+            ? `ይህ አሳዳጊ ቀድሞ ምዝገባ አለው${slots.linked_slot ? ` (ቦታ #${slots.linked_slot})` : ""}። ሌላ ከመፍጠርዎ በፊት 'ነባር አሻራ ቃኝ'ን ይጠቀሙ።`
+            : `This guardian already has an enrollment${slots.linked_slot ? ` in slot #${slots.linked_slot}` : ""}. Use Scan existing fingerprint to check it before creating another template.`,
+        );
         return;
       }
       databaseSlots.current = slots.occupied_slots;
       if (slots.occupied_slots.includes(slotId)) {
         setSlotLoadAttempt(attempt => attempt + 1);
-        throw Error("This slot was assigned while the dialog was open. Retry with the refreshed slot.");
+        throw Error(isAm ? "መስኮቱ ክፍት እያለ ይህ ቦታ ተይዟል። በታደሰው ቦታ እንደገና ይሞክሩ።" : "This slot was assigned while the dialog was open. Retry with the refreshed slot.");
       }
       setOccupiedSlot(null);
       scannerStarted = true;
-      setPromptText("👉 Step 1: Place parent's finger firmly on the optical sensor...");
+      setPromptText(isAm ? "👉 ደረጃ 1፦ የወላጁን ጣት በስካነሩ ላይ በጥብቅ ያኖሩ..." : "👉 Step 1: Place parent's finger firmly on the optical sensor...");
       const result = await biometricSerial.enroll(slotId, (prompt: ScanPrompt) => {
         if (prompt === "PLACE_FINGER") {
-          setPromptText("👉 Step 1: Place finger on the optical sensor...");
+          setPromptText(isAm ? "👉 ደረጃ 1፦ ጣቱን በስካነሩ ላይ ያኖሩ..." : "👉 Step 1: Place finger on the optical sensor...");
         } else if (prompt === "REMOVE_FINGER") {
-          setPromptText("👆 Step 2: Lift finger from the sensor...");
+          setPromptText(isAm ? "👆 ደረጃ 2፦ ጣቱን ከስካነሩ ላይ ያንሱ..." : "👆 Step 2: Lift finger from the sensor...");
         } else if (prompt === "PLACE_SAME_FINGER") {
-          setPromptText("👉 Step 3: Place the SAME finger on the sensor again...");
+          setPromptText(isAm ? "👉 ደረጃ 3፦ ያንኑ ጣት በስካነሩ ላይ እንደገና ያኖሩ..." : "👉 Step 3: Place the SAME finger on the sensor again...");
         }
       });
 
@@ -612,34 +628,44 @@ export function BiometricEnrollModal({
           const next = nextAvailableSlot([...databaseSlots.current, ...sensorSlots.current, ...biometricSerial.getOccupiedHardwareSlots()], Math.min(slotCapacity.current, biometricSerial.getSlotLimit() ?? 300));
           setSlotId(next);
           setError(
-            `Sensor slot #${slotId} is occupied. Use "Scan existing fingerprint" if this finger is already stored on the sensor, or use ${next ? `slot #${next}` : "another slot"} for a different finger.`,
+            isAm
+              ? `የስካነር ቦታ #${slotId} ተይዟል። ይህ ጣት ቀድሞ በስካነሩ ላይ ካለ 'ነባር አሻራ ቃኝ'ን ይጠቀሙ፣ ወይም ለሌላ ጣት ${next ? `ቦታ #${next}` : "ሌላ ቦታ"}ን ይጠቀሙ።`
+              : `Sensor slot #${slotId} is occupied. Use "Scan existing fingerprint" if this finger is already stored on the sensor, or use ${next ? `slot #${next}` : "another slot"} for a different finger.`,
           );
-          setPromptText(`Slot #${slotId} is occupied on the R307S sensor.`);
+          setPromptText(isAm ? `ቦታ #${slotId} በ R307S ስካነር ላይ ተይዟል።` : `Slot #${slotId} is occupied on the R307S sensor.`);
           return;
         }
-        setError(result.error || "Enrollment could not be completed. Please try again.");
-        setPromptText("❌ Enrollment stopped. Please try again.");
+        setError(result.error || (isAm ? "ምዝገባው ሊጠናቀቅ አልቻለም። እባክዎ እንደገና ይሞክሩ።" : "Enrollment could not be completed. Please try again."));
+        setPromptText(isAm ? "❌ ምዝገባው ቆሟል። እባክዎ እንደገና ይሞክሩ።" : "❌ Enrollment stopped. Please try again.");
         return;
       }
 
-      setPromptText("Saving biometric reference in database...");
+      setPromptText(isAm ? "የጣት አሻራ ማጣቀሻውን በዳታቤዝ ውስጥ በማስቀመጥ ላይ..." : "Saving biometric reference in database...");
       sensorStored = true;
       setBusy(true);
 
       await portalApi.enrollBiometricDevice(row.guardian_link_id, slotId);
 
       setCompleted(true);
-      setPromptText(`🎉 Success! Fingerprint enrolled into Slot #${slotId} for ${row.guardian_name}.`);
+      setPromptText(
+        isAm
+          ? `🎉 ተሳክቷል! የ ${row.guardian_name} የጣት አሻራ በቦታ #${slotId} ላይ ተመዝግቧል።`
+          : `🎉 Success! Fingerprint enrolled into Slot #${slotId} for ${row.guardian_name}.`,
+      );
     } catch (e: any) {
       if (!scannerStarted) {
-        setError(`Could not check your session. No fingerprint was enrolled. ${apiError(e)}`);
-        setPromptText("Check your connection and try again.");
+        setError(isAm ? `ክፍለ-ጊዜዎን መፈተሽ አልተቻለም። ምንም አሻራ አልተመዘገበም። ${apiError(e)}` : `Could not check your session. No fingerprint was enrolled. ${apiError(e)}`);
+        setPromptText(isAm ? "ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።" : "Check your connection and try again.");
         return;
       }
       setNeedsReconciliation(true);
-      const sessionHelp = e.response?.status === 401 ? " Sign in again before reconciling the slot." : "";
-      setError(sensorStored ? `The scanner stored slot #${slotId}, but the account record was not saved. Reconcile the sensor slot before retrying.${sessionHelp} ${apiError(e)}` : `The scanner did not confirm the outcome for slot #${slotId}. Check the sensor before retrying.${sessionHelp} ${apiError(e)}`);
-      setPromptText("Error during enrollment.");
+      const sessionHelp = e.response?.status === 401 ? (isAm ? " ቦታውን ከማስተካከልዎ በፊት እንደገና ይግቡ።" : " Sign in again before reconciling the slot.") : "";
+      setError(
+        sensorStored
+          ? (isAm ? `ስካነሩ ቦታ #${slotId}ን አስቀምጧል፣ ነገር ግን የመለያ መዝገቡ አልተቀመጠም።${sessionHelp} ${apiError(e)}` : `The scanner stored slot #${slotId}, but the account record was not saved. Reconcile the sensor slot before retrying.${sessionHelp} ${apiError(e)}`)
+          : (isAm ? `ስካነሩ የቦታ #${slotId}ን ውጤት አላረጋገጠም። ከመሞከርዎ በፊት ስካነሩን ያረጋግጡ።${sessionHelp} ${apiError(e)}` : `The scanner did not confirm the outcome for slot #${slotId}. Check the sensor before retrying.${sessionHelp} ${apiError(e)}`),
+      );
+      setPromptText(isAm ? "በምዝገባ ወቅት ስህተት ተከስቷል።" : "Error during enrollment.");
     } finally {
       enrollmentPending.current = false;
       setEnrolling(false);
@@ -650,7 +676,7 @@ export function BiometricEnrollModal({
   const handleConnect = async () => {
     try {
       if (!(await biometricSerial.requestPort()) && biometricSerial.getStatus() === "error") {
-        setError("The selected device did not respond. Check the R307S, wiring, and Arduino sketch.");
+        setError(isAm ? "የተመረጠው መሳሪያ ምላሽ አልሰጠም። R307Sን፣ ገመዱን እና Arduino sketch ያረጋግጡ።" : "The selected device did not respond. Check the R307S, wiring, and Arduino sketch.");
       }
     } catch (e: any) {
       setError(apiError(e));
@@ -664,11 +690,15 @@ export function BiometricEnrollModal({
     setBusy(true);
     try {
       const user = await portalApi.session();
-      if (!user || user.role !== "admin") throw Error("Sign in as an administrator before clearing a test fingerprint.");
+      if (!user || user.role !== "admin") throw Error(isAm ? "የሙከራ አሻራ ከማጥፋትዎ በፊት እንደ አስተዳዳሪ ይግቡ።" : "Sign in as an administrator before clearing a test fingerprint.");
       const slots = await portalApi.getBiometricSlots(row.guardian_link_id);
-      if (typeof slots.guardian_enrolled !== "boolean") throw Error("Restart the updated backend before clearing a slot.");
-      if (slots.occupied_slots.includes(targetSlot)) throw Error(`Slot #${targetSlot} is linked to a guardian in this daycare. Review that enrollment before clearing it.`);
-      const approved = window.confirm(`Permanently erase fingerprint slot #${targetSlot} from the connected sensor? This shared sensor may contain fingerprints used by other daycares. Erasing this slot affects all of them, and their saved account links may become stale. Only continue if you know this is a disposable test fingerprint. The adult must enroll again afterward.`);
+      if (typeof slots.guardian_enrolled !== "boolean") throw Error(isAm ? "ቦታ ከማጥፋትዎ በፊት የዘመነውን ባክኤንድ ያስጀምሩ።" : "Restart the updated backend before clearing a slot.");
+      if (slots.occupied_slots.includes(targetSlot)) throw Error(isAm ? `ቦታ #${targetSlot} በዚህ ዴይኬር ከአሳዳጊ ጋር ተያይዟል። ከማጥፋትዎ በፊት ያንን ይመልከቱ።` : `Slot #${targetSlot} is linked to a guardian in this daycare. Review that enrollment before clearing it.`);
+      const approved = window.confirm(
+        isAm
+          ? `የጣት አሻራ ቦታ #${targetSlot}ን ከተገናኘው ስካነር ላይ እስከመጨረሻው ያጥፉ? የሙከራ አሻራ መሆኑን እርግጠኛ ሲሆኑ ብቻ ይቀጥሉ።`
+          : `Permanently erase fingerprint slot #${targetSlot} from the connected sensor? This shared sensor may contain fingerprints used by other daycares. Erasing this slot affects all of them, and their saved account links may become stale. Only continue if you know this is a disposable test fingerprint. The adult must enroll again afterward.`,
+      );
       if (!approved) return;
       await biometricSerial.deleteSlot(targetSlot);
       sensorSlots.current.delete(targetSlot);
@@ -676,7 +706,7 @@ export function BiometricEnrollModal({
       setOccupiedSlot(null);
       setSlotId(targetSlot);
       setError(null);
-      setPromptText(`Test slot #${targetSlot} was cleared. Start enrollment to reuse it.`);
+      setPromptText(isAm ? `የሙከራ ቦታ #${targetSlot} ጸድቷል። እንደገና ለመጠቀም ምዝገባውን ይጀምሩ።` : `Test slot #${targetSlot} was cleared. Start enrollment to reuse it.`);
     } catch (e) {
       setError(apiError(e));
     } finally {
@@ -695,20 +725,20 @@ export function BiometricEnrollModal({
     setRecoveryConfirmed(false);
     try {
       const user = await portalApi.session();
-      if (!user || user.role !== "admin") throw Error("Sign in as an administrator before recovering an enrollment.");
+      if (!user || user.role !== "admin") throw Error(isAm ? "ምዝገባን ከመመለስዎ በፊት እንደ አስተዳዳሪ ይግቡ።" : "Sign in as an administrator before recovering an enrollment.");
       const slots = await portalApi.getBiometricSlots(row.guardian_link_id);
       databaseSlots.current = slots.occupied_slots;
-      setPromptText("Ask this guardian to place their already enrolled finger on the scanner.");
+      setPromptText(isAm ? "አሳዳጊው ቀድሞ የተመዘገበውን ጣቱን በስካነሩ ላይ እንዲያኖር ይጠይቁ።" : "Ask this guardian to place their already enrolled finger on the scanner.");
       const result = await biometricSerial.scan();
-      if (!result.match || result.slotId == null) throw Error(result.error || "The sensor did not match an existing fingerprint.");
+      if (!result.match || result.slotId == null) throw Error(result.error || (isAm ? "ስካነሩ ነባር አሻራን አላዛመደም።" : "The sensor did not match an existing fingerprint."));
       if (slots.occupied_slots.includes(result.slotId)) {
-        throw Error(`This finger matches slot #${result.slotId}, which is already assigned to another guardian in this daycare.`);
+        throw Error(isAm ? `ይህ ጣት ከቦታ #${result.slotId} ጋር ይዛመዳል፤ እሱም ቀድሞ ለሌላ አሳዳጊ ተሰጥቷል።` : `This finger matches slot #${result.slotId}, which is already assigned to another guardian in this daycare.`);
       }
       setRecoverySlot(result.slotId);
-      setPromptText(`The scanner matched slot #${result.slotId}. Confirm the adult's identity before linking it.`);
+      setPromptText(isAm ? `ስካነሩ ቦታ #${result.slotId}ን አግኝቷል። ከማያያዝዎ በፊት የአሳዳጊውን ማንነት ያረጋግጡ።` : `The scanner matched slot #${result.slotId}. Confirm the adult's identity before linking it.`);
     } catch (e) {
       setError(apiError(e));
-      setPromptText("The existing fingerprint was not linked.");
+      setPromptText(isAm ? "ነባሩ የጣት አሻራ አልተያያዘም።" : "The existing fingerprint was not linked.");
     } finally {
       enrollmentPending.current = false;
       setEnrolling(false);
@@ -724,9 +754,9 @@ export function BiometricEnrollModal({
       await portalApi.enrollBiometricDevice(row.guardian_link_id, recoverySlot, "R307S", true);
       setSlotId(recoverySlot);
       setCompleted(true);
-      setPromptText(`Existing slot #${recoverySlot} was linked to ${row.guardian_name}.`);
+      setPromptText(isAm ? `ነባሩ ቦታ #${recoverySlot} ከ ${row.guardian_name} ጋር ተያይዟል።` : `Existing slot #${recoverySlot} was linked to ${row.guardian_name}.`);
     } catch (e) {
-      setError(`Could not link the existing fingerprint. ${apiError(e)}`);
+      setError(`${isAm ? "ነባሩን አሻራ ማያያዝ አልተቻለም።" : "Could not link the existing fingerprint."} ${apiError(e)}`);
     } finally {
       enrollmentPending.current = false;
       setBusy(false);
@@ -735,28 +765,32 @@ export function BiometricEnrollModal({
 
   return (
     <Modal
-      title={`${guardianEnrolled && !completed ? "Re-enroll Fingerprint" : "Enroll Fingerprint"} · ${row.guardian_name}`}
+      title={`${guardianEnrolled && !completed ? (isAm ? "አሻራ እንደገና ይመዝግቡ" : "Re-enroll Fingerprint") : (isAm ? "አሻራ ይመዝግቡ" : "Enroll Fingerprint")} · ${row.guardian_name}`}
       onClose={onClose}
       closeDisabled={busy || enrolling}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        {row.registration && <p role="status" style={{ margin: 0, color: 'var(--green)' }}>Step 2 of 2 · Family saved. Enroll the parent’s fingerprint.</p>}
+        {row.registration && <p role="status" style={{ margin: 0, color: 'var(--green)' }}>{isAm ? "ደረጃ 2 ከ 2 · ቤተሰቡ ተመዝግቧል። የወላጁን አሻራ ይመዝግቡ።" : "Step 2 of 2 · Family saved. Enroll the parent’s fingerprint."}</p>}
         <div style={{ background: "#F0FDF4", padding: "12px 14px", borderRadius: 8, border: "1px solid #BBF7D0", fontSize: 13, color: "#166534" }}>
-          <strong>Adult Guardian Biometric Enrollment (SRS FR-BIO-01 &amp; FR-BIO-02)</strong>
+          <strong>{isAm ? "የአዋቂ አሳዳጊ አሻራ ምዝገባ (SRS FR-BIO-01 & FR-BIO-02)" : "Adult Guardian Biometric Enrollment (SRS FR-BIO-01 & FR-BIO-02)"}</strong>
           <p style={{ margin: "4px 0 0", fontSize: 13 }}>
             {guardianEnrolled
-              ? <>Replacing enrolled fingerprint for <strong>{row.guardian_name}</strong>{row.child_name ? ` (${row.child_name})` : ""}. Administrator confirmation is required to delete the previous fingerprint first.</>
-              : <>Enrolling authorized parent <strong>{row.guardian_name}</strong> for child pickup{row.child_name ? ` of ${row.child_name}` : ""}. Children are never biometrically enrolled.</>}
+              ? (isAm
+                  ? <>ለ<strong>{row.guardian_name}</strong>{row.child_name ? ` (${row.child_name})` : ""} የተመዘገበውን አሻራ በመተካት ላይ። የቀድሞውን አሻራ ለማጥፋት የአስተዳዳሪ ማረጋገጫ ያስፈልጋል።</>
+                  : <>Replacing enrolled fingerprint for <strong>{row.guardian_name}</strong>{row.child_name ? ` (${row.child_name})` : ""}. Administrator confirmation is required to delete the previous fingerprint first.</>)
+              : (isAm
+                  ? <>የተፈቀደ ወላጅ <strong>{row.guardian_name}</strong>ን ለልጅ መውሰድ በመመዝገብ ላይ{row.child_name ? ` (${row.child_name})` : ""}። ሕፃናት በአሻራ አይመዘገቡም።</>
+                  : <>Enrolling authorized parent <strong>{row.guardian_name}</strong> for child pickup{row.child_name ? ` of ${row.child_name}` : ""}. Children are never biometrically enrolled.</>)}
           </p>
         </div>
 
         {visibleError && (
           <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", padding: "10px 12px", borderRadius: 6, fontSize: 13 }}>
-            <strong>Error: </strong>{visibleError}
+            <strong>{isAm ? "ስህተት፦ " : "Error: "}</strong>{visibleError}
             {occupiedSlot !== null && (
               <div style={{ marginTop: 10 }}>
                 <Button variant="danger small" disabled={busy || enrolling || scannerStatus !== "ready"} onClick={clearOccupiedSlot}>
-                  {`Clear occupied slot #${occupiedSlot}`}
+                  {isAm ? `የተያዘ ቦታ #${occupiedSlot}ን አጽዳ` : `Clear occupied slot #${occupiedSlot}`}
                 </Button>
               </div>
             )}
@@ -766,8 +800,8 @@ export function BiometricEnrollModal({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontSize: 13, color: "#64748B" }}>
             {guardianEnrolled
-              ? <>Current slot: <strong>{linkedSlot ? `#${linkedSlot}` : "Enrolled"}</strong> · Hardware: <strong>R307S (USB)</strong></>
-              : <>Suggested database slot: <strong>{slotLabel}</strong> · Hardware: <strong>R307S (USB)</strong></>}
+              ? <>{isAm ? "የአሁኑ ቦታ፦" : "Current slot:"} <strong>{linkedSlot ? `#${linkedSlot}` : (isAm ? "ተመዝግቧል" : "Enrolled")}</strong> · {isAm ? "መሳሪያ፦" : "Hardware:"} <strong>R307S (USB)</strong></>
+              : <>{isAm ? "የቀረበ የዳታቤዝ ቦታ፦" : "Suggested database slot:"} <strong>{slotLabel}</strong> · {isAm ? "መሳሪያ፦" : "Hardware:"} <strong>R307S (USB)</strong></>}
           </span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {slotError && (
@@ -776,12 +810,12 @@ export function BiometricEnrollModal({
                 onClick={() => setSlotLoadAttempt((attempt) => attempt + 1)}
                 disabled={slotsLoading}
               >
-                Retry Slot Check
+                {isAm ? "የቦታ ፍተሻን እንደገና ሞክር" : "Retry Slot Check"}
               </Button>
             )}
             {scannerStatus !== "ready" && scannerStatus !== "busy" && (
               <Button variant="secondary small" onClick={handleConnect}>
-                Connect USB Scanner
+                {isAm ? "USB ስካነር አገናኝ" : "Connect USB Scanner"}
               </Button>
             )}
           </div>
@@ -790,14 +824,16 @@ export function BiometricEnrollModal({
         {guardianEnrolled && !completed ? (
           <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: "14px", display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ fontSize: 13.5, color: "#92400E", lineHeight: 1.45 }}>
-              <strong>Admin authorization required:</strong> Deleting the existing fingerprint{linkedSlot ? ` in slot #${linkedSlot}` : ""} allows registering a replacement fingerprint for <strong>{row.guardian_name}</strong>.
+              {isAm
+                ? <><strong>የአስተዳዳሪ ፍቃድ ያስፈልጋል፦</strong> ነባሩን አሻራ{linkedSlot ? ` (ቦታ #${linkedSlot})` : ""} ማጥፋት ለ<strong>{row.guardian_name}</strong> አዲስ አሻራ ለመመዝገብ ያስችላል።</>
+                : <><strong>Admin authorization required:</strong> Deleting the existing fingerprint{linkedSlot ? ` in slot #${linkedSlot}` : ""} allows registering a replacement fingerprint for <strong>{row.guardian_name}</strong>.</>}
             </div>
             <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600, color: "#0f2438" }}>
-              Administrator password
+              {isAm ? "የአስተዳዳሪ የይለፍ ቃል" : "Administrator password"}
               <PasswordInput
                 value={adminPassword}
                 disabled={busy}
-                placeholder="Enter your admin password"
+                placeholder={isAm ? "የአስተዳዳሪ የይለፍ ቃልዎን ያስገቡ" : "Enter your admin password"}
                 onChange={(e) => {
                   setAdminPassword(e.target.value);
                   if (error) setError(null);
@@ -826,7 +862,9 @@ export function BiometricEnrollModal({
           <label className="p-manual-check">
             <input type="checkbox" checked={recoveryConfirmed} disabled={busy || enrolling}
               onChange={(event) => setRecoveryConfirmed(event.target.checked)} />
-            {` I checked that the adult who scanned slot #${recoverySlot} is ${row.guardian_name} and should be linked to this guardian account.`}
+            {isAm
+              ? ` ቦታ #${recoverySlot}ን የቃኘው ሰው ${row.guardian_name} መሆኑን እና ከዚህ አሳዳጊ መለያ ጋር መያያዝ እንዳለበት አረጋግጫለሁ።`
+              : ` I checked that the adult who scanned slot #${recoverySlot} is ${row.guardian_name} and should be linked to this guardian account.`}
           </label>
         )}
 
@@ -835,35 +873,35 @@ export function BiometricEnrollModal({
             guardianEnrolled ? (
               <>
                 <Button variant="quiet" onClick={onClose} disabled={busy}>
-                  Cancel
+                  {isAm ? "ተው" : "Cancel"}
                 </Button>
                 <Button
                   variant="danger"
                   onClick={handleConfirmReenrollDelete}
                   disabled={busy || slotsLoading || !adminPassword || scannerStatus !== "ready"}
                 >
-                  {busy ? "Deleting old fingerprint..." : "Delete Old Fingerprint & Re-enroll"}
+                  {busy ? (isAm ? "የድሮው አሻራ በመሰረዝ ላይ..." : "Deleting old fingerprint...") : (isAm ? "የድሮውን አሻራ ሰርዘህ እንደገና መዝግብ" : "Delete Old Fingerprint & Re-enroll")}
                 </Button>
               </>
             ) : (
               <>
                 <Button variant="quiet" onClick={onClose} disabled={busy || enrolling}>
-                  {row.registration ? 'Finish without fingerprint (Manual ID only)' : 'Cancel'}
+                  {row.registration ? (isAm ? 'ያለ አሻራ ጨርስ (በእጅ መታወቂያ ብቻ)' : 'Finish without fingerprint (Manual ID only)') : (isAm ? 'ተው' : 'Cancel')}
                 </Button>
                 {recoverySlot !== null ? (
                   <Button variant="secondary" onClick={linkExisting} disabled={busy || enrolling || !recoveryConfirmed}>
-                    Link scanned fingerprint
+                    {isAm ? "የተቃኘውን አሻራ አያይዝ" : "Link scanned fingerprint"}
                   </Button>
                 ) : (
                   <Button variant="secondary" onClick={scanExisting} disabled={busy || enrolling || scannerStatus !== "ready"}>
-                    Scan existing fingerprint
+                    {isAm ? "ነባር አሻራ ቃኝ" : "Scan existing fingerprint"}
                   </Button>
                 )}
                 <Button
                   onClick={handleStartEnroll}
                   disabled={busy || enrolling || recoverySlot !== null || slotsLoading || !!slotError || needsReconciliation || !slotId || scannerStatus !== "ready"}
                 >
-                  {enrolling ? "Enrolling in progress..." : "Start 2-Phase Enrollment"}
+                  {enrolling ? (isAm ? "በመመዝገብ ላይ..." : "Enrolling in progress...") : (isAm ? "ባለ 2-ደረጃ ምዝገባ ጀምር" : "Start 2-Phase Enrollment")}
                 </Button>
               </>
             )
@@ -874,7 +912,7 @@ export function BiometricEnrollModal({
                 onClose();
               }}
             >
-              Done
+              {isAm ? "ጨርስ" : "Done"}
             </Button>
           )}
         </div>

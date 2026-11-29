@@ -5,6 +5,7 @@ const Joi = require('joi');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('node:crypto');
 const { createSecurity, transaction, failure, safeError, hash, randomToken } = require('../auth-security');
+const { getMessages, fillTemplate } = require('../../i18n/messages');
 
 const GENERIC_MESSAGE = 'If the account is eligible, recovery instructions have been sent.';
 const email = Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(255).required();
@@ -67,7 +68,9 @@ function createAccountRecovery({ pool, config = {}, security: suppliedSecurity }
 
   async function lockPrincipal(client, kind, selector) {
     if (kind === 'platform') {
-      const result = await client.query(`SELECT id, email, password_hash, status FROM platform_accounts
+      const result = await client.query(`SELECT id, email, password_hash, status,
+        COALESCE(to_jsonb(platform_accounts)->>'preferred_language', 'en') AS preferred_language
+        FROM platform_accounts
         WHERE ${selector.id ? 'id = $1' : 'lower(btrim(email)) = $1'} FOR UPDATE`, [selector.id || selector.email]);
       const row = result.rows[0];
       return row && row.status === 'active' ? { ...row, principal_kind: kind } : null;
@@ -75,7 +78,9 @@ function createAccountRecovery({ pool, config = {}, security: suppliedSecurity }
     const center = (await client.query(`SELECT id, login_code, status FROM daycares
       WHERE ${selector.daycare_id ? 'id = $1' : 'login_code = $1'} FOR SHARE`, [selector.daycare_id || selector.daycare_code])).rows[0];
     if (!center || center.status !== 'active') return null;
-    const row = (await client.query(`SELECT id, daycare_id, email, password_hash, status, role_id FROM users
+    const row = (await client.query(`SELECT id, daycare_id, email, password_hash, status, role_id,
+      COALESCE(to_jsonb(users)->>'preferred_language', 'en') AS preferred_language
+      FROM users
       WHERE daycare_id = $1 AND ${selector.id ? 'id = $2' : 'lower(btrim(email)) = $2'} FOR UPDATE`,
     [center.id, selector.id || selector.email])).rows[0];
     return row && row.status === 'active' && [1, 2, 3].includes(row.role_id)
@@ -108,9 +113,10 @@ function createAccountRecovery({ pool, config = {}, security: suppliedSecurity }
         WHERE ${accountColumn} = $1 AND ${kind === 'daycare' ? 'daycare_id = $2 AND platform_account_id IS NULL' : 'daycare_id IS NULL AND user_id IS NULL'}`,
       kind === 'daycare' ? [principal.id, columns.daycare_id] : [principal.id]);
     }
+    const emailCopy = getMessages(principal.preferred_language).email;
     await queue(client, principal, 'password_changed', {
-      to: principal.email, subject: 'Your Ankelba password was changed',
-      text: 'Your account password was changed. Sign in again with your new password. If you did not request this, contact your administrator.',
+      to: principal.email, subject: emailCopy.recoveryPasswordChangedSubject,
+      text: emailCopy.recoveryPasswordChangedText,
     }, 86400);
     await audit(client, principal, method === 'reset_link' ? 'password_reset' : 'password_changed', method);
   }
@@ -139,9 +145,10 @@ function createAccountRecovery({ pool, config = {}, security: suppliedSecurity }
           const fragment = new URLSearchParams({ token });
           if (kind === 'daycare') fragment.set('daycare_code', principal.daycare_code);
           resetUrl.hash = fragment.toString();
+          const emailCopy = getMessages(principal.preferred_language).email;
           await queue(client, principal, 'password_reset', {
-            to: principal.email, subject: 'Reset your Ankelba password', reset_url: resetUrl.href,
-            text: `Use this link to reset your password within 30 minutes: ${resetUrl.href}\nIf you did not request this, ignore this message.`,
+            to: principal.email, subject: emailCopy.legacyResetSubject, reset_url: resetUrl.href,
+            text: fillTemplate(emailCopy.recoveryResetLinkText, { url: resetUrl.href }),
           }, 1800);
         });
         return { message: GENERIC_MESSAGE };

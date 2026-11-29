@@ -1,15 +1,16 @@
 import React from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { useLanguage } from "../context/LanguageContext";
 import "./app-showcase.css";
 
-const screens = [
-  { id: "reports", source: require("../../assets/landing/app-reports.png"), title: "Daily reports", alt: "Ankelba parent app showing Liya’s recorded daily reports, mood, nap times and caregiver" },
-  { id: "home", source: require("../../assets/landing/app-home.png"), title: "Their day at a glance", alt: "Ankelba parent dashboard showing Liya’s attendance, meals, sleep, learning, play and mood" },
-  { id: "messages", source: require("../../assets/landing/app-messages.png"), title: "Caregiver messages", alt: "Ankelba parent app showing the conversation between Hana and Liya’s caregiver Sara" },
-];
-
 export default function AppShowcase() {
+  const { dict } = useLanguage();
   const reduce = useReducedMotion();
+  const screens = [
+    { id: "reports", source: require("../../assets/landing/app-reports.png"), title: dict.landing.showcase.reportsTitle, alt: dict.landing.showcase.reportsTitle },
+    { id: "home", source: require("../../assets/landing/app-home.png"), title: dict.landing.showcase.homeTitle, alt: dict.landing.showcase.homeTitle },
+    { id: "messages", source: require("../../assets/landing/app-messages.png"), title: dict.landing.showcase.messagesTitle, alt: dict.landing.showcase.messagesTitle },
+  ];
   return (
     <motion.div className="app-showcase" initial={reduce ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .65 }}>
       <div className="app-screen-track" role="region" aria-label="Screenshots captured from the Ankelba app" tabIndex={0}>

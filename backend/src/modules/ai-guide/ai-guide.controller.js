@@ -7,7 +7,7 @@ const svc = require('./ai-guide.service');
 
 const getGuidance = async (req, res, next) => {
   try {
-    const result = await svc.getGuidance(req.body, req.user);
+    const result = await svc.getGuidance(req.body, req.user, req.headers['accept-language']);
     res.json(result);
   } catch (e) {
     next(e);

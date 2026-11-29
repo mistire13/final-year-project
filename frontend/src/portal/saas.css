@@ -6,7 +6,7 @@
   --line: #dedfd1;
   color: var(--navy);
   background: var(--cream);
-  font-family: Quicksand_500Medium, Arial, sans-serif;
+  font-family: Quicksand_500Medium, 'Menbere', Arial, sans-serif;
   /* Expo locks body scrolling; the website owns its viewport scroll area. */
   height: 100dvh;
   min-height: 0;
@@ -73,6 +73,7 @@
 .saas-brand strong {
   font:
     700 25px Quicksand_700Bold,
+    'Menbere',
     Arial;
 }
 .saas-brand span {

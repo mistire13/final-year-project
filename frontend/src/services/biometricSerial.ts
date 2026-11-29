@@ -5,6 +5,11 @@
  * SRS Refs: FR-BIO-01..10, FR-DESK-04
  */
 
+import { getActiveLocale } from "../i18n";
+
+const serialMsg = (en: string, am: string): string => (getActiveLocale() === "am" ? am : en);
+class SerialTimeoutError extends Error {}
+
 export type SerialScannerStatus = "unsupported" | "disconnected" | "connecting" | "ready" | "busy" | "error";
 
 export type ScanPrompt = "PLACE_FINGER" | "REMOVE_FINGER" | "PLACE_SAME_FINGER" | "WAITING";
@@ -111,7 +116,7 @@ export class BiometricSerialManager {
         return await this.openPort(ports[0]);
       }
       if (ports?.length > 1) {
-        this.setStatus("disconnected", "Select the scanner because multiple serial devices are available.");
+        this.setStatus("disconnected", serialMsg("Select the scanner because multiple serial devices are available.", "ብዙ የዩኤስቢ መሳሪያዎች ስላሉ የጣት አሻራ መሳሪያውን ይምረጡ።"));
         return false;
       }
     } catch {
@@ -127,12 +132,12 @@ export class BiometricSerialManager {
   public async requestPort(): Promise<boolean> {
     if (!this.isSupported()) {
       throw new Error(typeof window !== "undefined" && window.isSecureContext === false
-        ? "USB scanning requires HTTPS or localhost in Chrome or Edge."
-        : "Web Serial is not supported in this browser. Please use Google Chrome or Microsoft Edge.");
+        ? serialMsg("USB scanning requires HTTPS or localhost in Chrome or Edge.", "የዩኤስቢ አሻራ መሳሪያው በChrome ወይም Edge ላይ HTTPS ወይም localhost ይፈልጋል።")
+        : serialMsg("Web Serial is not supported in this browser. Please use Google Chrome or Microsoft Edge.", "ይህ ብራውዘር Web Serial አይደግፍም፤ እባክዎ Google Chrome ወይም Microsoft Edge ይጠቀሙ።"));
     }
-    if (this.closing) throw new Error("The scanner is disconnecting. Please try again.");
+    if (this.closing) throw new Error(serialMsg("The scanner is disconnecting. Please try again.", "መሳሪያው እየተቋረጠ ነው፤ እባክዎ ትንሽ ቆይተው ይሞክሩ።"));
     if (this.port) return this.status === "ready";
-    if (this.status === "connecting") throw new Error("Scanner connection is already in progress.");
+    if (this.status === "connecting") throw new Error(serialMsg("Scanner connection is already in progress.", "ከመሳሪያው ጋር በመገናኘት ላይ ነው።"));
     try {
       this.setStatus("connecting");
       const port = await (navigator as any).serial.requestPort();
@@ -150,7 +155,7 @@ export class BiometricSerialManager {
     try {
       this.port = port;
       await this.port.open({ baudRate: 115200 });
-      if (!this.port.readable || !this.port.writable) throw new Error("The serial port cannot be read or written.");
+      if (!this.port.readable || !this.port.writable) throw new Error(serialMsg("The serial port cannot be read or written.", "የዩኤስቢ መሳሪያው ግንኙነት አይነበብም ወይም አይጻፍበትም።"));
 
       // Start continuous background read loop
       this.readTask = this.startReading();
@@ -159,7 +164,7 @@ export class BiometricSerialManager {
       let nextProbe = 0;
       while (true) {
         const now = Date.now();
-        if (now >= deadline) throw new Error("Scanner did not respond to the status check.");
+        if (now >= deadline) throw new Error(serialMsg("Scanner did not respond to the status check.", "መሳሪያው ለሁኔታ ፍተሻ ምላሽ አልሰጠም።"));
         if (now >= nextProbe) {
           await this.writeLine("STATUS");
           nextProbe = Date.now() + 2000;
@@ -168,7 +173,7 @@ export class BiometricSerialManager {
         try {
           line = await this.nextLine(Math.max(1, Math.min(deadline, nextProbe) - Date.now()));
         } catch (error) {
-          if (error instanceof Error && error.message === "Scanner operation timed out.") continue;
+          if (error instanceof SerialTimeoutError) continue;
           throw error;
         }
         const ready = /^READY (\d+) (\d+)$/.exec(line);
@@ -176,20 +181,20 @@ export class BiometricSerialManager {
           const capacity = Number(ready[1]);
           const used = Number(ready[2]);
           if (!Number.isSafeInteger(capacity) || capacity < 2 || capacity > 65535 || !Number.isSafeInteger(used) || used > capacity) {
-            throw new Error("Scanner returned invalid capacity information.");
+            throw new Error(serialMsg("Scanner returned invalid capacity information.", "መሳሪያው ልክ ያልሆነ የማከማቻ መጠን መረጃ ሰጥቷል።"));
           }
           this.sensorCapacity = capacity;
           this.templatesUsed = used;
           this.occupiedHardwareSlots.clear();
           break;
         }
-        if (line.startsWith("ERROR ")) throw new Error(`Scanner not ready: ${line.slice(6)}`);
+        if (line.startsWith("ERROR ")) throw new Error(serialMsg(`Scanner not ready: ${line.slice(6)}`, `መሳሪያው ዝግጁ አይደለም፦ ${line.slice(6)}`));
       }
       this.setStatus("ready");
       return true;
     } catch (err: any) {
       await this.disconnect().catch(() => {});
-      this.setStatus("error", err?.message || "Failed to open serial port.");
+      this.setStatus("error", err?.message || serialMsg("Failed to open serial port.", "የዩኤስቢ መሳሪያውን መክፈት አልተቻለም።"));
       return false;
     }
   }
@@ -206,7 +211,7 @@ export class BiometricSerialManager {
     this.occupiedHardwareSlots.clear();
     this.reader = null;
     this.readTask = null;
-    this.rejectPendingLines("Scanner disconnected.");
+    this.rejectPendingLines(serialMsg("Scanner disconnected.", "የጣት አሻራ መሳሪያው ተቋርጧል።"));
     this.queuedLines = [];
     this.lineBuffer = "";
     let closeFailed = false;
@@ -216,7 +221,7 @@ export class BiometricSerialManager {
       if (activePort) await activePort.close();
     } catch (error) {
       closeFailed = true;
-      this.setStatus("error", "Could not close the scanner connection. Reconnect the USB device and try again.");
+      this.setStatus("error", serialMsg("Could not close the scanner connection. Reconnect the USB device and try again.", "የመሳሪያውን ግንኙነት መዝጋት አልተቻለም። የዩኤስቢ ገመዱን ነቅለው መልሰው ይሰኩት።"));
       throw error;
     } finally {
       this.closing = false;
@@ -254,7 +259,7 @@ export class BiometricSerialManager {
         this.occupiedHardwareSlots.clear();
         this.reader = null;
         this.readTask = null;
-        this.rejectPendingLines("Scanner disconnected.");
+        this.rejectPendingLines(serialMsg("Scanner disconnected.", "የጣት አሻራ መሳሪያው ተቋርጧል።"));
         await activePort.close().catch(() => {});
         this.setStatus("disconnected");
       }
@@ -283,7 +288,7 @@ export class BiometricSerialManager {
 
   private async writeLine(line: string): Promise<void> {
     if (!this.port || !this.port.writable) {
-      throw new Error("Scanner not connected. Please connect the USB device first.");
+      throw new Error(serialMsg("Scanner not connected. Please connect the USB device first.", "መሳሪያው አልተገናኘም፤ እባክዎ መጀመሪያ የዩኤስቢ መሳሪያውን ያገናኙ።"));
     }
     const encoder = new TextEncoder();
     const data = encoder.encode(line + "\n");
@@ -302,7 +307,7 @@ export class BiometricSerialManager {
       const timer = setTimeout(() => {
         const idx = this.pendingLineResolvers.indexOf(pending);
         if (idx >= 0) this.pendingLineResolvers.splice(idx, 1);
-        reject(new Error("Scanner operation timed out."));
+        reject(new SerialTimeoutError(serialMsg("Scanner operation timed out.", "የመሳሪያው ምላሽ ሰዓት አልፏል።")));
       }, timeoutMs);
       pending.timer = timer;
       this.pendingLineResolvers.push(pending);
@@ -321,10 +326,10 @@ export class BiometricSerialManager {
    */
   public async scan(onPrompt?: (prompt: ScanPrompt) => void): Promise<ScanResult> {
     if (this.status !== "ready") {
-      throw new Error("Scanner is not connected or is currently busy.");
+      throw new Error(serialMsg("Scanner is not connected or is currently busy.", "መሳሪያው አልተገናኘም ወይም በስራ ላይ ነው።"));
     }
     if (this.isProcessing) {
-      throw new Error("Another scan or enrollment is already in progress.");
+      throw new Error(serialMsg("Another scan or enrollment is already in progress.", "ሌላ የአሻራ ፍተሻ ወይም ምዝገባ በሂደት ላይ ነው።"));
     }
 
     this.isProcessing = true;
@@ -345,24 +350,24 @@ export class BiometricSerialManager {
         if (line.startsWith("MATCH ")) {
           // Format: MATCH <slotId> <confidence>
           const match = /^MATCH (\d+) (\d+)$/.exec(line);
-          if (!match) throw new Error("Scanner returned an invalid match response.");
+          if (!match) throw new Error(serialMsg("Scanner returned an invalid match response.", "መሳሪያው ትክክለኛ ያልሆነ የማዛመድ ምላሽ ሰጥቷል።"));
           const slotId = Number(match[1]);
           const confidence = Number(match[2]);
-          if (!Number.isSafeInteger(slotId) || slotId < 1 || slotId > 300 || !Number.isSafeInteger(confidence)) throw new Error("Scanner returned an invalid match response.");
+          if (!Number.isSafeInteger(slotId) || slotId < 1 || slotId > 300 || !Number.isSafeInteger(confidence)) throw new Error(serialMsg("Scanner returned an invalid match response.", "መሳሪያው ትክክለኛ ያልሆነ የማዛመድ ምላሽ ሰጥቷል።"));
           return { match: true, slotId, confidence };
         }
 
         if (line === "NO_MATCH") {
-          return { match: false, error: "Fingerprint does not match any enrolled guardian" };
+          return { match: false, error: serialMsg("Fingerprint does not match any enrolled guardian", "የጣት አሻራው ከተመዘገበ ወላጅ ወይም ተቀባይ ጋር አልተመሳሰለም") };
         }
 
         if (line === "CANCELLED") {
-          return { match: false, error: "Scan cancelled" };
+          return { match: false, error: serialMsg("Scan cancelled", "የአሻራ ፍተሻው ተሰርዟል") };
         }
 
         if (line.startsWith("ERROR ")) {
           const reason = line.replace("ERROR ", "");
-          return { match: false, error: `Scanner error: ${reason}` };
+          return { match: false, error: serialMsg(`Scanner error: ${reason}`, `የመሳሪያ ስህተት፦ ${reason}`) };
         }
       }
     } catch (error) {
@@ -381,12 +386,12 @@ export class BiometricSerialManager {
     slotId: number,
     onPrompt?: (stage: ScanPrompt) => void
   ): Promise<EnrollResult> {
-    if (!Number.isInteger(slotId) || slotId < 1 || slotId > (this.getSlotLimit() ?? 300)) throw new Error("A valid fingerprint sensor slot is required.");
+    if (!Number.isInteger(slotId) || slotId < 1 || slotId > (this.getSlotLimit() ?? 300)) throw new Error(serialMsg("A valid fingerprint sensor slot is required.", "ትክክለኛ የጣት አሻራ ቦታ (slot) ያስፈልጋል።"));
     if (this.status !== "ready") {
-      throw new Error("Scanner is not connected or is currently busy.");
+      throw new Error(serialMsg("Scanner is not connected or is currently busy.", "መሳሪያው አልተገናኘም ወይም በስራ ላይ ነው።"));
     }
     if (this.isProcessing) {
-      throw new Error("Another scan or enrollment is already in progress.");
+      throw new Error(serialMsg("Another scan or enrollment is already in progress.", "ሌላ የአሻራ ፍተሻ ወይም ምዝገባ በሂደት ላይ ነው።"));
     }
 
     this.isProcessing = true;
@@ -415,14 +420,14 @@ export class BiometricSerialManager {
         }
 
         if (line.startsWith("ENROLLED ")) {
-          if (line !== `ENROLLED ${slotId}`) throw new Error("Scanner confirmed a different enrollment slot.");
+          if (line !== `ENROLLED ${slotId}`) throw new Error(serialMsg("Scanner confirmed a different enrollment slot.", "መሳሪያው የተለየ የምዝገባ ቦታ አረጋግጧል።"));
           this.occupiedHardwareSlots.add(slotId);
           if (this.templatesUsed !== null) this.templatesUsed += 1;
           return { success: true, slotId };
         }
 
         if (line === "CANCELLED") {
-          return { success: false, slotId, error: "Enrollment cancelled" };
+          return { success: false, slotId, error: serialMsg("Enrollment cancelled", "ምዝገባው ተሰርዟል") };
         }
 
         if (line.startsWith("ERROR ")) {
@@ -430,7 +435,7 @@ export class BiometricSerialManager {
           if (reason.includes("SLOT_OCCUPIED")) {
             this.occupiedHardwareSlots.add(slotId);
           }
-          return { success: false, slotId, error: `Enrollment error: ${reason}` };
+          return { success: false, slotId, error: serialMsg(`Enrollment error: ${reason}`, `የምዝገባ ስህተት፦ ${reason}`) };
         }
       }
     } catch (error) {
@@ -447,13 +452,13 @@ export class BiometricSerialManager {
    */
   public async deleteSlot(slotId: number): Promise<boolean> {
     if (!Number.isInteger(slotId) || slotId < 1 || slotId > (this.getSlotLimit() ?? 300)) {
-      throw new Error("A valid fingerprint sensor slot is required.");
+      throw new Error(serialMsg("A valid fingerprint sensor slot is required.", "ትክክለኛ የጣት አሻራ ቦታ (slot) ያስፈልጋል።"));
     }
     if (this.status !== "ready") {
-      throw new Error("Scanner is not connected or is currently busy.");
+      throw new Error(serialMsg("Scanner is not connected or is currently busy.", "መሳሪያው አልተገናኘም ወይም በስራ ላይ ነው።"));
     }
     if (this.isProcessing) {
-      throw new Error("Another scanner operation is already in progress.");
+      throw new Error(serialMsg("Another scanner operation is already in progress.", "ሌላ የመሳሪያ ስራ በሂደት ላይ ነው።"));
     }
 
     this.isProcessing = true;
@@ -468,7 +473,7 @@ export class BiometricSerialManager {
           return true;
         }
         if (line.startsWith("ERROR ")) {
-          throw new Error(`Sensor slot could not be cleared: ${line.replace("ERROR ", "")}`);
+          throw new Error(serialMsg(`Sensor slot could not be cleared: ${line.replace("ERROR ", "")}`, `የመሳሪያውን ቦታ ማጽዳት አልተቻለም፦ ${line.replace("ERROR ", "")}`));
         }
       }
     } catch (error) {
@@ -485,10 +490,10 @@ export class BiometricSerialManager {
    */
   public async refreshStatus(): Promise<{ capacity: number; used: number }> {
     if (this.status !== "ready") {
-      throw new Error("Scanner is not connected or is currently busy.");
+      throw new Error(serialMsg("Scanner is not connected or is currently busy.", "መሳሪያው አልተገናኘም ወይም በስራ ላይ ነው።"));
     }
     if (this.isProcessing) {
-      throw new Error("Another scanner operation is already in progress.");
+      throw new Error(serialMsg("Another scanner operation is already in progress.", "ሌላ የመሳሪያ ስራ በሂደት ላይ ነው።"));
     }
     this.isProcessing = true;
     this.setStatus("busy");
@@ -498,7 +503,7 @@ export class BiometricSerialManager {
       const deadline = Date.now() + 5000;
       while (true) {
         const remaining = deadline - Date.now();
-        if (remaining <= 0) throw new Error("Scanner did not respond to status check.");
+        if (remaining <= 0) throw new Error(serialMsg("Scanner did not respond to status check.", "መሳሪያው ለሁኔታ ፍተሻ ምላሽ አልሰጠም።"));
         const line = await this.nextLine(remaining);
         const ready = /^READY (\d+) (\d+)$/.exec(line);
         if (ready) {
@@ -509,7 +514,7 @@ export class BiometricSerialManager {
           return { capacity, used };
         }
         if (line.startsWith("ERROR ")) {
-          throw new Error(`Scanner error: ${line.replace("ERROR ", "")}`);
+          throw new Error(serialMsg(`Scanner error: ${line.replace("ERROR ", "")}`, `የመሳሪያ ስህተት፦ ${line.replace("ERROR ", "")}`));
         }
       }
     } finally {

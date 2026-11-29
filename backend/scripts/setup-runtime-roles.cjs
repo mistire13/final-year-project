@@ -6,8 +6,8 @@ require('dns').setDefaultResultOrder?.('ipv4first');
 require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 const { Client, Pool } = require('pg');
 const { verifyRuntime } = require('../src/db/runtime-policy');
-const sslConfig = process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined;
-const base = { host: process.env.DB_HOST || 'localhost', port: Number(process.env.DB_PORT || 5432), database: process.env.DB_NAME || 'ankelba_dev', ssl: sslConfig };
+const { databaseConnection } = require('../src/config/database-connection');
+const { user: migrationUser, password: migrationPassword, ...base } = databaseConnection();
 const definitions = [
   { user: process.env.APP_DB_USER || 'ankelba_tenant_app', password: process.env.APP_DB_PASSWORD, group: 'ankelba_tenant', other: 'ankelba_control' },
   { user: process.env.CONTROL_DB_USER || 'ankelba_control_app', password: process.env.CONTROL_DB_PASSWORD, group: 'ankelba_control', other: 'ankelba_tenant' },
@@ -34,7 +34,7 @@ async function setupRuntimeRoles(client, roles = definitions) {
   }
 }
 async function main() {
-  const client = new Client({ ...base, user: process.env.DB_USER || 'postgres', password: process.env.DB_PASSWORD });
+  const client = new Client({ ...base, user: migrationUser, password: migrationPassword });
   await client.connect();
   try { await client.query('BEGIN'); await setupRuntimeRoles(client); await client.query('COMMIT'); }
   catch (error) { await client.query('ROLLBACK'); throw error; }

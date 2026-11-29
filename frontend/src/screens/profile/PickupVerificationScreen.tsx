@@ -12,6 +12,8 @@ import {
   Button,
 } from "../../components/design/System";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate, translateRelationship, translateStatus } from "../../i18n";
 import {
   getChildAttendance,
   getChildGuardians,
@@ -22,6 +24,7 @@ import {
 import { useRemoteResource } from "../../hooks/useRemoteResource";
 
 export function PickupVerificationScreen({ route, navigation }: any) {
+  const { dict, locale } = useLanguage();
   const { selectedChild } = useChild();
   const childId = selectedChild?.id;
   const [guardianKey, setGuardianKey] = useState<string | null>(
@@ -51,15 +54,15 @@ export function PickupVerificationScreen({ route, navigation }: any) {
   )[0];
   const status =
     latest?.event_type === "checkout"
-      ? "Checkout recorded"
+      ? dict.common.status.checkedOut
       : latest?.event_type === "checkin"
-        ? "Check-in recorded"
+        ? dict.common.status.checkedIn
         : latest?.event_type === "absent"
-          ? "Absence recorded"
-          : "No attendance recorded";
+          ? dict.common.status.absent
+          : dict.attendance.emptyTitle;
   return (
     <Page
-      title="Pickup status"
+      title={dict.biometric.verifyPickupTitle}
       back
       tabs
       activeTab="Profile"
@@ -68,18 +71,17 @@ export function PickupVerificationScreen({ route, navigation }: any) {
     >
       {!childId ? (
         <Notice>
-          No child is linked to this account. Contact your daycare
-          administrator.
+          {dict.common.noData}
         </Notice>
       ) : loading ? (
         <Card>
           <ActivityIndicator />
-          <Text>Loading pickup records…</Text>
+          <Text>{dict.common.loading}</Text>
         </Card>
       ) : error && !loaded ? (
         <>
           <Notice tone="error">{error}</Notice>
-          <Button title="Retry" onPress={refresh} />
+          <Button title={dict.common.retry} onPress={refresh} />
         </>
       ) : (
         <>
@@ -91,17 +93,17 @@ export function PickupVerificationScreen({ route, navigation }: any) {
             <Badge title={status} tone="neutral" />
             {latest && (
               <Text size={13} style={{ marginTop: 12 }}>
-                Last recorded: {new Date(latest.event_time).toLocaleString()}
+                {formatLocalizedDate(latest.event_time, locale, { includeYear: true, includeTime: true })}
                 {latest.recorded_by_name ? ` · ${latest.recorded_by_name}` : ""}
               </Text>
             )}
           </Card>
           <Notice>
-            Pickup status only. Staff verify the approved adult in person.
+            {dict.biometric.subtitle}
           </Notice>
           <Card>
             <Text size={19} weight="semibold">
-              Guardian approval
+              {dict.biometric.title}
             </Text>
             {data.guardians.length ? (
               <>
@@ -122,30 +124,25 @@ export function PickupVerificationScreen({ route, navigation }: any) {
                 {guardian ? (
                   <>
                     <Text weight="semibold">{guardian.name}</Text>
-                    <Text>{guardian.relationship}</Text>
+                    <Text>{translateRelationship(guardian.relationship, dict)}</Text>
                     <Badge
                       title={
                         guardian.pickup_authorized
-                          ? "Pickup approved"
-                          : guardian.status ? guardian.status.charAt(0).toUpperCase()+guardian.status.slice(1) : "Not authorized"
+                          ? dict.common.status.approved
+                          : translateStatus(guardian.status || "pending", dict)
                       }
                       tone={guardian.pickup_authorized ? "green" : "gold"}
                     />
-                    <Text size={13} style={{ marginTop: 12 }}>
-                      Staff record each pickup separately.
-                    </Text>
                   </>
                 ) : (
                   <Notice>
-                    The selected guardian is no longer linked to this child.
-                    Select a current guardian.
+                    {dict.common.noData}
                   </Notice>
                 )}
               </>
             ) : (
               <Text style={{ marginTop: 12 }}>
-                No linked guardian records are available. Contact the daycare
-                administrator.
+                {dict.common.noData}
               </Text>
             )}
           </Card>
@@ -153,20 +150,20 @@ export function PickupVerificationScreen({ route, navigation }: any) {
       )}
       <View style={{ gap: 12, marginTop: 16 }}>
         <Button
-          title="Refresh pickup records"
+          title={dict.common.refresh}
           icon={ShieldCheck}
           variant="secondary"
           onPress={refresh}
           disabled={loading || !childId}
         />
         <Button
-          title="Attendance history"
+          title={locale === "am" ? "የመገኘት ታሪክ" : "Attendance history"}
           icon={Clock}
           onPress={() => navigation.navigate("AttendanceHistory")}
           disabled={!childId}
         />
         <Button
-          title="Message daycare"
+          title={locale === "am" ? "ለዴይኬር መልእክት ላክ" : "Message daycare"}
           icon={ChatCircle}
           variant="outline"
           onPress={() =>

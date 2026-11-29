@@ -35,7 +35,7 @@ const logger = createLogger({
 });
 
 // Add file transports in production (NFR-MNT-03)
-if (process.env.NODE_ENV === 'production') {
+if (process.env.NODE_ENV === 'production' && process.env.LOG_TO_FILE !== 'false') {
   logger.add(new transports.File({
     filename: path.join('logs', 'error.log'),
     level: 'error',

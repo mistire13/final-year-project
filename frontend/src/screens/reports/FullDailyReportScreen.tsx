@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, ActivityIndicator, Pressable, Image } from "react-native";
+import { View, ActivityIndicator, Pressable, Image, Modal } from "react-native";
 import { SignIn } from "phosphor-react-native/src/icons/SignIn";
 import { SignOut } from "phosphor-react-native/src/icons/SignOut";
 import { ForkKnife } from "phosphor-react-native/src/icons/ForkKnife";
@@ -26,6 +26,14 @@ import {
 import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
+import {
+  formatLocalizedDate,
+  translateMealType,
+  translateMood,
+  translatePortion,
+  translateStatus,
+} from "../../i18n";
 import {
   getDailyReport,
   getChildReports,
@@ -33,7 +41,9 @@ import {
 } from "../../api/parentApi";
 
 export function FullDailyReportScreen({ navigation, route }: any) {
+  const { dict, locale, t } = useLanguage();
   const { selectedChild, childrenList } = useChild();
+  const [previewPhoto, setPreviewPhoto] = useState<{ uri: string; label: string } | null>(null);
   const targetReportId = route.params?.reportId;
   const childId = route.params?.childId || selectedChild?.id;
 
@@ -56,29 +66,21 @@ export function FullDailyReportScreen({ navigation, route }: any) {
   const emptyState = !loading && !report && !error;
   const reportChild =
     childrenList.find((c) => c.id === report?.child_id) || selectedChild;
-  const childName = reportChild?.full_name || "Child";
-  const groupName = reportChild?.group_name || "Daycare Group";
+  const childName = reportChild?.full_name || dict.home.selectedChild;
+  const groupName = reportChild?.group_name || dict.child.classroom;
 
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "";
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const formatDate = (dateStr?: string) =>
+    dateStr ? formatLocalizedDate(dateStr, locale, { includeWeekday: true, includeYear: true }) : "";
 
-  if (!childId && !targetReportId) return <Page title="Daily report" back><Notice>No child is linked to this account yet.</Notice></Page>;
+  if (!childId && !targetReportId) return <Page title={dict.reports.fullReportTitle} back><Notice>{dict.common.noData}</Notice></Page>;
 
   if (loading) {
     return (
-      <Page title="Daily Report" back tabs activeTab="Reports">
+      <Page title={dict.reports.fullReportTitle} back tabs activeTab="Reports">
         <Card style={{ alignItems: "center", paddingVertical: 40 }}>
           <ActivityIndicator color="#061224" />
           <Text size={14} color="#858A93" style={{ marginTop: 12 }}>
-            Loading report details…
+            {dict.common.loading}
           </Text>
         </Card>
       </Page>
@@ -87,7 +89,7 @@ export function FullDailyReportScreen({ navigation, route }: any) {
 
   if (emptyState || (!loading && !report && !error)) {
     return (
-      <Page title="Daily Report" back tabs activeTab="Reports">
+      <Page title={dict.reports.fullReportTitle} back tabs activeTab="Reports">
         <Card
           style={{
             alignItems: "center",
@@ -113,24 +115,22 @@ export function FullDailyReportScreen({ navigation, route }: any) {
             weight="semibold"
             style={{ textAlign: "center", marginBottom: 8 }}
           >
-            No daily reports available
+            {dict.reports.emptyTitle}
           </Text>
           <Text
             size={14}
             color="#7B818D"
             style={{ textAlign: "center", lineHeight: 20, marginBottom: 20 }}
           >
-            Caregivers record meal times, nap duration, play, and learning
-            activities throughout the day. Check back in the afternoon or view
-            past reports.
+            {dict.reports.emptyBody}
           </Text>
           <View style={{ width: "100%", gap: 10 }}>
             <Button
-              title="View Report History"
+              title={dict.reports.historyTab}
               onPress={() => navigation.navigate("ReportsHistory", { childId })}
             />
             <Button
-              title="Refresh"
+              title={dict.common.refresh}
               icon={ArrowClockwise}
               variant="secondary"
               onPress={loadReport}
@@ -143,11 +143,11 @@ export function FullDailyReportScreen({ navigation, route }: any) {
 
   if (!report) {
     return (
-      <Page title="Daily Report" back tabs activeTab="Reports">
+      <Page title={dict.reports.fullReportTitle} back tabs activeTab="Reports">
         <Card style={{ alignItems: "center", paddingVertical: 32 }}>
-          <Notice tone="error">{error || "Report not found."}</Notice>
+          <Notice tone="error">{error || dict.errors.notFound}</Notice>
           <Button
-            title="Retry"
+            title={dict.common.retry}
             icon={ArrowClockwise}
             onPress={loadReport}
             style={{ marginTop: 16 }}
@@ -159,7 +159,7 @@ export function FullDailyReportScreen({ navigation, route }: any) {
 
   return (
     <Page
-      title={`${childName}’s Day`}
+      title={locale === "am" ? `የ${childName} ቀን` : `${childName}’s Day`}
       subtitle={formatDate(report.report_date)}
       back
       tabs
@@ -178,12 +178,12 @@ export function FullDailyReportScreen({ navigation, route }: any) {
                 {childName}
               </Text>
               <Badge
-                title={report.session === "midday" ? "Midday Check-in" : "End of Day Summary"}
+                title={report.session === "midday" ? dict.reports.middayUpdate : dict.reports.endOfDaySummary}
                 tone={report.session === "midday" ? "neutral" : "green"}
               />
             </View>
             <Text size={13} color="#7B7F89" style={{ marginTop: 2 }}>
-              {groupName} · Caregiver: {report.caregiver_name || "Staff"}
+              {groupName} · {report.caregiver_name || dict.tabs.Staff}
             </Text>
           </View>
         </View>
@@ -191,19 +191,25 @@ export function FullDailyReportScreen({ navigation, route }: any) {
 
       {report.photo_url ? (
         <>
-          <Section title="Activity Photograph" />
-          <Card style={{ padding: 0, overflow: "hidden", borderRadius: 16 }}>
-            <Image
-              source={{ uri: report.photo_url }}
-              style={{ width: "100%", height: 230, borderRadius: 16 }}
-              resizeMode="cover"
-            />
-          </Card>
+          <Section title={dict.reports.photosSection} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={dict.reports.photosSection}
+            onPress={() => setPreviewPhoto({ uri: report.photo_url!, label: dict.reports.photosSection })}
+          >
+            <Card style={{ padding: 0, overflow: "hidden", borderRadius: 16 }}>
+              <Image
+                source={{ uri: report.photo_url }}
+                style={{ width: "100%", height: 230, borderRadius: 16 }}
+                resizeMode="cover"
+              />
+            </Card>
+          </Pressable>
         </>
       ) : null}
 
       {/* Meals & Nutrition Section */}
-      <Section title="Meals & Nutrition" />
+      <Section title={dict.reports.mealsSection} />
       <Card>
         {report.meals && report.meals.length > 0 ? (
           report.meals.map((m, idx) => (
@@ -223,38 +229,60 @@ export function FullDailyReportScreen({ navigation, route }: any) {
                 </View>
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text weight="semibold" size={14}>
-                    {m.meal_type
-                      ? m.meal_type.charAt(0).toUpperCase() +
-                        m.meal_type.slice(1)
-                      : "Meal"}
+                    {translateMealType(m.meal_type, dict) || dict.reports.mealsSection}
                   </Text>
-                  <Text size={13} color="#606B74" style={{ marginTop: 2 }}>
-                    {m.description}
-                  </Text>
+                  {!!m.description && (
+                    <Text size={13} color="#606B74" style={{ marginTop: 2 }}>
+                      {m.description}
+                    </Text>
+                  )}
                 </View>
                 {m.portion && (
-                  <Badge title={`Ate: ${m.portion}`} tone="neutral" />
+                  <Badge title={translatePortion(m.portion, dict)} tone="neutral" />
                 )}
               </View>
+              {m.photo_url ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={translateMealType(m.meal_type, dict) || dict.reports.mealsSection}
+                  onPress={() =>
+                    setPreviewPhoto({
+                      uri: m.photo_url!,
+                      label: translateMealType(m.meal_type, dict) || dict.reports.mealsSection,
+                    })
+                  }
+                  style={{ marginBottom: 10, marginLeft: 48 }}
+                >
+                  <Image
+                    source={{ uri: m.photo_url }}
+                    style={{ width: "100%", height: 180, borderRadius: 12 }}
+                    resizeMode="cover"
+                  />
+                </Pressable>
+              ) : null}
               {idx < report.meals.length - 1 && <View style={s.divider} />}
             </View>
           ))
         ) : (
           <Text color="#7B818D" size={13}>
-            No meals recorded for this day.
+            {dict.common.noData}
           </Text>
         )}
 
         {report.meals && report.meals.length > 0 && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Get dinner ideas based on today's meals"
+            accessibilityLabel={dict.home.askAiGuide}
             onPress={() => {
               const mealsSummary = report.meals
-                .map((m) => `${m.meal_type || "meal"}: ${m.description || ""}`)
+                .map((m) => `${translateMealType(m.meal_type, dict)}: ${m.description || ""}`)
                 .join(", ");
+              const dinnerPrompt =
+                locale === "am"
+                  ? `ዛሬ ${childName} በዴይኬር (${mealsSummary}) በልቷል። ለማታ እቤት ውስጥ ምን ቀላል እና ተስማሚ እራት ላዘጋጅለት?`
+                  : `Today ${childName} had ${mealsSummary} at daycare. Can you suggest a balanced, easy dinner idea for home to complement what they ate?`;
               navigation.navigate("AIGuide", {
-                initialPrompt: `Today ${childName} had ${mealsSummary} at daycare. Can you suggest a balanced, easy dinner idea for home to complement what they ate?`,
+                initialPrompt: dinnerPrompt,
               });
             }}
             style={{
@@ -276,14 +304,14 @@ export function FullDailyReportScreen({ navigation, route }: any) {
               color="#A86308"
               style={{ flex: 1 }}
             >
-              💡 Get dinner ideas based on today’s meals →
+              {locale === "am" ? "በዛሬ ምግብ መሰረት የእራት ሀሳብ ከ AI ጠይቅ →" : "Get dinner ideas based on today’s meals →"}
             </Text>
           </Pressable>
         )}
       </Card>
 
       {/* Nap & Rest Section */}
-      <Section title="Sleep & Rest" />
+      <Section title={dict.reports.sleepSection} />
       <Card>
         <View style={s.row}>
           <View
@@ -301,18 +329,18 @@ export function FullDailyReportScreen({ navigation, route }: any) {
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text weight="semibold" size={14}>
               {report.sleep_duration_min
-                ? `Nap: ${report.sleep_duration_min} minutes`
-                : "Rest Period"}
+                ? t("common.minutesShort", { count: report.sleep_duration_min })
+                : dict.reports.sleepSection}
             </Text>
             <Text size={13} color="#606B74" style={{ marginTop: 2 }}>
-              {report.sleep_notes || "No sleep notes recorded."}
+              {report.sleep_notes || dict.common.noData}
             </Text>
           </View>
         </View>
       </Card>
 
       {/* Learning & Activities Section */}
-      <Section title="Activities & Learning" />
+      <Section title={dict.reports.activitiesSection} />
       <Card>
         {report.activities && report.activities.length > 0 ? (
           report.activities.map((a, idx) => (
@@ -332,16 +360,14 @@ export function FullDailyReportScreen({ navigation, route }: any) {
                 </View>
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text weight="semibold" size={14}>
-                    {(a.activity_type || "Activity")
-                      .replace("_", " ")
-                      .toUpperCase()}
+                    {translateStatus(a.activity_type || "activity", dict)}
                   </Text>
                   <Text size={13} color="#606B74" style={{ marginTop: 2 }}>
                     {a.description}
                   </Text>
                   {a.location && (
                     <Text size={11} color="#8A909B" style={{ marginTop: 2 }}>
-                      Location: {a.location}
+                      {locale === "am" ? `ቦታ፦ ${translateStatus(a.location, dict)}` : `Location: ${a.location}`}
                     </Text>
                   )}
                 </View>
@@ -351,22 +377,22 @@ export function FullDailyReportScreen({ navigation, route }: any) {
           ))
         ) : (
           <Text color="#7B818D" size={13}>
-            No specific activity items logged for this day.
+            {locale === "am" ? "ለዚህ ቀን የተመዘገበ የተለየ ተግባር የለም።" : "No specific activity items logged for this day."}
           </Text>
         )}
       </Card>
 
       {/* Observations & Behavior Summary */}
-      <Section title="Daily Observations & Mood" />
+      <Section title={dict.reports.moodSection} />
       <Card>
         <View style={{ paddingVertical: 6 }}>
           <Text size={12} color="#7B818D">
-            RECORDED MOOD
+            {dict.reports.moodSection}
           </Text>
           <Text weight="medium" style={{ marginTop: 3 }}>
             {report.mood
-              ? report.mood.charAt(0).toUpperCase() + report.mood.slice(1)
-              : "Calm and happy"}
+              ? translateMood(report.mood, dict)
+              : dict.reports.moodCalm}
           </Text>
         </View>
         {report.behavior_notes ? (
@@ -374,7 +400,7 @@ export function FullDailyReportScreen({ navigation, route }: any) {
             <View style={s.divider} />
             <View style={{ paddingVertical: 6 }}>
               <Text size={12} color="#7B818D">
-                BEHAVIOR & SOCIAL ENGAGEMENT
+                {dict.reports.caregiverNoteSection}
               </Text>
               <Text weight="medium" style={{ marginTop: 3 }}>
                 {report.behavior_notes}
@@ -387,7 +413,7 @@ export function FullDailyReportScreen({ navigation, route }: any) {
             <View style={s.divider} />
             <View style={{ paddingVertical: 6 }}>
               <Text size={12} color="#7B818D">
-                CAREGIVER OBSERVATIONS
+                {dict.reports.caregiverNoteSection}
               </Text>
               <Text weight="medium" style={{ marginTop: 3 }}>
                 {report.general_observations}
@@ -403,10 +429,10 @@ export function FullDailyReportScreen({ navigation, route }: any) {
           <Avatar source={artwork.caregiver} size={38} />
           <View>
             <Text color="#fff" weight="medium">
-              Caregiver Note
+              {dict.reports.caregiverNoteSection}
             </Text>
             <Text color="#BDC9D7" size={12}>
-              From {report.caregiver_name?.replace(/\s*\(Director\)/i, "") || "Caregiver"}
+              {report.caregiver_name?.replace(/\s*\(Director\)/i, "") || dict.tabs.Staff}
             </Text>
           </View>
         </View>
@@ -417,12 +443,12 @@ export function FullDailyReportScreen({ navigation, route }: any) {
         >
           {report.general_observations ||
             report.behavior_notes ||
-            "Thank you for another wonderful day at Ankelba daycare!"}
+            dict.common.noData}
         </Text>
       </Card>
 
       <Button
-        title="Message Caregiver"
+        title={dict.messages.startChat}
         icon={ChatCircle}
         onPress={() =>
           navigation.navigate("MainTabs", {
@@ -432,6 +458,33 @@ export function FullDailyReportScreen({ navigation, route }: any) {
         }
         style={{ marginTop: 24, marginBottom: 20 }}
       />
+      <Modal
+        visible={!!previewPhoto}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewPhoto(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(6,18,36,0.92)", justifyContent: "center", padding: 20 }}>
+          {previewPhoto ? (
+            <>
+              <Text color="#FFFFFF" size={16} weight="bold" style={{ textAlign: "center", marginBottom: 12 }}>
+                {previewPhoto.label}
+              </Text>
+              <Image
+                source={{ uri: previewPhoto.uri }}
+                style={{ width: "100%", height: "68%", borderRadius: 16 }}
+                resizeMode="contain"
+              />
+              <Button
+                title={dict.common.close}
+                variant="secondary"
+                onPress={() => setPreviewPhoto(null)}
+                style={{ marginTop: 18 }}
+              />
+            </>
+          ) : null}
+        </View>
+      </Modal>
     </Page>
   );
 }

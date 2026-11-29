@@ -57,18 +57,32 @@ export const getDevServerHost = (): string => {
  * Resolves the backend API base URL dynamically.
  */
 export const getApiBaseUrl = (): string => {
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (Platform.OS === 'web' && envUrl && typeof window !== 'undefined') {
+    return new URL(envUrl, window.location.origin).toString().replace(/\/$/, '');
+  }
   if (Platform.OS === 'web') {
     if (typeof window !== 'undefined' && window.location?.hostname) {
       const host = window.location.hostname;
       if (host === 'localhost' || host === '127.0.0.1') {
         return 'http://localhost:5000/api';
       }
+      if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) {
+        return `${window.location.protocol}//${host}:5000/api`;
+      }
     }
   }
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL;
+  if (envUrl) {
+    if (Platform.OS !== 'web' && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(envUrl)) {
+      const host = getDevServerHost();
+      if (host && host !== 'localhost' && host !== '127.0.0.1') {
+        return envUrl.replace(/^(https?:\/\/)(localhost|127\.0\.0\.1)/i, `$1${host}`);
+      }
+    }
+    return envUrl;
   }
-  return 'http://localhost:5000/api';
+  const host = getDevServerHost();
+  return `http://${host}:5000/api`;
 };
 
 /**

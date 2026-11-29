@@ -28,15 +28,18 @@ import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { getChildAttendance, AttendanceRecord } from "../../api/parentApi";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate, translateRelationship } from "../../i18n";
 
 export function AttendanceHistoryScreen({ navigation, route }: any) {
+  const { dict, locale, t } = useLanguage();
   const { selectedChild:activeChild, childrenList } = useChild();
   const childId = route?.params?.childId || activeChild?.id;
   const selectedChild=childrenList.find(c=>c.id===childId)||(activeChild?.id===childId?activeChild:null);
   const childName = selectedChild?.full_name
     ? selectedChild.full_name.split(" ")[0]
-    : "Your Child";
-  const groupName = selectedChild?.group_name || "Daycare Classroom";
+    : dict.home.selectedChild;
+  const groupName = selectedChild?.group_name || dict.child.classroom;
 
   const [filter, setFilter] = useState<
     "All" | "checkin" | "checkout" | "absent"
@@ -58,8 +61,8 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
   }, [navigation, loadAttendance]);
   if (!childId)
     return (
-      <Page title="Attendance history" back>
-        <Notice>No child is linked to this account yet.</Notice>
+      <Page title={dict.attendance.title} back>
+        <Notice>{dict.common.noData}</Notice>
       </Page>
     );
 
@@ -73,16 +76,8 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
   const checkouts = records.filter((r) => r.event_type === "checkout").length;
   const absences = records.filter((r) => r.event_type === "absent").length;
 
-  const formatDate = (isoString?: string) => {
-    if (!isoString) return "";
-    const d = new Date(isoString);
-    return d.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const formatDate = (isoString?: string) =>
+    isoString ? formatLocalizedDate(isoString, locale, { includeWeekday: true, includeYear: true }) : "";
 
   const formatTime = (isoString?: string) => {
     if (!isoString) return "";
@@ -93,11 +88,11 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
   const getEventBadge = (type: string) => {
     switch (type) {
       case "checkin":
-        return <Badge title="● Arrived at Daycare" tone="green" />;
+        return <Badge title={`● ${dict.common.status.checkedIn}`} tone="green" />;
       case "checkout":
-        return <Badge title="✓ Picked Up & Departed" tone="neutral" />;
+        return <Badge title={`✓ ${dict.common.status.checkedOut}`} tone="neutral" />;
       case "absent":
-        return <Badge title="● Marked Absent" tone="gold" />;
+        return <Badge title={`● ${dict.common.status.absent}`} tone="gold" />;
       default:
         return <Badge title={type} tone="neutral" />;
     }
@@ -159,7 +154,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
     <Page
       refreshing={refreshing}
       onRefresh={loadAttendance}
-      title="Attendance History"
+      title={dict.attendance.title}
       back
       tabs
       activeTab="Home"
@@ -178,7 +173,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
           </View>
         </View>
         <Button
-          title="Pickup status"
+          title={dict.biometric.verifyPickupTitle}
           icon={QrCode}
           variant="secondary"
           style={{ minHeight: 44, paddingVertical: 8, marginTop: 10 }}
@@ -209,7 +204,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
             ellipsizeMode="tail"
             style={{ marginTop: 2 }}
           >
-            Check-ins
+            {dict.attendance.checkIn}
           </Text>
         </Card>
 
@@ -234,7 +229,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
             ellipsizeMode="tail"
             style={{ marginTop: 2 }}
           >
-            Departures
+            {dict.attendance.checkOut}
           </Text>
         </Card>
 
@@ -259,7 +254,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
             ellipsizeMode="tail"
             style={{ marginTop: 2 }}
           >
-            Absences
+            {dict.common.status.absent}
           </Text>
         </Card>
       </View>
@@ -267,10 +262,10 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
       {/* Filter Tabs */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 16, gap: 6 }}>
         {[
-          { label: "All", val: "All" },
-          { label: "Arrivals", val: "checkin" },
-          { label: "Departures", val: "checkout" },
-          { label: "Absences", val: "absent" },
+          { label: dict.common.all, val: "All" },
+          { label: dict.attendance.checkIn, val: "checkin" },
+          { label: dict.attendance.checkOut, val: "checkout" },
+          { label: dict.common.status.absent, val: "absent" },
         ].map((f) => {
           const isSelected = filter === f.val;
           return (
@@ -309,7 +304,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
         <Card style={{ alignItems: "center", paddingVertical: 32 }}>
           <Notice tone="error">{error}</Notice>
           <Button
-            title="Retry"
+            title={dict.common.retry}
             icon={ArrowClockwise}
             onPress={loadAttendance}
             style={{ marginTop: 16 }}
@@ -340,13 +335,13 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
                     <View style={s.row}>
                       <User size={15} color="#0A4E7A" weight="bold" />
                       <Text size={13} weight="bold" color="#0A4E7A" style={{ marginLeft: 6 }}>
-                        Collected by {item.picked_up_by_name} {item.pickup_relationship ? `(${item.pickup_relationship})` : ""}
+                        {t("home.pickedUpBy", { name: item.picked_up_by_name })} {item.pickup_relationship ? `(${translateRelationship(item.pickup_relationship, dict)})` : ""}
                       </Text>
                     </View>
                     <View style={[s.row, { marginTop: 4 }]}>
                       <ShieldCheck size={14} color="#556070" />
                       <Text size={11} color="#556070" style={{ marginLeft: 5 }}>
-                        Verified by {item.verified_by_name || item.recorded_by_name || "Staff"} · {item.checkout_method === "biometric" ? "Fingerprint Verified" : "Manual ID Confirmed"}
+                        {t("home.verifiedByStaff", { staff: item.verified_by_name || item.recorded_by_name || dict.tabs.Staff })} · {item.checkout_method === "biometric" ? dict.attendance.methodBiometric : dict.attendance.methodManual}
                       </Text>
                     </View>
                   </View>
@@ -354,7 +349,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
                   <View style={[s.row, { marginTop: 4 }]}>
                     <User size={14} color="#7E8793" />
                     <Text size={12} color="#858D9A" style={{ marginLeft: 6, flexShrink: 1 }}>
-                      Recorded by {item.recorded_by_name}
+                      {t("home.verifiedByStaff", { staff: item.recorded_by_name })}
                     </Text>
                   </View>
                 ) : null}
@@ -398,7 +393,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
             weight="semibold"
             style={{ textAlign: "center", marginBottom: 6 }}
           >
-            No attendance records
+            {dict.attendance.emptyTitle}
           </Text>
         </Card>
       )}

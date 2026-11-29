@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
+import { formatLocalizedDate } from "../i18n";
 import type { PageContext } from "./pages.web";
 import {
   allowedAttendance,
@@ -30,6 +32,8 @@ export function DeskPage({
   mode,
   onAction,
 }: Props) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const pickup = mode === "pickups";
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
@@ -96,14 +100,16 @@ export function DeskPage({
       d[pickup ? "can_pickup" : "can_attendance"],
   );
   const coverage = !staff
-    ? "All children in your daycare"
+    ? (isAm ? "በዴይኬርዎ ውስጥ ያሉ ሁሉም ልጆች" : "All children in your daycare")
     : duties.some((d) => !d.group_id)
-      ? "Front-desk coverage · All classrooms in your daycare"
+      ? (isAm ? "የመግቢያ ክፍል ሽፋን · በዴይኬርዎ ውስጥ ያሉ ሁሉም ክፍሎች" : "Front-desk coverage · All classrooms in your daycare")
       : duties.length
-        ? `Front-desk coverage · ${duties.map((d) => data.groups.find((g) => g.id === d.group_id)?.name || "Assigned classroom").join(", ")}${pickup ? "" : " · Plus your assigned children"}`
+        ? (isAm
+            ? `የመግቢያ ክፍል ሽፋን · ${duties.map((d) => data.groups.find((g) => g.id === d.group_id)?.name || "የተመደበ ክፍል").join(", ")}${pickup ? "" : " · እንዲሁም የተመደቡልዎ ልጆች"}`
+            : `Front-desk coverage · ${duties.map((d) => data.groups.find((g) => g.id === d.group_id)?.name || "Assigned classroom").join(", ")}${pickup ? "" : " · Plus your assigned children"}`)
         : pickup
-          ? "An active pickup shift is required"
-          : "Your assigned children";
+          ? (isAm ? "ንቁ የመውሰጃ ፈረቃ ያስፈልጋል" : "An active pickup shift is required")
+          : (isAm ? "የተመደቡልዎ ልጆች" : "Your assigned children");
   const close = () => {
     setSelectedId(null);
     setVerificationBusy(false);
@@ -117,7 +123,7 @@ export function DeskPage({
     setNotice("");
     try {
       await onAction("checkin", child, {});
-      setNotice(`${child.full_name} checked in.`);
+      setNotice(isAm ? `${child.full_name} መግባቱ ተመዝግቧል።` : `${child.full_name} checked in.`);
       searchRef.current?.focus();
     } catch (e) {
       setError(apiError(e));
@@ -131,21 +137,18 @@ export function DeskPage({
       <div className="p-desk-intro">
         <div>
           <h2>
-            {pickup ? "Verify today’s pickups" : "Record today’s arrivals"}
+            {pickup
+              ? (isAm ? "የዛሬን መውሰዶች ያረጋግጡ" : "Verify today’s pickups")
+              : (isAm ? "የዛሬን አመጣጦች ይመዝግቡ" : "Record today’s arrivals")}
           </h2>
           <p>
             {pickup
-              ? "Select a child, verify the collecting adult, then confirm pickup."
-              : "Find a child and record their arrival with one click."}
+              ? (isAm ? "ልጅ ይምረጡ፣ የሚወስደውን አሳዳጊ ያረጋግጡ፣ ከዚያ መውሰዱን ያጽድቁ።" : "Select a child, verify the collecting adult, then confirm pickup.")
+              : (isAm ? "ልጁን ያግኙ እና መምጣቱን በአንድ ጠቅታ ይመዝግቡ።" : "Find a child and record their arrival with one click.")}
           </p>
         </div>
         <span className="p-desk-date">
-          {now.toLocaleDateString("en", {
-            timeZone: "Africa/Addis_Ababa",
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          })}
+          {formatLocalizedDate(now, locale, { includeWeekday: true })}
         </span>
       </div>
       <div className="p-desk-coverage">
@@ -153,22 +156,22 @@ export function DeskPage({
         <span>{coverage}</span>
         {duties.length > 0 && (
           <small>
-            Until {localTime(duties.map((d) => d.ends_at).sort()[0])}
+            {isAm ? `እስከ ${localTime(duties.map((d) => d.ends_at).sort()[0])}` : `Until ${localTime(duties.map((d) => d.ends_at).sort()[0])}`}
           </small>
         )}
       </div>
-      <div className="p-desk-counts" aria-label="Today’s totals">
+      <div className="p-desk-counts" aria-label={isAm ? "የዛሬ ድምር" : "Today’s totals"}>
         <span>
           <strong>{waiting.length}</strong>
-          {pickup ? "Awaiting pickup" : "Expected"}
+          {pickup ? (isAm ? "መውሰጃ በመጠባበቅ ላይ" : "Awaiting pickup") : (isAm ? "የሚጠበቁ" : "Expected")}
         </span>
         <span>
           <strong>{completed.length}</strong>
-          {pickup ? "Collected" : "Arrived"}
+          {pickup ? (isAm ? "ተወስደዋል" : "Collected") : (isAm ? "ደርሰዋል" : "Arrived")}
         </span>
         {!pickup && (
           <span>
-            <strong>{absent.length}</strong>Absent
+            <strong>{absent.length}</strong>{isAm ? "ያልመጡ" : "Absent"}
           </span>
         )}
       </div>
@@ -190,28 +193,28 @@ export function DeskPage({
       >
         <Card className="p-desk-roster">
           <div className="p-desk-roster-head">
-            <h3>{pickup ? "Children at your desk" : "Today’s arrivals"}</h3>
-            <div className="p-desk-tabs" aria-label="Attendance view">
+            <h3>{pickup ? (isAm ? "በመግቢያ ክፍልዎ ያሉ ልጆች" : "Children at your desk") : (isAm ? "የዛሬ አመጣጦች" : "Today’s arrivals")}</h3>
+            <div className="p-desk-tabs" aria-label={isAm ? "የመገኘት እይታ" : "Attendance view"}>
               <button
                 aria-pressed={filter === "waiting"}
                 disabled={verificationBusy}
                 onClick={() => setFilter("waiting")}
               >
-                {pickup ? "Awaiting pickup" : "Expected"}
+                {pickup ? (isAm ? "መውሰጃ በመጠባበቅ ላይ" : "Awaiting pickup") : (isAm ? "የሚጠበቁ" : "Expected")}
               </button>
               <button
                 aria-pressed={filter === "completed"}
                 disabled={verificationBusy}
                 onClick={() => setFilter("completed")}
               >
-                {pickup ? "Collected" : "Arrived"}
+                {pickup ? (isAm ? "ተወስደዋል" : "Collected") : (isAm ? "ደርሰዋል" : "Arrived")}
               </button>
               {!pickup && (
                 <button
                   aria-pressed={filter === "absent"}
                   onClick={() => setFilter("absent")}
                 >
-                  Absent
+                  {isAm ? "ያልመጡ" : "Absent"}
                 </button>
               )}
             </div>
@@ -222,18 +225,18 @@ export function DeskPage({
               <input
                 ref={searchRef}
                 type="search"
-                aria-label="Search children by name"
-                placeholder="Search child’s name…"
+                aria-label={isAm ? "ልጆችን በስም ይፈልጉ" : "Search children by name"}
+                placeholder={isAm ? "የልጅ ስም ይፈልጉ…" : "Search child’s name…"}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </label>
             <select
-              aria-label="Filter by classroom"
+              aria-label={isAm ? "በክፍል አጣራ" : "Filter by classroom"}
               value={group}
               onChange={(e) => setGroup(e.target.value)}
             >
-              <option value="">All classrooms</option>
+              <option value="">{isAm ? "ሁሉም ክፍሎች" : "All classrooms"}</option>
               {data.groups
                 .filter((g) => eligible.some((c) => c.group_id === g.id))
                 .map((g) => (
@@ -244,12 +247,12 @@ export function DeskPage({
             </select>
             {staff && !pickup && duties.length > 0 && (
               <select
-                aria-label="Filter by assignment"
+                aria-label={isAm ? "በምደባ አጣራ" : "Filter by assignment"}
                 value={scope}
                 onChange={(e) => setScope(e.target.value)}
               >
-                <option value="all">All permitted children</option>
-                <option value="mine">My children</option>
+                <option value="all">{isAm ? "ሁሉም የተፈቀዱ ልጆች" : "All permitted children"}</option>
+                <option value="mine">{isAm ? "የእኔ ልጆች" : "My children"}</option>
               </select>
             )}
           </div>
@@ -259,21 +262,21 @@ export function DeskPage({
                 <Icon name={pickup ? "shield" : "check"} size={28} />
                 <h3>
                   {!eligible.length
-                    ? "No children available for this action"
+                    ? (isAm ? "ለዚህ ተግባር ምንም ልጅ የለም" : "No children available for this action")
                     : search || group
-                      ? "No matching children"
+                      ? (isAm ? "የሚዛመድ ልጅ አልተገኘም" : "No matching children")
                       : filter === "waiting"
                         ? pickup
-                          ? "No children awaiting pickup"
-                          : "No arrivals left to record"
-                        : "No records in this view"}
+                          ? (isAm ? "መውሰጃ የሚጠብቅ ልጅ የለም" : "No children awaiting pickup")
+                          : (isAm ? "መመዝገብ የሚቀር መምጣት የለም" : "No arrivals left to record")
+                        : (isAm ? "በዚህ እይታ ምንም መዝገብ የለም" : "No records in this view")}
                 </h3>
                 <p>
                   {!eligible.length
-                    ? "Your current assignment and shift permissions determine which children appear here."
+                    ? (isAm ? "የአሁኑ ምደባዎ እና የፈረቃ ፍቃዶችዎ እዚህ የትኞቹ ልጆች እንደሚታዩ ይወስናሉ።" : "Your current assignment and shift permissions determine which children appear here.")
                     : search || group
-                      ? "Try another name or classroom."
-                      : "The list updates as your team records attendance."}
+                      ? (isAm ? "ሌላ ስም ወይም ክፍል ይሞክሩ።" : "Try another name or classroom.")
+                      : (isAm ? "ቡድንዎ መገኘትን ሲመዘግብ ዝርዝሩ ይዘምናል።" : "The list updates as your team records attendance.")}
                 </p>
               </div>
             )}
@@ -287,7 +290,7 @@ export function DeskPage({
                   photo={child.photo_url}
                   sub={
                     data.groups.find((g) => g.id === child.group_id)?.name ||
-                    "No classroom assigned"
+                    (isAm ? "ምንም ክፍል አልተመደበም" : "No classroom assigned")
                   }
                 />
                 <div className="p-desk-row-actions">
@@ -302,7 +305,7 @@ export function DeskPage({
                           setNotice("");
                         }}
                       >
-                        {selectedId === child.id ? "Selected" : "Verify pickup"}
+                        {selectedId === child.id ? (isAm ? "ተመርጧል" : "Selected") : (isAm ? "መውሰድ አረጋግጥ" : "Verify pickup")}
                       </Button>
                     ) : (
                       <>
@@ -310,14 +313,14 @@ export function DeskPage({
                           disabled={busyId !== null}
                           onClick={() => void checkIn(child)}
                         >
-                          {busyId === child.id ? "Checking in…" : "Check in"}
+                          {busyId === child.id ? (isAm ? "በመመዝገብ ላይ…" : "Checking in…") : (isAm ? "ገብቷል" : "Check in")}
                         </Button>
                         <Button
                           variant="quiet"
                           disabled={busyId !== null}
                           onClick={() => open("absent", child)}
                         >
-                          Absent
+                          {isAm ? "አልመጣም" : "Absent"}
                         </Button>
                       </>
                     )
@@ -326,10 +329,10 @@ export function DeskPage({
                       <Badge
                         value={
                           child.attendance?.event_type === "checkout"
-                            ? "Collected"
+                            ? (isAm ? "ተወስዷል" : "Collected")
                             : filter === "absent"
-                              ? "Absent"
-                              : "At daycare"
+                              ? (isAm ? "አልመጣም" : "Absent")
+                              : (isAm ? "በዴይኬር ውስጥ" : "At daycare")
                         }
                         tone={filter === "absent" ? "neutral" : "green"}
                       />
@@ -344,11 +347,11 @@ export function DeskPage({
         {pickup && (
           <Card className="p-pickup-panel">
             <div className="p-pickup-panel-head">
-              <span className="p-desk-eyebrow">PICKUP VERIFICATION</span>
+              <span className="p-desk-eyebrow">{isAm ? "የመውሰድ ማረጋገጫ" : "PICKUP VERIFICATION"}</span>
               <h3 ref={panelHeading} tabIndex={-1}>
                 {selected
-                  ? "Confirm the collecting adult"
-                  : "Ready for the next pickup"}
+                  ? (isAm ? "የሚወስደውን አሳዳጊ ያረጋግጡ" : "Confirm the collecting adult")
+                  : (isAm ? "ለሚቀጥለው መውሰድ ዝግጁ" : "Ready for the next pickup")}
               </h3>
             </div>
             {selected ? (
@@ -361,21 +364,21 @@ export function DeskPage({
                 onClose={close}
                 onSave={async (values) => {
                   await onAction("pickup", selected, values);
-                  setNotice(`${selected.full_name} picked up successfully.`);
+                  setNotice(isAm ? `${selected.full_name} በተሳካ ሁኔታ ተወስዷል።` : `${selected.full_name} picked up successfully.`);
                   close();
                 }}
               />
             ) : (
               <div className="p-desk-empty">
                 <Icon name="shield" size={32} />
-                <h3>Select a child to begin</h3>
+                <h3>{isAm ? "ለመጀመር ልጅ ይምረጡ" : "Select a child to begin"}</h3>
                 <p>
-                  The approved adult and verification details will appear here.
+                  {isAm ? "የተፈቀደለት አሳዳጊ እና የማረጋገጫ ዝርዝሮች እዚህ ይታያሉ።" : "The approved adult and verification details will appear here."}
                 </p>
                 <div className="p-pickup-steps">
-                  <span>1. Select child</span>
-                  <span>2. Verify adult</span>
-                  <span>3. Confirm pickup</span>
+                  <span>{isAm ? "1. ልጅ ይምረጡ" : "1. Select child"}</span>
+                  <span>{isAm ? "2. አሳዳጊ ያረጋግጡ" : "2. Verify adult"}</span>
+                  <span>{isAm ? "3. መውሰድ ያጽድቁ" : "3. Confirm pickup"}</span>
                 </div>
               </div>
             )}

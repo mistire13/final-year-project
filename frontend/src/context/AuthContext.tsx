@@ -11,6 +11,8 @@ import { AppState, Platform } from "react-native";
 import { apiClient, tokenStorage, onSessionExpired } from "../api/client";
 import { User, AuthResponse, UserProfileMe } from "../types";
 import { setupNotifications, unregisterNotifications } from '../notifications/notificationService';
+import { DICTIONARIES, getActiveLocale, translateApiError } from "../i18n";
+import { hydrateLocaleIfUnset } from "./LanguageContext";
 
 interface AuthContextType {
   user: UserProfileMe | null;
@@ -32,12 +34,7 @@ const extractErrorMessage = (err: any): string => {
   if (err.response?.data?.fields && Array.isArray(err.response.data.fields) && err.response.data.fields.length > 0) {
     return err.response.data.fields.map((f: any) => f.message).join(". ");
   }
-  return (
-    err.response?.data?.error ||
-    err.response?.data?.message ||
-    err.message ||
-    "Invalid credentials or connection error"
-  );
+  return translateApiError(err, DICTIONARIES[getActiveLocale()] || DICTIONARIES.en);
 };
 
 // Default mock parent for development preview matching Figma ("Hana Tesfaye")
@@ -134,6 +131,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
               setToken(null);
               setUser(null);
             } else {
+              void hydrateLocaleIfUnset((fetchedUser as UserProfileMe).preferred_language);
               setUser(fetchedUser);
             }
           } else {
@@ -195,6 +193,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
 
       await tokenStorage.setToken(receivedToken);
       if (requestGeneration !== generation.current) return { success: false, error: "Sign-in was cancelled." };
+      void hydrateLocaleIfUnset(receivedUser.preferred_language);
       setToken(receivedToken);
       setUser(receivedUser as UserProfileMe);
       setIsLoading(false);

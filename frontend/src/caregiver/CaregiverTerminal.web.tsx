@@ -4,6 +4,8 @@ import "./caregiver.css";
 import { Button, Icon } from "../portal/ui.web";
 import { portalClient, portalApi, apiError, portalTokenStorage } from "../portal/api";
 import { Dataset, emptyDataset, today, localTime, localDay, allowedDuty } from "../portal/model";
+import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 interface GuardianOption {
   key: string;
@@ -31,6 +33,8 @@ interface ChildCardData {
 }
 
 export default function CaregiverTerminal() {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [actor, setActor] = useState<any | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [loginEmail, setLoginEmail] = useState("");
@@ -121,7 +125,7 @@ export default function CaregiverTerminal() {
     try {
       const user = await portalApi.login(loginEmail.trim(), loginPassword);
       if (user.role !== "caregiver" && user.role !== "admin") {
-        setLoginError("Staff or Daycare Admin access required for Front-Desk Terminal.");
+        setLoginError(isAm ? "ለመግቢያ ክፍል ተርሚናል የሰራተኛ ወይም የዴይኬር አስተዳዳሪ ፍቃድ ያስፈልጋል።" : "Staff or Daycare Admin access required for Front-Desk Terminal.");
         return;
       }
       setActor(user);
@@ -190,8 +194,8 @@ export default function CaregiverTerminal() {
             const u = userMap.get(g.user_id);
             guardiansList.push({
               key: `user:${g.user_id}`,
-              name: u ? u.name : child.parent_name || `Parent ID ${g.user_id}`,
-              relationship: g.relationship || "Parent",
+              name: u ? u.name : child.parent_name || (isAm ? `ወላጅ #${g.user_id}` : `Parent ID ${g.user_id}`),
+              relationship: g.relationship || (isAm ? "ወላጅ" : "Parent"),
               phone: u?.phone || child.parent_phone,
               userId: g.user_id,
               authorized: true,
@@ -205,7 +209,7 @@ export default function CaregiverTerminal() {
             guardiansList.push({
               key: `pickup:${gr.id}`,
               name: gr.name,
-              relationship: gr.relationship || "Authorized Guardian",
+              relationship: gr.relationship || (isAm ? "የተፈቀደ አሳዳጊ" : "Authorized Guardian"),
               phone: gr.phone,
               pickupId: gr.id,
               authorized: true,
@@ -223,8 +227,8 @@ export default function CaregiverTerminal() {
           full_name: child.full_name,
           photo_url: child.photo_url,
           group_id: child.group_id,
-          group_name: groupMap.get(child.group_id) || "General Group",
-          caregiver_name: caregiverObj ? caregiverObj.name : "Unassigned",
+          group_name: groupMap.get(child.group_id) || (isAm ? "አጠቃላይ ክፍል" : "General Group"),
+          caregiver_name: caregiverObj ? caregiverObj.name : (isAm ? "ያልተመደበ" : "Unassigned"),
           status,
           checkin_time,
           checkout_time,
@@ -233,7 +237,7 @@ export default function CaregiverTerminal() {
           guardians: guardiansList,
         };
       });
-  }, [data]);
+  }, [data, isAm]);
 
   // Attendance Check-In Action
   const handleCheckIn = async (childId: number) => {
@@ -245,7 +249,7 @@ export default function CaregiverTerminal() {
         event_type: "checkin",
         notes: "Front-desk arrival check-in",
       });
-      setFeedback({ text: "✓ Morning check-in recorded successfully!", type: "success" });
+      setFeedback({ text: isAm ? "✓ የጠዋት መግባት በተሳካ ሁኔታ ተመዝግቧል!" : "✓ Morning check-in recorded successfully!", type: "success" });
       await fetchWorkspace();
     } catch (err: any) {
       setFeedback({ text: apiError(err), type: "error" });
@@ -256,7 +260,7 @@ export default function CaregiverTerminal() {
 
   // Mark Child Absent Action
   const handleMarkAbsent = async (childId: number) => {
-    if (!window.confirm("Mark this child as absent for today?")) return;
+    if (!window.confirm(isAm ? "ይህ ልጅ ዛሬ አልመጣም ተብሎ ይመዝገብ?" : "Mark this child as absent for today?")) return;
     setActionBusy(true);
     setFeedback(null);
     try {
@@ -265,7 +269,7 @@ export default function CaregiverTerminal() {
         event_type: "absent",
         notes: "Marked absent at front desk",
       });
-      setFeedback({ text: "Child marked absent for today.", type: "success" });
+      setFeedback({ text: isAm ? "ልጁ ዛሬ አለመምጣቱ ተመዝግቧል።" : "Child marked absent for today.", type: "success" });
       await fetchWorkspace();
     } catch (err: any) {
       setFeedback({ text: apiError(err), type: "error" });
@@ -285,7 +289,9 @@ export default function CaregiverTerminal() {
   const openPickupModal = (child: ChildCardData) => {
     if (!hasPickupShift(child)) {
       setFeedback({
-        text: "Front-desk shift required: You do not currently have an active front-desk assignment with pickup permission for this classroom.",
+        text: isAm
+          ? "የመግቢያ ክፍል ፈረቃ ያስፈልጋል፦ ለዚህ ክፍል የመውሰጃ ፍቃድ ያለው ንቁ ፈረቃ የለዎትም።"
+          : "Front-desk shift required: You do not currently have an active front-desk assignment with pickup permission for this classroom.",
         type: "error",
       });
       return;
@@ -303,19 +309,21 @@ export default function CaregiverTerminal() {
     if (!selectedChildForPickup || !selectedGuardianKey || !verifiedIdentityChecked) return;
     if (!hasPickupShift(selectedChildForPickup)) {
       setFeedback({
-        text: "Front-desk shift required: You do not have an active front-desk assignment permitting pickup for this child's group.",
+        text: isAm
+          ? "የመግቢያ ክፍል ፈረቃ ያስፈልጋል፦ ለዚህ ልጅ ክፍል መውሰጃ የሚፈቅድ ንቁ ፈረቃ የለዎትም።"
+          : "Front-desk shift required: You do not have an active front-desk assignment permitting pickup for this child's group.",
         type: "error",
       });
       return;
     }
     if (verificationReason.trim().length < 12) {
-      alert("Verification reason must be at least 12 characters explaining the ID inspection.");
+      alert(isAm ? "የመታወቂያ ፍተሻውን የሚገልጸው ማስታወሻ ቢያንስ 12 ፊደል መሆን አለበት።" : "Verification reason must be at least 12 characters explaining the ID inspection.");
       return;
     }
 
     const selectedGuardian = selectedChildForPickup.guardians.find((g) => g.key === selectedGuardianKey);
     if (!selectedGuardian) {
-      alert("Please select an authorized adult collector.");
+      alert(isAm ? "እባክዎ የተፈቀደለትን አሳዳጊ ይምረጡ።" : "Please select an authorized adult collector.");
       return;
     }
 
@@ -330,7 +338,9 @@ export default function CaregiverTerminal() {
         reason: verificationReason.trim(),
       });
       setFeedback({
-        text: `✓ Child safely released to authorized guardian (${selectedGuardian.name})!`,
+        text: isAm
+          ? `✓ ልጁ ለተፈቀደለት አሳዳጊ (${selectedGuardian.name}) በደህና ተረክቧል!`
+          : `✓ Child safely released to authorized guardian (${selectedGuardian.name})!`,
         type: "success",
       });
       setSelectedChildForPickup(null);
@@ -358,7 +368,7 @@ export default function CaregiverTerminal() {
   if (authChecking) {
     return (
       <div className="ankelba-portal caregiver-terminal-container" style={{ alignItems: "center", justifyContent: "center" }}>
-        <p style={{ color: "var(--muted)", fontSize: "1.1rem", fontWeight: 600 }}>Connecting to Front-Desk Terminal...</p>
+        <p style={{ color: "var(--muted)", fontSize: "1.1rem", fontWeight: 600 }}>{isAm ? "ወደ መግቢያ ክፍል ተርሚናል በመገናኘት ላይ..." : "Connecting to Front-Desk Terminal..."}</p>
       </div>
     );
   }
@@ -373,21 +383,24 @@ export default function CaregiverTerminal() {
           <div className="terminal-hero-grid" />
         </div>
         <section className="p-login-story">
-          <a href="/" className="terminal-brand"><img src={require("../../design/figma-exports/ankelba-symbol.png")} alt="" /><span>Ankelba<small>DAYCARE WORKSPACE</small></span></a>
-          <h1>Attendance and pickup</h1>
+          <a href="/" className="terminal-brand"><img src={require("../../design/figma-exports/ankelba-symbol.png")} alt="" /><span>Ankelba<small>{dict.portal.brandSubtitle}</small></span></a>
+          <h1>{dict.desk.attendanceAndPickup}</h1>
         </section>
         <section className="p-login-card"><div>
-          <div className="terminal-login-heading-icon"><Icon name="desk" size={26} /></div>
-          <h1>Front desk sign in</h1>
-          <p className="terminal-login-description">Sign in with your caregiver or daycare administrator account.</p>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+            <div className="terminal-login-heading-icon"><Icon name="desk" size={26} /></div>
+            <LanguageSwitcher variant="web-pill" />
+          </div>
+          <h1>{dict.desk.frontDeskSignIn}</h1>
+          <p className="terminal-login-description">{dict.desk.signInDesc}</p>
           <form onSubmit={handleLogin}>
-            <label htmlFor="terminal-email">Email address<input id="terminal-email" name="email" type="email" autoComplete="username" placeholder="you@daycare.com" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} required /></label>
-            <label htmlFor="terminal-password">Password<div className="terminal-password-field"><input id="terminal-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Your password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required /><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}><Icon name={showPassword ? "eyeOff" : "eye"} size={18} /></button></div></label>
+            <label htmlFor="terminal-email">{dict.auth.emailLabel}<input id="terminal-email" name="email" type="email" autoComplete="username" placeholder="you@daycare.com" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} required /></label>
+            <label htmlFor="terminal-password">{dict.auth.passwordLabel}<div className="terminal-password-field"><input id="terminal-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder={dict.auth.passwordPlaceholder} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required /><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}><Icon name={showPassword ? "eyeOff" : "eye"} size={18} /></button></div></label>
             {loginError && <div role="alert" className="p-error">{loginError}</div>}
-            <Button type="submit" disabled={loginBusy}>{loginBusy ? "Signing in…" : "Sign in to front desk"}<Icon name="arrow" size={18} /></Button>
+            <Button type="submit" disabled={loginBusy}>{loginBusy ? dict.desk.signingInBtn : dict.desk.signInBtn}<Icon name="arrow" size={18} /></Button>
           </form>
-          <p className="terminal-access-note"><Icon name="lock" size={16} />Need access? Contact your daycare administrator.</p>
-          <footer><a href="/reset-password">Forgot password?</a><a href="/">Back to Ankelba</a><a href="/admin/login">Daycare admin portal</a></footer>
+          <p className="terminal-access-note"><Icon name="lock" size={16} />{dict.desk.needAccess}</p>
+          <footer><a href="/reset-password">{dict.desk.forgotPassword}</a><a href="/">{dict.desk.backToAnkelba}</a><a href="/admin/login">{dict.desk.adminPortal}</a></footer>
         </div></section>
       </div>
     );
@@ -396,24 +409,25 @@ export default function CaregiverTerminal() {
   return (
     <div className="ankelba-portal caregiver-terminal-container">
       <header className="terminal-header">
-        <a className="terminal-workspace-brand" href="/"><img src={require("../../design/figma-exports/ankelba-symbol.png")} alt="" /><span>Ankelba<small>{data.daycare?.name || actor.daycare_name || "Daycare workspace"}</small></span></a>
+        <a className="terminal-workspace-brand" href="/"><img src={require("../../design/figma-exports/ankelba-symbol.png")} alt="" /><span>Ankelba<small>{data.daycare?.name || actor.daycare_name || dict.portal.brandSubtitle}</small></span></a>
         <div className="terminal-workspace-actions">
-          <span className="terminal-staff-profile"><span className="terminal-staff-avatar">{String(actor.name || "Staff").split(" ").map((part: string) => part[0]).slice(0, 2).join("")}</span><span>{actor.name}<small>{actor.role === "admin" ? "Daycare administrator" : "Caregiver"}</small></span></span>
-          {actor.role === "admin" && <a className="terminal-admin-link" href="/admin/dashboard"><Icon name="building" size={16} />Admin portal</a>}
-          <Button variant="secondary" onClick={handleSignOut} icon="logout">Sign out</Button>
-          <a className="terminal-admin-link" href={actor.role === 'admin' ? '/admin/email-settings' : '/staff/email-settings'}>Email settings</a>
+          <LanguageSwitcher variant="web-pill" />
+          <span className="terminal-staff-profile"><span className="terminal-staff-avatar">{String(actor.name || "Staff").split(" ").map((part: string) => part[0]).slice(0, 2).join("")}</span><span>{actor.name}<small>{actor.role === "admin" ? dict.portal.topbar.adminRole : dict.portal.topbar.caregiverRole}</small></span></span>
+          {actor.role === "admin" && <a className="terminal-admin-link" href="/admin/dashboard"><Icon name="building" size={16} />{dict.desk.adminPortalBtn}</a>}
+          <Button variant="secondary" onClick={handleSignOut} icon="logout">{dict.desk.signOut}</Button>
+          <a className="terminal-admin-link" href={actor.role === 'admin' ? '/admin/email-settings' : '/staff/email-settings'}>{dict.portal.navItems.emailSettings}</a>
         </div>
       </header>
       <section className="terminal-workspace-intro">
-        <h1>Front desk</h1>
-        <div className="terminal-shift-panel"><Icon name="clock" size={20} /><div><strong>{currentTime}</strong><small>{new Date().toLocaleDateString("en-US", { timeZone: "Africa/Addis_Ababa", weekday: "short", month: "short", day: "numeric" })} · Addis Ababa</small></div><Button variant="secondary" onClick={fetchWorkspace} disabled={loading} icon="refresh">{loading ? "Refreshing…" : "Refresh"}</Button></div>
+        <h1>{dict.desk.frontDeskTitle}</h1>
+        <div className="terminal-shift-panel"><Icon name="clock" size={20} /><div><strong>{currentTime}</strong><small>{new Date().toLocaleDateString(locale === "am" ? "am-ET" : "en-US", { timeZone: "Africa/Addis_Ababa", weekday: "short", month: "short", day: "numeric" })} · Addis Ababa</small></div><Button variant="secondary" onClick={fetchWorkspace} disabled={loading} icon="refresh">{loading ? dict.desk.refreshing : dict.desk.refresh}</Button></div>
       </section>
       <section className="terminal-stats-bar" aria-label="Today's attendance overview">
         {[
-          { label: "At daycare", count: presentCount, icon: "people", tone: "green" },
-          { label: "Expected arrivals", count: notArrivedCount, icon: "clock", tone: "amber" },
-          { label: "Picked up", count: checkedOutCount, icon: "shield", tone: "sky" },
-          { label: "Absent", count: absentCount, icon: "calendar", tone: "neutral" },
+          { label: dict.desk.atDaycare, count: presentCount, icon: "people", tone: "green" },
+          { label: dict.desk.expectedArrivals, count: notArrivedCount, icon: "clock", tone: "amber" },
+          { label: dict.desk.pickedUp, count: checkedOutCount, icon: "shield", tone: "sky" },
+          { label: dict.desk.absent, count: absentCount, icon: "calendar", tone: "neutral" },
         ].map(stat => <div className="terminal-metric" key={stat.label}><div className="terminal-metric-top"><span>{stat.label}</span><span className={"terminal-metric-icon " + stat.tone}><Icon name={stat.icon} size={19} /></span></div><strong>{loading ? "—" : stat.count}</strong></div>)}
       </section>
 
@@ -448,7 +462,7 @@ export default function CaregiverTerminal() {
 
       {/* ─── Main Content Container ─── */}
       <main className="terminal-content">
-        <div className="terminal-section-heading"><div><span className="p-eyebrow">DAILY OPERATIONS</span><h2>Attendance &amp; pickup</h2><p>Manage arrivals and verify every handover.</p></div><span className="terminal-roster-count">{filteredChildren.length} of {roster.length} children</span></div>
+        <div className="terminal-section-heading"><div><span className="p-eyebrow">{dict.desk.dailyOpsEyebrow}</span><h2>{dict.desk.attendanceAndPickup}</h2><p>{dict.desk.manageArrivalsDesc}</p></div><span className="terminal-roster-count">{filteredChildren.length} {dict.desk.ofText} {roster.length} {dict.desk.childrenWord}</span></div>
         {/* Controls: Search, Classroom Group Filter & Status Tabs */}
         <div className="terminal-roster-toolbar">
           {/* Status Tabs */}
@@ -458,35 +472,35 @@ export default function CaregiverTerminal() {
               aria-pressed={statusFilter === "all"}
               onClick={() => setStatusFilter("all")}
             >
-              All Children ({roster.length})
+              {dict.desk.allChildren} ({roster.length})
             </button>
             <button
               className={`terminal-filter-tab ${statusFilter === "not_arrived" ? "active" : ""}`}
               aria-pressed={statusFilter === "not_arrived"}
               onClick={() => setStatusFilter("not_arrived")}
             >
-              Expected Today ({notArrivedCount})
+              {dict.desk.expectedToday} ({notArrivedCount})
             </button>
             <button
               className={`terminal-filter-tab ${statusFilter === "present" ? "active" : ""}`}
               aria-pressed={statusFilter === "present"}
               onClick={() => setStatusFilter("present")}
             >
-              At Daycare ({presentCount})
+              {dict.desk.atDaycare} ({presentCount})
             </button>
             <button
               className={`terminal-filter-tab ${statusFilter === "checked_out" ? "active" : ""}`}
               aria-pressed={statusFilter === "checked_out"}
               onClick={() => setStatusFilter("checked_out")}
             >
-              Picked Up ({checkedOutCount})
+              {dict.desk.pickedUp} ({checkedOutCount})
             </button>
           </div>
 
           {/* Search & Group Filter */}
           <div className="terminal-roster-search">
             <select
-              aria-label="Classroom group"
+              aria-label={isAm ? "የክፍል ቡድን" : "Classroom group"}
               value={groupFilter}
               onChange={(e) => setGroupFilter(e.target.value)}
               style={{
@@ -500,7 +514,7 @@ export default function CaregiverTerminal() {
                 fontWeight: 600,
               }}
             >
-              <option value="">All Classroom Groups</option>
+              <option value="">{isAm ? "ሁሉም ክፍሎች" : "All Classroom Groups"}</option>
               {(data.groups || []).map((g) => (
                 <option key={g.id} value={String(g.id)}>
                   {g.name}
@@ -510,7 +524,7 @@ export default function CaregiverTerminal() {
 
             <input
               type="search"
-              aria-label="Search children" placeholder="Search children by name"
+              aria-label={isAm ? "ልጆችን ይፈልጉ" : "Search children"} placeholder={isAm ? "ልጆችን በስም ይፈልጉ" : "Search children by name"}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{
@@ -528,19 +542,19 @@ export default function CaregiverTerminal() {
         {/* Child Roster Grid */}
         {loading ? (
           <p style={{ textAlign: "center", color: "var(--muted)", margin: "4rem 0", fontSize: "1.05rem" }}>
-            Loading children roster & live attendance...
+            {isAm ? "የልጆችን ዝርዝር እና የመገኘት ሁኔታ በመጫን ላይ..." : "Loading children roster & live attendance..."}
           </p>
         ) : error ? (
           <div style={{ textAlign: "center", margin: "4rem 0" }}>
             <p style={{ color: "var(--navy)", fontWeight: 700, fontSize: "1.05rem" }}>{error}</p>
             <button onClick={fetchWorkspace} className="btn-secondary-pill" style={{ marginTop: "1rem" }}>
-              Try Reconnecting
+              {isAm ? "እንደገና ይሞክሩ" : "Try Reconnecting"}
             </button>
           </div>
         ) : filteredChildren.length === 0 ? (
           <div style={{ textAlign: "center", color: "var(--muted)", margin: "4rem 0", padding: "3rem", background: "var(--cream-card)", borderRadius: "20px", border: "1px solid var(--line)" }}>
             <Icon name="search" size={28} />
-            <p style={{ fontWeight: 700, fontSize: "1.1rem", margin: 0 }}>No children found matching the filter.</p>
+            <p style={{ fontWeight: 700, fontSize: "1.1rem", margin: 0 }}>{isAm ? "ከፍለጋው ጋር የሚዛመድ ልጅ አልተገኘም።" : "No children found matching the filter."}</p>
             <button
               onClick={() => {
                 setSearch("");
@@ -550,7 +564,7 @@ export default function CaregiverTerminal() {
               className="btn-secondary-pill"
               style={{ marginTop: "1rem" }}
             >
-              Clear Filters
+              {isAm ? "ማጣሪያውን አጽዳ" : "Clear Filters"}
             </button>
           </div>
         ) : (
@@ -567,7 +581,7 @@ export default function CaregiverTerminal() {
                     <div className="child-meta">
                       <h3>{child.full_name}</h3>
                       <span>
-                        {child.group_name} · Teacher: {child.caregiver_name}
+                        {child.group_name} · {isAm ? `መምህር፦ ${child.caregiver_name}` : `Teacher: ${child.caregiver_name}`}
                       </span>
                     </div>
                   </div>
@@ -591,7 +605,7 @@ export default function CaregiverTerminal() {
                       }}
                     >
                       <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", fontWeight: 700 }}>
-                        <Icon name="alert" size={15} /> Care alert:
+                        <Icon name="alert" size={15} /> {isAm ? "የጥንቃቄ ማሳሰቢያ፦" : "Care alert:"}
                       </span>
                       <span style={{ color: "var(--ink)" }}>{child.allergies}</span>
                     </div>
@@ -601,18 +615,18 @@ export default function CaregiverTerminal() {
                   <div>
                     {child.status === "not_arrived" && (
                       <span className="terminal-status-indicator not-arrived">
-                        Expected today
+                        {dict.desk.expectedToday}
                       </span>
                     )}
                     {child.status === "present" && (
                       <span className="terminal-status-indicator present">
-                        At daycare {child.checkin_time ? `(Arrived ${child.checkin_time})` : ""}
+                        {dict.desk.atDaycare} {child.checkin_time ? (isAm ? `(ገብቷል ${child.checkin_time})` : `(Arrived ${child.checkin_time})`) : ""}
                       </span>
                     )}
                     {child.status === "checked_out" && (
                       <span className="terminal-status-indicator checked-out">
-                        Picked up {child.checkout_time ? `at ${child.checkout_time}` : ""}{" "}
-                        {child.collector_name ? `by ${child.collector_name}` : ""}
+                        {dict.desk.pickedUp} {child.checkout_time ? (isAm ? `በ ${child.checkout_time}` : `at ${child.checkout_time}`) : ""}{" "}
+                        {child.collector_name ? (isAm ? `በ ${child.collector_name}` : `by ${child.collector_name}`) : ""}
                       </span>
                     )}
                     {child.status === "absent" && (
@@ -620,7 +634,7 @@ export default function CaregiverTerminal() {
                         className="terminal-status-indicator"
                         style={{ color: "var(--muted)" }}
                       >
-                        Absent today
+                        {isAm ? "ዛሬ አልመጣም" : "Absent today"}
                       </span>
                     )}
                   </div>
@@ -635,7 +649,7 @@ export default function CaregiverTerminal() {
                         disabled={actionBusy}
                         className="btn-terminal-action checkin"
                       >
-                        <Icon name="check" size={17} /> Check in
+                        <Icon name="check" size={17} /> {isAm ? "ገብቷል" : "Check in"}
                       </button>
                       <button
                         onClick={() => handleMarkAbsent(child.id)}
@@ -651,9 +665,9 @@ export default function CaregiverTerminal() {
                           cursor: "pointer",
                           whiteSpace: "nowrap",
                         }}
-                        title="Mark child absent if parent called in"
+                        title={isAm ? "ወላጅ ከደወለ ልጁ አልመጣም ብለው ይመዝግቡ" : "Mark child absent if parent called in"}
                       >
-                        Absent
+                        {dict.desk.absent}
                       </button>
                     </div>
                   )}
@@ -665,7 +679,7 @@ export default function CaregiverTerminal() {
                         disabled={actionBusy}
                         className="btn-terminal-action checkout"
                       >
-                        <Icon name="shield" size={17} /> Verify guardian &amp; check out
+                        <Icon name="shield" size={17} /> {isAm ? "አሳዳጊ አረጋግጠው ያስረክቡ" : "Verify guardian & check out"}
                       </button>
                     ) : (
                       <div
@@ -684,9 +698,9 @@ export default function CaregiverTerminal() {
                           justifyContent: "center",
                           gap: "0.4rem",
                         }}
-                        title="An active front-desk duty assignment is required to verify guardians and release children"
+                        title={isAm ? "አሳዳጊዎችን ለማረጋገጥ እና ልጅን ለማስረከብ ንቁ የመግቢያ ክፍል ፈረቃ ያስፈልጋል" : "An active front-desk duty assignment is required to verify guardians and release children"}
                       >
-                        <Icon name="shield" size={15} /> Requires pickup shift
+                        <Icon name="shield" size={15} /> {isAm ? "የመውሰጃ ፈረቃ ያስፈልጋል" : "Requires pickup shift"}
                       </div>
                     )
                   )}
@@ -706,7 +720,7 @@ export default function CaregiverTerminal() {
                         textAlign: "center",
                       }}
                     >
-                      Released for today
+                      {isAm ? "ለዛሬ ተወስዷል" : "Released for today"}
                     </div>
                   )}
 
@@ -717,7 +731,7 @@ export default function CaregiverTerminal() {
                       className="btn-secondary-pill"
                       style={{ width: "100%", padding: "0.65rem", fontSize: "0.85rem" }}
                     >
-                      Arrived Late? Check In Now
+                      {isAm ? "ዘግይቶ መጥቷል? አሁን ያስገቡ" : "Arrived Late? Check In Now"}
                     </button>
                   )}
                 </div>
@@ -730,25 +744,24 @@ export default function CaregiverTerminal() {
       {/* ─── Verified Guardian Pickup Modal (SRS: FR-ATT-07, FR-BIO-04..08) ─── */}
       {selectedChildForPickup && (
         <div className="modal-backdrop" onClick={() => setSelectedChildForPickup(null)}>
-          <div role="dialog" aria-modal="true" aria-label="Verify child pickup" className="pickup-modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <button aria-label="Close pickup dialog" className="dialog-close" onClick={() => setSelectedChildForPickup(null)}>
+          <div role="dialog" aria-modal="true" aria-label={isAm ? "የልጅ መውሰድን ያረጋግጡ" : "Verify child pickup"} className="pickup-modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <button aria-label={isAm ? "ዝጋ" : "Close pickup dialog"} className="dialog-close" onClick={() => setSelectedChildForPickup(null)}>
               ✕
             </button>
 
             <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "0.5rem" }}>
               <Icon name="shield" size={24} />
               <h2 style={{ fontSize: "1.45rem", fontWeight: 800, margin: 0 }}>
-                Verified Child Pickup: {selectedChildForPickup.full_name}
+                {isAm ? `የተረጋገጠ የልጅ መውሰድ፦ ${selectedChildForPickup.full_name}` : `Verified Child Pickup: ${selectedChildForPickup.full_name}`}
               </h2>
             </div>
             <p style={{ color: "var(--muted)", fontSize: "0.9rem", margin: "0 0 1.25rem 0" }}>
-              Classroom: <strong>{selectedChildForPickup.group_name}</strong> · Inspect and verify authorized adult
-              identity before authorizing release.
+              {isAm ? "ክፍል፦ " : "Classroom: "}<strong>{selectedChildForPickup.group_name}</strong> · {isAm ? "ከማስረከብዎ በፊት የተፈቀደለትን አሳዳጊ ማንነት ያረጋግጡ።" : "Inspect and verify authorized adult identity before authorizing release."}
             </p>
 
             {/* Authorized Guardians List */}
             <label style={{ display: "block", fontSize: "0.88rem", fontWeight: 700, marginBottom: "0.5rem" }}>
-              1. Select Authorized Adult Present at Front Desk:
+              {isAm ? "1. በመግቢያ ክፍሉ የተገኘውን የተፈቀደ አሳዳጊ ይምረጡ፦" : "1. Select Authorized Adult Present at Front Desk:"}
             </label>
             <div className="guardian-select-list">
               {selectedChildForPickup.guardians.length === 0 ? (
@@ -762,8 +775,9 @@ export default function CaregiverTerminal() {
                     fontWeight: 600,
                   }}
                 >
-                  No authorized adult guardians found on record for this child. Contact the daycare administrator
-                  before releasing.
+                  {isAm
+                    ? "ለዚህ ልጅ የተመዘገበ የተፈቀደ አሳዳጊ አልተገኘም። ከማስረከብዎ በፊት የዴይኬሩን አስተዳዳሪ ያነጋግሩ።"
+                    : "No authorized adult guardians found on record for this child. Contact the daycare administrator before releasing."}
                 </div>
               ) : (
                 selectedChildForPickup.guardians.map((g) => {
@@ -802,7 +816,7 @@ export default function CaregiverTerminal() {
                           borderRadius: "9999px",
                         }}
                       >
-                        ✓ Authorized
+                        {isAm ? "✓ የተፈቀደ" : "✓ Authorized"}
                       </span>
                     </div>
                   );
@@ -838,20 +852,21 @@ export default function CaregiverTerminal() {
                   style={{ marginTop: "0.2rem", width: "19px", height: "19px", cursor: "pointer" }}
                 />
                 <span>
-                  I confirm that I have inspected this adult's physical government ID / photo and verified their
-                  authorized pickup status.
+                  {isAm
+                    ? "የዚህን አሳዳጊ መታወቂያ/ፎቶ በአካል መፈተሼን እና የመውሰድ ፍቃዱን ማረጋገጤን አረጋግጣለሁ።"
+                    : "I confirm that I have inspected this adult's physical government ID / photo and verified their authorized pickup status."}
                 </span>
               </label>
 
               <div style={{ marginTop: "0.85rem" }}>
                 <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 700, color: "var(--muted)", marginBottom: "0.35rem" }}>
-                  Staff Inspection Note / Reason (min 12 chars):
+                  {isAm ? "የሰራተኛ ፍተሻ ማስታወሻ (ቢያንስ 12 ፊደል)፦" : "Staff Inspection Note / Reason (min 12 chars):"}
                 </label>
                 <input
                   type="text"
                   value={verificationReason}
                   onChange={(e) => setVerificationReason(e.target.value)}
-                  placeholder="e.g., Visual photo ID checked and verified against authorized guardian record at front desk"
+                  placeholder={isAm ? "ምሳሌ፦ የፎቶ መታወቂያው በመግቢያ ክፍሉ ተረጋግጧል" : "e.g., Visual photo ID checked and verified against authorized guardian record at front desk"}
                   style={{
                     width: "100%",
                     boxSizing: "border-box",
@@ -872,7 +887,7 @@ export default function CaregiverTerminal() {
                 onClick={() => setSelectedChildForPickup(null)}
                 className="btn-secondary-pill"
               >
-                Cancel
+                {dict.common.cancel}
               </button>
               <button
                 type="button"
@@ -901,7 +916,7 @@ export default function CaregiverTerminal() {
                       : "pointer",
                 }}
               >
-                {actionBusy ? "Recording Release..." : "Confirm Pickup & Release Child ➔"}
+                {actionBusy ? (isAm ? "በመመዝገብ ላይ..." : "Recording Release...") : (isAm ? "መውሰድን አጽድቅ እና ልጁን አስረክብ ➔" : "Confirm Pickup & Release Child ➔")}
               </button>
             </div>
           </div>

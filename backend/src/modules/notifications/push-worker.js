@@ -1,5 +1,6 @@
 'use strict';
 const { withTenant } = require('../../db/tenant-pool');
+const { getMessages } = require('../../i18n/messages');
 const SEND_URL = 'https://exp.host/--/api/v2/push/send';
 const RECEIPT_URL = 'https://exp.host/--/api/v2/push/getReceipts';
 
@@ -59,7 +60,8 @@ function createPushWorker({ pool, logger = console, fetchImpl = fetch }) {
         RETURNING *`, [daycareId])).rows[0];
       if (!job) break;
       try {
-        const row=(await pool.query(`SELECT p.token,p.user_id,p.session_kind,p.session_state,p.session_expires_at,m.push_event_type FROM push_devices p
+        const row=(await pool.query(`SELECT p.token,p.user_id,p.session_kind,p.session_state,p.session_expires_at,m.push_event_type,
+            COALESCE(to_jsonb(u)->>'preferred_language','en') AS preferred_language FROM push_devices p
           JOIN users u ON u.id=p.user_id AND u.daycare_id=p.daycare_id
           JOIN daycares d ON d.id=p.daycare_id
           JOIN messages m ON m.id=$3 AND m.daycare_id=p.daycare_id AND m.recipient_id=p.user_id
@@ -71,7 +73,8 @@ function createPushWorker({ pool, logger = console, fetchImpl = fetch }) {
           await pool.query("UPDATE push_message_deliveries SET status='cancelled',lease_until=NULL WHERE id=$1 AND status='sending'", [job.id]);
           continue;
         }
-        const result=await provider(SEND_URL, { to:row.token, title:'Ankelba', body:row.push_event_type==='health'?'Your daycare shared a health update.':'You have a new message.',
+        const pushMsg = getMessages(row.preferred_language).push;
+        const result=await provider(SEND_URL, { to:row.token, title:'Ankelba', body:row.push_event_type==='health'?pushMsg.healthUpdate:pushMsg.newMessage,
           sound:'default', channelId:row.push_event_type==='health'?'activity':'messages', data:{type:'message',messageId:job.message_id} });
         const ticket=result?.data;
         if (ticket?.status !== 'ok' || !ticket.id) {
@@ -122,7 +125,8 @@ function createPushWorker({ pool, logger = console, fetchImpl = fetch }) {
       try {
         // Recheck access and preferences at send time; a guardian may have been
         // unlinked, an announcement may have expired or a token reassigned.
-        const {rows:[row]}=await pool.query(`SELECT p.token,p.user_id,p.session_kind,p.session_state,p.session_expires_at FROM push_devices p
+        const {rows:[row]}=await pool.query(`SELECT p.token,p.user_id,p.session_kind,p.session_state,p.session_expires_at,
+            COALESCE(to_jsonb(u)->>'preferred_language','en') AS preferred_language FROM push_devices p
           JOIN users u ON u.id=p.user_id AND u.daycare_id=p.daycare_id
           JOIN roles r ON r.id=u.role_id JOIN daycares d ON d.id=p.daycare_id
           WHERE p.id=$1 AND p.daycare_id=$2 AND p.user_id=$3 AND p.active AND u.status='active'
@@ -143,7 +147,8 @@ function createPushWorker({ pool, logger = console, fetchImpl = fetch }) {
                   OR EXISTS(SELECT 1 FROM front_desk_assignments f WHERE f.daycare_id=p.daycare_id AND f.staff_id=u.id AND f.status='active' AND (f.group_id IS NULL OR f.group_id=a.target_group_id))))))))`,
         [job.device_id,daycareId,job.user_id,job.event_type,job.event_id,job.child_id]);
         if(!row || !await validSession(row,daycareId)){await pool.query(`UPDATE ${table} SET status='cancelled',lease_until=NULL WHERE id=$1 AND status='sending'`,[job.id]);continue;}
-        const bodies={announcement:'A new announcement is available.',report:'A new daily report is available.',checkin:'A check-in was recorded.',pickup:'A pickup was recorded.'};
+        const pushActMsg = getMessages(row.preferred_language).push;
+        const bodies={announcement:pushActMsg.announcement,report:pushActMsg.report,checkin:pushActMsg.checkin,pickup:pushActMsg.pickup};
         const result=await provider(SEND_URL,{to:row.token,title:'Ankelba',body:bodies[job.event_type],sound:'default',channelId:'activity',
           data:{type:job.event_type,eventId:job.event_id,childId:job.child_id}});
         const ticket=result?.data;

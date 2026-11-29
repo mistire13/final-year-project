@@ -11,7 +11,7 @@ const bcrypt = require('bcryptjs');
  *    users, children, groups, front_desk_assignments, attendance, daily_reports,
  *    health_records, announcements, messages, events, products, orders, audit_logs.
  * 4. Backfills existing demo records to default daycare (id: 1, 'Ankelba Daycare Center').
- * 5. Seeds default Super Admin account (superadmin@ankelba.com / 1234).
+ * 5. Seeds a default Super Admin only in development/test.
  */
 
 exports.up = async (knex) => {
@@ -133,6 +133,7 @@ exports.up = async (knex) => {
   }
 
   // ─── 7. Seed Default Super Admin Account ──────────────────────────────────
+  if (process.env.NODE_ENV === 'production') return;
   const passwordHash = await bcrypt.hash('1234', 10);
   const existingSuperAdmin = await knex('users').where({ email: 'superadmin@ankelba.com' }).first();
   if (!existingSuperAdmin) {

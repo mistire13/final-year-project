@@ -11,5 +11,15 @@ export type DaycareReceiptRequest={
   message?:string;verification?:{code?:string;message?:string}|null;
   resolution?:{outcome:string;reason:string;evidence_reference:string;amount:string|number;recorded_at:string};
 };
-export const receiptStatusLabel=(status:string)=>({awaiting_proof:'Awaiting your receipt',checking:'Checking receipt',review_pending:'Daycare review needed',verified_unapplied:'Transfer verified · allocation needs review',applied:'Payment applied',rejected:'Receipt request closed',resolved:'Independent refund or credit recorded',expired:'Payment window ended'}[status]||'Check payment status');
-export const paymentProvenanceLabel=(source?:string)=>source==='provider_verified'?'Bank receipt verified':source==='independent_review'?'Independently confirmed by daycare':source==='cash_confirmed'?'Cash confirmed at daycare':'Manually recorded by daycare';
+export const receiptStatusLabel=(status:string,locale?:'en'|'am')=>{
+  if(locale==='am'){
+    return({awaiting_proof:'ደረሰኝዎን በመጠባበቅ ላይ',checking:'ደረሰኝ በመፈተሽ ላይ',review_pending:'የዴይኬር ማረጋገጫ ያስፈልጋል',verified_unapplied:'ዝውውሩ ተረጋግጧል · ምደባው እየተጣራ ነው',applied:'ክፍያ ተመዝግቧል',rejected:'የደረሰኝ ጥያቄ ተዘግቷል',resolved:'ተመላሽ ወይም ክሬዲት ተመዝግቧል',expired:'የክፍያ ጊዜው አብቅቷል'}[status]||'የክፍያ ሁኔታን ይመልከቱ');
+  }
+  return({awaiting_proof:'Awaiting your receipt',checking:'Checking receipt',review_pending:'Daycare review needed',verified_unapplied:'Transfer verified · allocation needs review',applied:'Payment applied',rejected:'Receipt request closed',resolved:'Independent refund or credit recorded',expired:'Payment window ended'}[status]||'Check payment status');
+};
+export const paymentProvenanceLabel=(source?:string,locale?:'en'|'am')=>{
+  if(locale==='am'){
+    return source==='provider_verified'?'የባንክ ደረሰኝ ተረጋግጧል':source==='independent_review'?'በዴይኬር በግል ተረጋግጧል':source==='cash_confirmed'?'በዴይኬር በጥሬ ገንዘብ ተረጋግጧል':'በዴይኬር በእጅ ተመዝግቧል';
+  }
+  return source==='provider_verified'?'Bank receipt verified':source==='independent_review'?'Independently confirmed by daycare':source==='cash_confirmed'?'Cash confirmed at daycare':'Manually recorded by daycare';
+};

@@ -17,13 +17,17 @@ import {
 import { artwork } from "../../theme/assets";
 import { requestPickupGuardian } from "../../api/parentApi";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { translateRelationship } from "../../i18n";
 import { contactError } from "../../utils/contact";
+
 export function AddGuardianScreen({ navigation }: any) {
+  const { dict, locale } = useLanguage();
   const [saving, setSaving] = useState(false);
   const [sent, setSent] = useState(false);
   const { selectedChild } = useChild();
-  const childFirst = selectedChild?.full_name ? selectedChild.full_name.split(" ")[0] : "your child";
-  const childGroup = selectedChild?.group_name || "Daycare Classroom";
+  const childFirst = selectedChild?.full_name ? selectedChild.full_name.split(" ")[0] : (locale === "am" ? "ልጅዎ" : "your child");
+  const childGroup = selectedChild?.group_name || dict.child.classroom;
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -34,17 +38,17 @@ export function AddGuardianScreen({ navigation }: any) {
   const save = async () => {
     const problem = contactError(name, phone, email);
     if (problem) { setError(problem); return; }
-    if (!selectedChild) { setError("Select a child before requesting a guardian."); return; }
+    if (!selectedChild) { setError(locale === "am" ? "ተቀባይ ከመጠየቅዎ በፊት ልጅ ይምረጡ።" : "Select a child before requesting a guardian."); return; }
     setSaving(true); setError("");
     try {
       await requestPickupGuardian(selectedChild.id, {name:name.trim(),phone:phone.trim(),email:email.trim(),relationship:relation,request_key:requestKey.current});
       setSent(true);
-    } catch (err: any) { setError(err?.response?.data?.message || err.message || "Request could not be sent. Please try again."); }
+    } catch (err: any) { setError(err?.response?.data?.message || err.message || (locale === "am" ? "ጥያቄውን መላክ አልተቻለም፤ እባክዎ ደግመው ይሞክሩ።" : "Request could not be sent. Please try again.")); }
     finally { setSaving(false); }
   };
   return (
     <Page
-      title="Add Guardian"
+      title={dict.biometric.addGuardian}
       subtitle={childFirst}
       back
       tabs
@@ -65,14 +69,14 @@ export function AddGuardianScreen({ navigation }: any) {
       </Card>
       <Card>
         <Field
-          label="Full Name"
+          label={dict.biometric.fullName}
           icon={User}
-          placeholder="Guardian’s full name"
+          placeholder={dict.biometric.fullName}
           value={name}
           onChangeText={setName}
         />
         <Text size={14} weight="semibold" style={{ marginBottom: 10 }}>
-          Relationship
+          {dict.biometric.relationship}
         </Text>
         <View
           style={{
@@ -97,13 +101,13 @@ export function AddGuardianScreen({ navigation }: any) {
               }}
             >
               <Text size={12} color={r === relation ? "white" : "#6C7480"}>
-                {r}
+                {translateRelationship(r, dict)}
               </Text>
             </Pressable>
           ))}
         </View>
         <Field
-          label="Phone Number"
+          label={dict.biometric.phone}
           icon={Phone}
           placeholder="+251…"
           keyboardType="phone-pad"
@@ -111,9 +115,9 @@ export function AddGuardianScreen({ navigation }: any) {
           onChangeText={setPhone}
         />
         <Field
-          label="Email Address"
+          label={dict.auth.emailLabel}
           icon={EnvelopeSimple}
-          placeholder="Email address (optional)"
+          placeholder={`${dict.auth.emailLabel} (${dict.common.optional})`}
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
@@ -121,12 +125,12 @@ export function AddGuardianScreen({ navigation }: any) {
         />
       </Card>
       <Notice>
-        Your daycare reviews this request before granting pickup permission. This contact will not receive parent-app access.
+        {dict.biometric.subtitle}
       </Notice>
-      {sent ? <Notice tone="success">Request saved. You can track the decision on your Guardians page. Pickup permission is pending approval.</Notice> : null}
+      {sent ? <Notice tone="success">{dict.common.status.pending}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button
-        title={sent ? "Request sent" : saving ? "Sending…" : "Request guardian approval"}
+        title={sent ? dict.common.status.sent : saving ? dict.common.sending : dict.common.submit}
         disabled={saving || sent}
         icon={UserPlus}
         onPress={save}

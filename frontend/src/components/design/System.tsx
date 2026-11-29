@@ -36,12 +36,15 @@ import { ArrowRight } from "phosphor-react-native/src/icons/ArrowRight";
 import { ArrowsClockwise } from "phosphor-react-native/src/icons/ArrowsClockwise";
 import { X } from "phosphor-react-native/src/icons/X";
 import Svg, { Defs, RadialGradient, Stop, Rect } from "react-native-svg";
-import { colors, fonts, radii, shadows } from "../../theme/tokens";
+import { colors, fonts, getFontFamily, radii, shadows } from "../../theme/tokens";
 import { useAuth } from "../../context/AuthContext";
 import { apiClient } from "../../api/client";
 import { useRealtime } from "../../hooks/useRealtime";
+import { useLanguage } from "../../context/LanguageContext";
+import { hasEthiopicScript } from "../../i18n";
 
 export const Text = ({
+  children,
   style,
   size,
   weight,
@@ -52,9 +55,10 @@ export const Text = ({
   weight?: "regular" | "medium" | "semibold" | "bold";
   color?: string;
 }) => {
+  const { locale } = useLanguage();
   const flat = StyleSheet.flatten(style) || {};
   const numeric = Number(flat.fontWeight || 400);
-  const family =
+  const familyWeight =
     weight ||
     (numeric >= 700
       ? "bold"
@@ -63,6 +67,27 @@ export const Text = ({
         : numeric >= 500
           ? "medium"
           : "regular");
+  const textSample =
+    typeof children === "string"
+      ? children
+      : Array.isArray(children)
+        ? children.filter((c) => typeof c === "string").join(" ")
+        : "";
+  const isEthiopic = locale === "am" || hasEthiopicScript(textSample);
+  const resolvedFont = getFontFamily(familyWeight, isEthiopic ? "am" : "en");
+  const baseSize = size || (typeof flat.fontSize === "number" ? flat.fontSize : 15);
+  const ethiopicAdjusted: TextStyle = isEthiopic
+    ? {
+        lineHeight:
+          typeof flat.lineHeight === "number"
+            ? Math.max(flat.lineHeight, Math.round(baseSize * 1.54))
+            : Math.round(baseSize * 1.56),
+        ...(typeof flat.letterSpacing === "number" && flat.letterSpacing < 0
+          ? { letterSpacing: 0 }
+          : {}),
+      }
+    : {};
+
   return (
     <NativeText
       {...props}
@@ -75,9 +100,12 @@ export const Text = ({
           maxWidth: "100%",
         },
         style,
-        { fontFamily: fonts[family], fontWeight: "normal" },
+        ethiopicAdjusted,
+        { fontFamily: resolvedFont, fontWeight: "normal" },
       ]}
-    />
+    >
+      {children}
+    </NativeText>
   );
 };
 
@@ -758,16 +786,20 @@ export function BottomNavigation({
 }) {
   const nav = useNavigation<any>();
   const { user } = useAuth();
+  const { dict, locale } = useLanguage();
   const {features}=usePackageFeatures();
   const visibleItems = (items || tabsForRole(user?.role)).filter(item=>item.name!=="Shop"||features.shop);
+  const tabMap: Record<string, string> = dict.tabs as unknown as Record<string, string>;
   return (
     <SafeAreaView edges={["bottom"]} style={s.tabBar}>
       <View style={{ flexDirection: "row" }}>
-        {visibleItems.map(({ name, Icon, label }: { name: string; Icon: typeof House; label?: string }) => (
+        {visibleItems.map(({ name, Icon, label }: { name: string; Icon: typeof House; label?: string }) => {
+          const translatedLabel = tabMap[label || name] || label || name;
+          return (
           <MotionPressable
             key={name}
             accessibilityRole="tab"
-            accessibilityLabel={label || name}
+            accessibilityLabel={translatedLabel}
             accessibilityState={{ selected: name === active }}
             aria-selected={name === active}
             onPress={() =>
@@ -789,15 +821,18 @@ export function BottomNavigation({
                 weight={active === name ? "bold" : "regular"}
               />
               <Text
-                size={9}
+                size={locale === "am" ? 10 : 9}
+                numberOfLines={1}
+                adjustsFontSizeToFit
                 weight={active === name ? "bold" : "medium"}
                 color={active === name ? colors.textPrimary : "#6B7280"}
               >
-                {(label || name).toUpperCase()}
+                {locale === "en" ? translatedLabel.toUpperCase() : translatedLabel}
               </Text>
             </View>
           </MotionPressable>
-        ))}
+          );
+        })}
       </View>
     </SafeAreaView>
   );

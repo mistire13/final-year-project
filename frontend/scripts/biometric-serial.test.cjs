@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const path = require('node:path');
 const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/services/biometricSerial.ts'), 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
-const ctx = {exports:{},setTimeout,clearTimeout,TextEncoder,TextDecoderStream,window:{},navigator:{serial:{}}};
+const ctx = {exports:{},require:(id)=>(id==='../i18n'?{getActiveLocale:()=>'en'}:require(id)),setTimeout,clearTimeout,TextEncoder,TextDecoderStream,window:{},navigator:{serial:{}}};
 vm.runInNewContext(source,ctx);
 const Scanner = ctx.exports.BiometricSerialManager;
 const nextAvailableSlot = ctx.exports.nextAvailableSlot;

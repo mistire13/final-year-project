@@ -2,6 +2,7 @@ import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { Row, initials, label, exportCsv } from "./model";
 import { motion, useReducedMotion, useAnimate } from "motion/react";
 import { prepareImageUpload } from "./imageUpload";
+import { useLanguage } from "../context/LanguageContext";
 const paths: Record<string, string> = {
   home: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
   chart: "M4 20V10m8 10V4m8 16v-7",
@@ -104,6 +105,7 @@ export function Button({
   );
 }
 export function PasswordInput({ style, className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  const { dict } = useLanguage();
   const [visible, setVisible] = useState(false);
   return (
     <div
@@ -134,7 +136,7 @@ export function PasswordInput({ style, className = "", ...props }: React.InputHT
         type="button"
         tabIndex={-1}
         disabled={props.disabled}
-        aria-label={visible ? "Hide password" : "Show password"}
+        aria-label={visible ? dict.portal.ui.hidePassword : dict.portal.ui.showPassword}
         aria-pressed={visible}
         onClick={() => setVisible((v) => !v)}
         style={{
@@ -212,6 +214,7 @@ export function Badge({ value, tone }: { value: unknown; tone?: string }) {
   );
 }
 export function Person({ name, sub, photo }: { name: string; sub?: string; photo?: string }) {
+  const { dict } = useLanguage();
   return (
     <div className="p-person">
       <span className={`p-avatar${photo ? " p-avatar-photo" : ""}`}>
@@ -219,7 +222,7 @@ export function Person({ name, sub, photo }: { name: string; sub?: string; photo
         {photo && <img src={photo} alt="" onError={event => { event.currentTarget.hidden = true; }} />}
       </span>
       <span>
-        <strong>{name || "Unassigned"}</strong>
+        <strong>{name || dict.portal.pages.unassigned}</strong>
         {sub && <small>{sub}</small>}
       </span>
     </div>
@@ -250,17 +253,18 @@ export function Card({
   );
 }
 export function Empty({
-  title = "No records yet",
-  text = "Records will appear here when they are available.",
+  title,
+  text,
 }: {
   title?: string;
   text?: string;
 }) {
+  const { dict } = useLanguage();
   return (
     <div className="p-empty">
       <Icon name="leaf" size={32} />
-      <h3>{title}</h3>
-      <p>{text}</p>
+      <h3>{title ?? dict.portal.ui.emptyTitle}</h3>
+      <p>{text ?? dict.portal.ui.emptyText}</p>
     </div>
   );
 }
@@ -278,6 +282,7 @@ export function Table({
   columns: Column[];
   pageSize?: number;
 }) {
+  const { dict } = useLanguage();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({ key: "", direction: 1 });
   useEffect(() => setPage(1), [rows.length]);
@@ -345,13 +350,13 @@ export function Table({
         </table>
       </div>
       {!rows.length ? (
-        <Empty title="No matches" text="Try another search, date or filter." />
+        <Empty title={dict.portal.ui.noMatchesTitle} text={dict.portal.ui.noMatchesText} />
       ) : (
         <div className="p-pagination">
           <span>
             {(current - 1) * pageSize + 1}–
-            {Math.min(current * pageSize, rows.length)} of {rows.length}
-            <Button variant="quiet" icon="download" onClick={() => downloadRecords(sorted)}>Export results</Button>
+            {Math.min(current * pageSize, rows.length)} {dict.portal.ui.ofCount} {rows.length}
+            <Button variant="quiet" icon="download" onClick={() => downloadRecords(sorted)}>{dict.portal.ui.exportResults}</Button>
           </span>
           <div>
             <Button
@@ -359,7 +364,7 @@ export function Table({
               disabled={current <= 1}
               onClick={() => setPage(current - 1)}
             >
-              Previous
+              {dict.portal.ui.previous}
             </Button>
             <span>
               {current} / {pages}
@@ -369,7 +374,7 @@ export function Table({
               disabled={current >= pages}
               onClick={() => setPage(current + 1)}
             >
-              Next
+              {dict.portal.ui.next}
             </Button>
           </div>
         </div>
@@ -388,6 +393,7 @@ export function Modal({
   onClose: () => void;
   closeDisabled?: boolean;
 }) {
+  const { dict } = useLanguage();
   const [ref, animate] = useAnimate<HTMLDialogElement>();
   const reduce = useReducedMotion();
   const closing = useRef(false);
@@ -419,7 +425,7 @@ export function Modal({
         </div>
         <button
           className="p-icon-button"
-          aria-label="Close dialog"
+          aria-label={dict.portal.ui.closeDialog}
           disabled={closeDisabled}
           onClick={() => void close()}
         >
@@ -500,6 +506,7 @@ export function ImageDropzone({
   allowUrl?: boolean;
   onProcessingChange?: (processing: boolean) => void;
 }) {
+  const { dict } = useLanguage();
   const [isDragging, setIsDragging] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlDraft, setUrlDraft] = useState("");
@@ -517,7 +524,7 @@ export function ImageDropzone({
     try {
       onChange(await prepareImageUpload(file, allowPdf));
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : "Could not process this file. Please try again.");
+      setUploadError(error instanceof Error ? error.message : dict.portal.ui.processFileError);
     } finally {
       processingRef.current = false;
       setOptimizing(false);
@@ -560,7 +567,7 @@ export function ImageDropzone({
       <input
         ref={fileInputRef}
         type="file"
-        aria-label={label || "Upload picture or document"}
+        aria-label={label || dict.portal.ui.uploadAria}
         accept={allowPdf ? "image/png,image/jpeg,image/webp,image/gif,application/pdf" : "image/png,image/jpeg,image/webp,image/gif"}
         style={{ display: "none" }}
         disabled={disabled || optimizing}
@@ -594,7 +601,7 @@ export function ImageDropzone({
                 }}
               >
                 <Icon name="file" size={24} />
-                <span>PDF DOC</span>
+                <span>{dict.portal.ui.pdfDocBadge}</span>
               </div>
             ) : (
               <img src={value} alt="Preview" style={circlePreview ? { borderRadius: "50%" } : {}} />
@@ -603,7 +610,7 @@ export function ImageDropzone({
           <div className="p-image-preview-info">
             <div className="p-image-ready-badge">
               <Icon name="checkCircle" size={15} />
-              <span>{isPdf ? "Official document attached" : "Photo / Image attached"}</span>
+              <span>{isPdf ? dict.portal.ui.docAttached : dict.portal.ui.imgAttached}</span>
             </div>
             <div className="p-image-actions">
               <button
@@ -612,14 +619,14 @@ export function ImageDropzone({
                 disabled={disabled || optimizing}
                 onClick={() => fileInputRef.current?.click()}
               >
-                {isPdf ? "Change document" : "Change photo"}
+                {isPdf ? dict.portal.ui.changeDoc : dict.portal.ui.changePhoto}
               </button>
               <button
                 type="button"
                 className="p-btn-sm p-btn-secondary"
                 onClick={() => openDataUrlSafe(value, isPdf ? "document.pdf" : "document_image.jpg")}
               >
-                View file
+                {dict.portal.ui.viewFile}
               </button>
               <button
                 type="button"
@@ -631,7 +638,7 @@ export function ImageDropzone({
                   setUploadError("");
                 }}
               >
-                Remove
+                {dict.portal.ui.remove}
               </button>
             </div>
           </div>
@@ -664,15 +671,15 @@ export function ImageDropzone({
           </div>
           <div className="p-dropzone-prompt">
             {optimizing ? (
-              <strong>Optimizing file…</strong>
+              <strong>{dict.portal.ui.optimizingFile}</strong>
             ) : (
               <>
                 <strong>
                   {promptTitle || (
-                    <>Drop image here, or <span>browse files</span></>
+                    <>{dict.portal.ui.dropImagePrefix} <span>{dict.portal.ui.browseFiles}</span></>
                   )}
                 </strong>
-                <p>{promptSubtitle || (allowPdf ? "PNG, JPG, WebP, GIF or PDF · Up to 8 MB" : "PNG, JPG, WebP or GIF · Up to 8 MB · Auto-optimized")}</p>
+                <p>{promptSubtitle || (allowPdf ? dict.portal.ui.dropSubPdf : dict.portal.ui.dropSubImg)}</p>
               </>
             )}
           </div>
@@ -688,7 +695,7 @@ export function ImageDropzone({
               className="p-link-btn"
               onClick={() => setShowUrlInput(true)}
             >
-              Or paste an image web link
+              {dict.portal.ui.pasteWebLink}
             </button>
           )}
           {showUrlInput && (
@@ -718,20 +725,20 @@ export function ImageDropzone({
                   }
                 }}
               >
-                Apply
+                {dict.portal.ui.apply}
               </button>
               <button
                 type="button"
                 className="p-btn-sm p-btn-secondary"
                 onClick={() => setShowUrlInput(false)}
               >
-                Cancel
+                {dict.portal.ui.cancel}
               </button>
             </div>
           )}
         </div>
       )}
-      {optimizing && <small role="status" className="p-field-hint">Preparing file. Please wait before saving.</small>}
+      {optimizing && <small role="status" className="p-field-hint">{dict.portal.ui.preparingFileWait}</small>}
       {uploadError && <div role="alert" className="p-error">{uploadError}</div>}
       {hint && <small className="p-field-hint">{hint}</small>}
     </div>
@@ -745,7 +752,7 @@ export function RecordForm({
   onCancel,
   busy,
   error,
-  submit = "Save changes",
+  submit,
 }: {
   fields: FieldSpec[];
   initial?: Record<string, any>;
@@ -755,6 +762,7 @@ export function RecordForm({
   error: string;
   submit?: string;
 }) {
+  const { dict } = useLanguage();
   const [values, setValues] = useState(initial);
   const processingFields = useRef(new Set<string>());
   const [processing, setProcessing] = useState(false);
@@ -807,7 +815,7 @@ export function RecordForm({
                 hint={field.hint}
                 allowPdf={field.type === "document"}
                 allowUrl={field.type !== "document" && field.allowUrl !== false}
-                promptTitle={field.type === "document" ? "Choose a PDF or image file" : undefined}
+                promptTitle={field.type === "document" ? dict.portal.ui.choosePdfOrImg : undefined}
               />
             ) : field.type === "select" ? (
               <select
@@ -816,7 +824,7 @@ export function RecordForm({
                 value={values[field.key] ?? ""}
                 onChange={(e) => change(field.key, e.target.value)}
               >
-                <option value="">Select…</option>
+                <option value="">{dict.portal.ui.selectOption}</option>
                 {field.options?.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
@@ -871,10 +879,10 @@ export function RecordForm({
       )}
       <div className="p-dialog-footer">
         <Button variant="secondary" disabled={busy} onClick={onCancel}>
-          Cancel
+          {dict.portal.ui.cancel}
         </Button>
         <Button type="submit" disabled={busy || processing}>
-          {busy ? "Saving…" : processing ? "Preparing file…" : submit}
+          {busy ? dict.portal.ui.saving : processing ? dict.portal.ui.preparingFileShort : (submit ?? dict.portal.ui.saveChanges)}
         </Button>
       </div>
     </form>

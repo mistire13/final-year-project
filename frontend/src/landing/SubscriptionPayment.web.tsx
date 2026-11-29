@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { apiError, portalApi } from '../portal/api';
 import ReceiptReference from '../portal/ReceiptReference.web';
 import { Cycle, PackageOffer, priceLabel } from '../portal/subscriptions';
+import { useLanguage } from '../context/LanguageContext';
+import { translateStatus } from '../i18n';
 import LottieVerified from './LottieVerified.web';
 
 export type PaymentSession = {
@@ -36,6 +38,8 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   onSession?: (value: PaymentSession | null) => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
+  const { dict, locale } = useLanguage();
+  const co = dict.checkout;
   const [email, setEmail] = useState('');
   const [session, setSession] = useState<PaymentSession | null>(null);
   const [reference, setReference] = useState('');
@@ -203,7 +207,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
         : await portalApi.paymentIntentStatus(session.id, session.token);
       const updated = { ...session, ...result, token: session.token };
       save(updated);
-      setNotice(result.message || (updated.status === 'verified' ? 'Payment verified.' : 'Payment is pending review. If you already paid, do not pay again.'));
+      setNotice(result.message || (updated.status === 'verified' ? co.paymentVerifiedMsg : co.paymentPendingMsg));
       if (updated.status === 'verified') {
         setShowCelebration(true);
       }
@@ -225,12 +229,12 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
       const currentExpired = !!current.expires_at && new Date(current.expires_at).getTime() <= Date.now();
       if (['verified', 'consumed', 'approved'].includes(current.status)) {
         save(current);
-        setError('This payment has already been confirmed. Keep this session and contact support if you need help.');
+        setError(co.alreadyConfirmedErr);
         return;
       }
       if (!['rejected', 'resolved'].includes(current.status) && !currentExpired) {
         save(current);
-        setError('This payment session is still active. You can correct the reference or refresh its status.');
+        setError(co.stillActiveErr);
         return;
       }
       clearApplicationPayment();
@@ -257,8 +261,8 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   const boundBank = session?.terms?.recipient_provider;
   const isTelebirr = boundBank === 'telebirr';
   const supportedBank = ['cbe', 'abyssinia', 'telebirr'].includes(boundBank);
-  const bankLabel = session?.recipient_institution || session?.terms?.recipient_institution || (isTelebirr ? 'Telebirr' : 'Receiving bank');
-  const formattedPrice = priceLabel(session?.terms?.price, session?.terms?.billing_cycle || selection?.cycle || 'monthly');
+  const bankLabel = session?.recipient_institution || session?.terms?.recipient_institution || (isTelebirr ? 'Telebirr' : co.receivingAccount);
+  const formattedPrice = priceLabel(session?.terms?.price, session?.terms?.billing_cycle || selection?.cycle || 'monthly', locale);
 
   const timerMinutes = Math.floor((timeLeft ?? 0) / 60);
   const timerSeconds = (timeLeft ?? 0) % 60;
@@ -266,11 +270,11 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   const isExpiringSoon = timeLeft !== null && timeLeft <= 120;
 
   if(restoreMissing)return <div className="journey">
-    <div className="j-panel" role="alert"><h2>Payment session unavailable</h2>
-      <p>This saved payment session could not be found. If you already paid, contact the platform team before making another payment.</p>
+    <div className="j-panel" role="alert"><h2>{co.sessionUnavailableTitle}</h2>
+      <p>{co.sessionUnavailableBody}</p>
       <button type="button" className="saas-btn saas-btn-primary" disabled={busy} onClick={()=>{
         clearApplicationPayment();recoverySession.current=null;setSession(null);setRestoreMissing(false);setError('');onSession?.(null);
-      }}>Return to pricing</button>
+      }}>{co.returnToPricing}</button>
     </div>
   </div>;
 
@@ -284,14 +288,14 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               <div className="celebration-pulse-ring" />
               <LottieVerified size={100} />
             </div>
-            <h2>Payment Received!</h2>
+            <h2>{co.paymentReceivedTitle}</h2>
             <p className="celebration-amount">{formattedPrice}</p>
             <p className="celebration-text">
-              Your payment has been confirmed. You can now complete your daycare application.
+              {co.paymentConfirmedBody}
             </p>
             {session?.payment_reference && (
               <div className="celebration-ref-badge">
-                <span>Reference:</span> <code>{session.payment_reference}</code>
+                <span>{co.referenceLabel}</span> <code>{session.payment_reference}</code>
               </div>
             )}
             <button
@@ -300,7 +304,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               onClick={() => onPaid(session!)}
               autoFocus
             >
-              Continue to Application →
+              {co.continueToApp}
             </button>
           </div>
         </div>
@@ -312,10 +316,10 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
             <div role="status">
               <p>
                 {busy
-                  ? 'Restoring your payment session…'
+                  ? co.restoringSession
                   : recoverySession.current
-                  ? 'Your payment details could not be restored. Retry before continuing.'
-                  : 'Choose a package and billing period to start your payment.'}
+                  ? co.restoreFailed
+                  : co.choosePackageFirst}
               </p>
               {!busy && recoverySession.current && (
                 <button
@@ -323,27 +327,27 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                   className="saas-btn saas-btn-primary"
                   onClick={() => setRestoreAttempt(value => value + 1)}
                 >
-                  Retry payment recovery
+                  {co.retryRecovery}
                 </button>
               )}
             </div>
           ) : (
             <>
               <div className="pricing-checkout-heading">
-                <h2>{accounts.length > 1 ? 'Choose a payment method and confirm email' : 'Confirm your email to begin payment'}</h2>
+                <h2>{accounts.length > 1 ? co.chooseMethodAndEmail : co.confirmEmailBegin}</h2>
                 <p>
-                  {selection.offer.name} · {priceLabel(selection.offer[selection.cycle === 'annual' ? 'annual_price' : selection.cycle === 'six_month' ? 'six_month_price' : 'monthly_price'], selection.cycle)}.
+                  {selection.offer.name} · {priceLabel(selection.offer[selection.cycle === 'annual' ? 'annual_price' : selection.cycle === 'six_month' ? 'six_month_price' : 'monthly_price'], selection.cycle, locale)}.
                 </p>
               </div>
               <form className="j-form" onSubmit={start}>
                 {accounts.length > 0 && (
-                  <label>Payment method<select required value={bank} disabled={busy || accountsLoading} onChange={event => setBank(event.target.value)}>
+                  <label>{co.paymentMethodLabel}<select required value={bank} disabled={busy || accountsLoading} onChange={event => setBank(event.target.value)}>
                     {accounts.map(item => <option key={item.provider} value={item.provider}>{item.institution}</option>)}
                   </select></label>
                 )}
-                {accountsLoading ? <p role="status">Loading payment options…</p> : accountsError ? <div role="alert"><p>{accountsError}</p><button type="button" className="saas-btn saas-btn-ghost" onClick={() => setAccountsAttempt(value => value + 1)}>Retry payment options</button></div> : !accounts.length ? <p role="status">Receiving accounts are not configured yet. Contact the platform team before paying.</p> : null}
+                {accountsLoading ? <p role="status">{co.loadingOptions}</p> : accountsError ? <div role="alert"><p>{accountsError}</p><button type="button" className="saas-btn saas-btn-ghost" onClick={() => setAccountsAttempt(value => value + 1)}>{co.retryOptions}</button></div> : !accounts.length ? <p role="status">{co.noReceivingAccounts}</p> : null}
                 <label>
-                  Director’s email
+                  {co.directorEmailLabel}
                   <input
                     type="email"
                     required
@@ -353,10 +357,10 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                   />
                 </label>
                 <p className="j-muted">
-                  Use this same email for your director account. Your subscription begins after your application is approved.
+                  {co.sameEmailHint}
                 </p>
                 <button className="saas-btn saas-btn-primary" disabled={busy || accountsLoading || !!accountsError || !accounts.some(item => item.provider === bank)}>
-                  {busy ? 'Preparing payment…' : 'Continue to payment'}
+                  {busy ? co.preparingPayment : co.continueToPayment}
                 </button>
               </form>
             </>
@@ -368,9 +372,9 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
           <div className="payment-invoice-card">
             <div className="payment-invoice-header">
               <div className="payment-invoice-title">
-                <h3>Payment for {session.terms?.name || session.terms?.code || 'your package'}</h3>
+                <h3>{co.paymentFor} {session.terms?.name || session.terms?.code || ''}</h3>
                 <p className="j-muted" style={{ margin: '4px 0 0' }}>
-                  {session.terms?.billing_cycle || selection?.cycle || 'monthly'} · up to {session.terms?.max_children ?? '—'} children
+                  {(session.terms?.billing_cycle || selection?.cycle || 'monthly') === 'annual' ? dict.pricing.annual : (session.terms?.billing_cycle || selection?.cycle) === 'six_month' ? dict.pricing.sixMonth : dict.pricing.monthly} · {session.terms?.max_children ?? '—'} {dict.desk.childrenWord}
                 </p>
               </div>
               {timeLeft !== null && !verified && (
@@ -390,16 +394,16 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               {/* Amount Row */}
               <div className="payment-invoice-row">
                 <div className="invoice-meta">
-                  <span className="invoice-label">Amount to Pay</span>
+                  <span className="invoice-label">{co.amountToPay}</span>
                   <strong className="invoice-value invoice-amount">{formattedPrice}</strong>
                 </div>
                 <button
                   type="button"
                   className="payment-copy-btn"
                   onClick={() => copyToClipboard(String(session.terms?.price || ''), 'amount')}
-                  title="Copy exact amount"
+                  title={co.copyBtn}
                 >
-                  {copiedField === 'amount' ? '✓ Copied' : 'Copy'}
+                  {copiedField === 'amount' ? co.copiedBtn : co.copyBtn}
                 </button>
               </div>
 
@@ -407,16 +411,16 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               {recipientAccount && (
                 <div className="payment-invoice-row">
                   <div className="invoice-meta">
-                    <span className="invoice-label">{isTelebirr ? 'Telebirr phone number' : 'Receiving account number'}</span>
+                    <span className="invoice-label">{isTelebirr ? co.telebirrPhone : co.receivingAccount}</span>
                     <strong className="invoice-value invoice-phone">{recipientAccount}</strong>
                   </div>
                   <button
                     type="button"
                     className="payment-copy-btn"
                     onClick={() => copyToClipboard(recipientAccount, 'account')}
-                    title="Copy account number"
+                    title={co.copyBtn}
                   >
-                    {copiedField === 'account' ? '✓ Copied' : 'Copy'}
+                    {copiedField === 'account' ? co.copiedBtn : co.copyBtn}
                   </button>
                 </div>
               )}
@@ -424,10 +428,10 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               {/* Account Name Row */}
               <div className="payment-invoice-row">
                 <div className="invoice-meta">
-                  <span className="invoice-label">{bankLabel} · Account holder</span>
+                  <span className="invoice-label">{bankLabel} · {co.accountHolder}</span>
                   <span className="invoice-value invoice-name">
                     {recipientName}
-                    <span className="verified-pill">{isTelebirr ? 'Telebirr' : 'Bank account'}</span>
+                    <span className="verified-pill">{isTelebirr ? 'Telebirr' : co.bankAccountBadge}</span>
                   </span>
                 </div>
               </div>
@@ -435,15 +439,15 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
           </div>
 
           <p role="status">
-            Payment status: <strong>{session.status?.replaceAll('_', ' ') || 'pending'}</strong>
+            {co.paymentStatusLabel} <strong>{translateStatus(session.status || 'pending', dict)}</strong>
           </p>
 
           {/* Soft Expiry Notice if timer reached zero */}
           {expired && !verified && session.status !== 'consumed' && (
             <div className="payment-soft-expiry" role="status">
-              <p><strong>This payment session has expired.</strong></p>
+              <p><strong>{co.sessionExpiredTitle}</strong></p>
               <p className="j-muted">
-                If you already paid, contact the platform team with your reference. Do not pay again. If you have not paid, you can start a new session.
+                {co.sessionExpiredBody}
               </p>
             </div>
           )}
@@ -454,12 +458,12 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               className="saas-btn saas-btn-primary"
               onClick={() => onPaid(session)}
             >
-              Continue to application
+              {co.continueToApp}
             </button>
           ) : mayRestart ? (
             <div className="j-panel">
               <p>
-                This payment session is no longer available for verification. If you already paid, do not pay again; contact the platform team with your reference.
+                {co.noLongerAvailable}
               </p>
               <label>
                 <input
@@ -467,7 +471,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                   checked={restartAcknowledged}
                   onChange={e => setRestartAcknowledged(e.target.checked)}
                 />{' '}
-                I understand that starting again does not refund or transfer a previous payment.
+                {co.restartAck}
               </label>
               <button
                 type="button"
@@ -475,41 +479,41 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                 disabled={busy || !restartAcknowledged}
                 onClick={() => void restart()}
               >
-                Start a new payment session
+                {co.startNewSession}
               </button>
             </div>
           ) : !supportedBank ? (
-            <div className="j-panel" role="status"><p>This session uses a previous payment method. Contact the platform team to review it. If you already paid, do not pay again.</p><button type="button" className="saas-btn saas-btn-ghost" disabled={busy} onClick={()=>void refresh(false)}>Refresh payment status</button></div>
+            <div className="j-panel" role="status"><p>{co.previousMethodNotice}</p><button type="button" className="saas-btn saas-btn-ghost" disabled={busy} onClick={()=>void refresh(false)}>{co.refreshStatus}</button></div>
           ) : session.status === 'consumed' ? (
-            <p>This payment has already been used. Check your application status or contact support.</p>
+            <p>{co.alreadyConsumed}</p>
           ) : (
             <>
               <form className="j-form" aria-busy={busy} onSubmit={e => { e.preventDefault(); void refresh(true); }}>
                 {boundBank !== 'cbe' && <ReceiptReference id={session.id} token={session.token} onReference={setReference} />}
                 <label>
-                  {boundBank==='cbe'?'CBE receipt link or FT reference':isTelebirr ? 'Telebirr transaction reference' : 'Transaction reference'}
+                  {boundBank==='cbe'?co.cbeRefLabel:isTelebirr ? co.telebirrRefLabel : co.txRefLabel}
                   <input
                     required
                     type="text"
                     value={reference}
                     onChange={e => setReference(e.target.value)}
                     autoComplete="off"
-                    placeholder={isTelebirr ? 'Enter Telebirr reference' : boundBank==='cbe'?'Paste receipt link or enter FT reference (e.g. FT26323WGXJV)':'Bank of Abyssinia reference'}
+                    placeholder={isTelebirr ? co.telebirrPlaceholder : boundBank==='cbe'?co.cbePlaceholder:co.boaPlaceholder}
                     maxLength={boundBank==='cbe'?2048:150}
                   />
                 </label>
-                {boundBank==='cbe'&&<p className="j-muted">Paste your complete CBE receipt link or enter the FT transaction reference (e.g. FT26323WGXJV).</p>}
+                {boundBank==='cbe'&&<p className="j-muted">{co.cbeHint}</p>}
                 {boundBank==='abyssinia' && (
                   <>
-                    <label>Account suffix (5 digits)
+                    <label>{co.suffixLabel}
                       <input inputMode="numeric" autoComplete="off" value={suffix} required pattern="[0-9]{5}" maxLength={5} onChange={event=>setSuffix(event.target.value)}/>
                     </label>
-                    <p className="j-muted">Use the suffix required by your receipt’s verification details. Do not assume it is the receiving account’s suffix.</p>
+                    <p className="j-muted">{co.suffixHint}</p>
                   </>
                 )}
-                {(busy || notice || session.message) && <p role="status" aria-live="polite">{busy ? 'Checking the reference and matching the payment details…' : notice || session.message}</p>}
+                {(busy || notice || session.message) && <p role="status" aria-live="polite">{busy ? co.checkingDetails : notice || session.message}</p>}
                 <button className="saas-btn saas-btn-primary" disabled={busy}>
-                  {busy ? 'Checking payment…' : 'Verify payment'}
+                  {busy ? co.checkingPaymentBtn : co.verifyPaymentBtn}
                 </button>
               </form>
               <div className="payment-secondary-actions">
@@ -519,10 +523,10 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                   disabled={busy}
                   onClick={() => void refresh(false)}
                 >
-                  Refresh payment status
+                  {co.refreshStatus}
                 </button>
               </div>
-              <p className="j-muted">Keep this payment session until verification finishes. If you already paid, do not start another payment.</p>
+              <p className="j-muted">{co.keepSessionNote}</p>
             </>
           )}
         </>

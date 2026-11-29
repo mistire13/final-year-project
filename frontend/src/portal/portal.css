@@ -131,7 +131,7 @@
   --transition-normal: 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 
   color: var(--navy);
-  font-family: Quicksand_500Medium, Quicksand, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: Quicksand_500Medium, Quicksand, 'Menbere', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.55;
   background: var(--cream-soft);
@@ -187,9 +187,19 @@
 .ankelba-portal h2,
 .ankelba-portal h3,
 .ankelba-portal strong {
-  font-family: Quicksand_700Bold, Quicksand, sans-serif;
+  font-family: Quicksand_700Bold, Quicksand, 'Menbere', sans-serif;
   font-weight: 700;
   color: var(--navy);
+}
+
+html.lang-am .ankelba-portal h1,
+html.lang-am .ankelba-portal h2,
+html.lang-am .ankelba-portal h3,
+html.lang-am .ankelba-portal .p-brand,
+html.lang-am .ankelba-portal .p-eyebrow,
+html.lang-am .ankelba-portal .p-stat b {
+  letter-spacing: 0 !important;
+  line-height: 1.48;
 }
 
 .ankelba-portal h1 {
@@ -268,7 +278,7 @@
   gap: 12px;
   padding: 0 10px 22px;
   font-size: 25px;
-  font-family: Quicksand_700Bold;
+  font-family: Quicksand_700Bold, 'Menbere', sans-serif;
   letter-spacing: -0.5px;
 }
 
@@ -281,7 +291,7 @@
 
 .p-brand small {
   display: block;
-  font-family: Quicksand_700Bold;
+  font-family: Quicksand_700Bold, 'Menbere', sans-serif;
   font-size: 10px;
   letter-spacing: 2.2px;
   margin-top: -2px;
@@ -571,7 +581,7 @@
   font-size: 11px;
   letter-spacing: 2px;
   color: var(--muted);
-  font-family: Quicksand_700Bold;
+  font-family: Quicksand_700Bold, 'Menbere', sans-serif;
   text-transform: uppercase;
 }
 
@@ -601,7 +611,7 @@
   justify-content: center;
   gap: 8px;
   padding: 9px 18px;
-  font-family: Quicksand_600SemiBold, sans-serif !important;
+  font-family: Quicksand_600SemiBold, 'Menbere', sans-serif !important;
   font-size: 13px !important;
   font-weight: 600 !important;
   white-space: nowrap;
@@ -846,7 +856,7 @@
 
 .p-stat b {
   font-size: 34px;
-  font-family: Quicksand_700Bold;
+  font-family: Quicksand_700Bold, 'Menbere', sans-serif;
   letter-spacing: -0.5px;
   display: block;
   line-height: 1.35;
@@ -898,7 +908,7 @@
 .p-chart text {
   font-size: 10px;
   fill: var(--muted);
-  font-family: Quicksand_600SemiBold;
+  font-family: Quicksand_600SemiBold, 'Menbere', sans-serif;
 }
 
 .p-legend {

@@ -19,6 +19,7 @@ import {
 } from "../../components/design/System";
 import { useChild } from "../../context/ChildContext";
 import { useDesign } from "../../context/DesignContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { artwork } from "../../theme/assets";
 import { formatMoney } from "./catalog";
 import { placeStoreOrder, getPaymentCapabilities } from "../../api/parentApi";
@@ -35,6 +36,8 @@ const maxScreenshotLength = Math.ceil((4 * 1024 * 1024) / 3) * 4;
 function CheckoutScreenContent({ navigation }: any) {
   const { selectedChild, cart, cartTotal, clearCart } = useChild();
   const { setOrder } = useDesign();
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [method, setMethod] = useState<string>("pay_at_daycare");
   const [accounts, setAccounts] = useState<DaycareReceivingAccount[]>([]);
   const [demoEnabled, setDemoEnabled] = useState(false);
@@ -87,12 +90,12 @@ function CheckoutScreenContent({ navigation }: any) {
       if (result.canceled) return;
       const photo = result.assets[0]?.base64;
       if (!photo || photo.length > maxScreenshotLength) {
-        setErrorMessage("Choose a JPEG or PNG screenshot up to 4 MB.");
+        setErrorMessage(isAm ? "እስከ 4 MB የሚሆን JPEG ወይም PNG ስክሪንሾት ይምረጡ።" : "Choose a JPEG or PNG screenshot up to 4 MB.");
         return;
       }
       setImage(photo);
     } catch {
-      setErrorMessage("Could not open your screenshots. Try again or enter the receipt details.");
+      setErrorMessage(isAm ? "ስክሪንሾቶቹን መክፈት አልተቻለም። እንደገና ይሞክሩ ወይም የደረሰኝ መረጃውን ያስገቡ።" : "Could not open your screenshots. Try again or enter the receipt details.");
     } finally {
       setPicking(false);
     }
@@ -143,7 +146,7 @@ function CheckoutScreenContent({ navigation }: any) {
               paymentMethod: method,
               paymentVerified: verified.status === 'applied',
               reviewPending: verified.status === 'review_pending',
-              statusMessage: verified.message || (verified.status === 'applied' ? 'Payment verified' : 'Receipt submitted for daycare review'),
+              statusMessage: verified.message || (verified.status === 'applied' ? (isAm ? 'ክፍያ ተረጋግጧል' : 'Payment verified') : (isAm ? 'ደረሰኝ ለማረጋገጫ ተልኳል' : 'Receipt submitted for daycare review')),
             });
             return;
           } catch (verifyErr: any) {
@@ -182,7 +185,7 @@ function CheckoutScreenContent({ navigation }: any) {
       const msg =
         err?.response?.data?.message ||
         err?.message ||
-        "Could not place order. Please verify item availability.";
+        (isAm ? "ትዕዛዙን ማስገባት አልተቻለም። የእቃው መኖርን ያረጋግጡ።" : "Could not place order. Please verify item availability.");
       setErrorMessage(msg);
     } finally {
       setSubmitting(false);
@@ -198,40 +201,40 @@ function CheckoutScreenContent({ navigation }: any) {
   }> = [
     {
       key: "pay_at_daycare",
-      title: "Pay at Daycare",
-      text: "Pay in cash at the daycare front desk upon collection.",
+      title: isAm ? "በማቆያ ቦታ ይክፈሉ" : "Pay at Daycare",
+      text: isAm ? "ልጅዎን ሲወስዱ በማቆያ ቦታው መቀበያ ክፍል በጥሬ ገንዘብ ይክፈሉ።" : "Pay in cash at the daycare front desk upon collection.",
     },
     ...(cbeAccount ? [{
       key: "cbe",
-      title: "Commercial Bank of Ethiopia (CBE)",
-      text: `Account: ${cbeAccount.account_number} · ${cbeAccount.account_holder}`,
+      title: isAm ? "የኢትዮጵያ ንግድ ባንክ (CBE)" : "Commercial Bank of Ethiopia (CBE)",
+      text: isAm ? `ሂሳብ ቁጥር፦ ${cbeAccount.account_number} · ${cbeAccount.account_holder}` : `Account: ${cbeAccount.account_number} · ${cbeAccount.account_holder}`,
       account: cbeAccount,
       provider: 'cbe' as ReceiptProvider,
     }] : []),
     ...(telebirrAccount ? [{
       key: "telebirr",
-      title: "Telebirr",
-      text: `Phone: ${telebirrAccount.account_number} · ${telebirrAccount.account_holder}`,
+      title: isAm ? "ቴሌብር (Telebirr)" : "Telebirr",
+      text: isAm ? `ስልክ፦ ${telebirrAccount.account_number} · ${telebirrAccount.account_holder}` : `Phone: ${telebirrAccount.account_number} · ${telebirrAccount.account_holder}`,
       account: telebirrAccount,
       provider: 'telebirr' as ReceiptProvider,
     }] : []),
     ...otherAccounts.map(oa => ({
       key: oa.provider,
       title: oa.institution,
-      text: `Account: ${oa.account_number} · ${oa.account_holder}`,
+      text: isAm ? `ሂሳብ ቁጥር፦ ${oa.account_number} · ${oa.account_holder}` : `Account: ${oa.account_number} · ${oa.account_holder}`,
       account: oa,
       provider: oa.provider as ReceiptProvider,
     })),
     ...(demoEnabled ? [{
       key: "demo",
-      title: "Demo payment",
-      text: "Simulate success for this demo. No money is transferred.",
+      title: isAm ? "የሙከራ ክፍያ" : "Demo payment",
+      text: isAm ? "ለዚህ ማሳያ የተሳካ ክፍያ ያስመስሉ። ምንም ገንዘብ አይተላለፍም።" : "Simulate success for this demo. No money is transferred.",
     }] : []),
   ];
 
   return (
     <Page
-      title="Checkout"
+      title={dict.store.checkoutTitle}
       back
       tabs
       activeTab="Shop"
@@ -245,7 +248,7 @@ function CheckoutScreenContent({ navigation }: any) {
           />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text size={11} color="#8C9199" style={{ letterSpacing: 0.5 }}>
-              Order for
+              {dict.home.selectedChild}
             </Text>
             <Text size={18} weight="semibold" numberOfLines={2}>
               {selectedChild?.full_name || childName}
@@ -260,14 +263,14 @@ function CheckoutScreenContent({ navigation }: any) {
       <Card>
         <View style={[s.between, { flexWrap: "wrap" }]}>
           <Text size={18} weight="semibold">
-            Order Summary
+            {dict.store.cartTitle}
           </Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => navigation.goBack()}
           >
             <Text size={13} style={{ textDecorationLine: "underline" }} color="#10263D">
-              Edit Cart
+              {dict.common.edit}
             </Text>
           </Pressable>
         </View>
@@ -288,14 +291,14 @@ function CheckoutScreenContent({ navigation }: any) {
               </Text>
             </View>
             <Text size={12} color="#7A828F" style={{ marginTop: 4 }}>
-              Qty: {i.quantity} × {formatMoney(Number(i.product.price))}
+              {isAm ? `ብዛት፦ ${i.quantity} × ${formatMoney(Number(i.product.price))}` : `Qty: ${i.quantity} × ${formatMoney(Number(i.product.price))}`}
             </Text>
           </View>
         ))}
 
         <View style={[s.between, { marginTop: 18 }]}>
           <Text size={18} weight="semibold">
-            Total
+            {dict.store.total}
           </Text>
           <Text size={20} weight="bold" color="#10263D">
             {formatMoney(cartTotal)}
@@ -308,7 +311,7 @@ function CheckoutScreenContent({ navigation }: any) {
         weight="semibold"
         style={{ marginTop: 24, marginBottom: 12 }}
       >
-        Payment Method
+        {dict.finances.payNow}
       </Text>
 
       {paymentOptions.map((p) => (
@@ -374,15 +377,16 @@ function CheckoutScreenContent({ navigation }: any) {
           {method === "cbe" && p.key === "cbe" && (
             <Card tint="#FAFAF8" style={{ marginTop: 8, padding: 16, gap: 10, borderColor: "#092036", borderWidth: 1 }}>
               <Notice>
-                Transfer {formatMoney(cartTotal)} to CBE Account: {p.account?.account_number} ({p.account?.account_holder}).
-                Then upload your payment screenshot or paste the complete receipt link.
+                {isAm
+                  ? `${formatMoney(cartTotal)} ወደ ንግድ ባንክ (CBE) ሂሳብ ቁጥር ${p.account?.account_number} (${p.account?.account_holder}) ያስተላልፉ። ከዚያ የክፍያ ስክሪንሾት ይጫኑ ወይም ሙሉ የደረሰኝ ሊንኩን ያስገቡ።`
+                  : `Transfer ${formatMoney(cartTotal)} to CBE Account: ${p.account?.account_number} (${p.account?.account_holder}). Then upload your payment screenshot or paste the complete receipt link.`}
               </Notice>
 
               {image ? (
                 <View style={{ gap: 8 }}>
-                  <Notice tone="success">Payment screenshot selected. Ready for verification.</Notice>
+                  <Notice tone="success">{isAm ? "የክፍያ ስክሪንሾት ተመርጧል። ለማረጋገጫ ዝግጁ ነው።" : "Payment screenshot selected. Ready for verification."}</Notice>
                   <Button
-                    title="Remove screenshot"
+                    title={isAm ? "ስክሪንሾት አስወግድ" : "Remove screenshot"}
                     variant="outline"
                     disabled={submitting || picking}
                     onPress={() => setImage(null)}
@@ -391,19 +395,19 @@ function CheckoutScreenContent({ navigation }: any) {
               ) : (
                 <View style={{ gap: 8 }}>
                   <Field
-                    label="Complete CBE receipt link"
+                    label={isAm ? "ሙሉ የንግድ ባንክ (CBE) ደረሰኝ ሊንክ" : "Complete CBE receipt link"}
                     value={cbeLink}
                     onChangeText={setCbeLink}
                     autoCapitalize="none"
                     autoCorrect={false}
                     editable={!submitting && !picking}
                   />
-                  <Text size={11} color="#7A828F">Example: https://apps.cbe.com.et:2018/...</Text>
+                  <Text size={11} color="#7A828F">{isAm ? "ምሳሌ፦ https://apps.cbe.com.et:2018/..." : "Example: https://apps.cbe.com.et:2018/..."}</Text>
                 </View>
               )}
 
               <Button
-                title={image ? "Choose another screenshot" : "Upload CBE receipt screenshot"}
+                title={image ? (isAm ? "ሌላ ስክሪንሾት ይምረጡ" : "Choose another screenshot") : (isAm ? "የንግድ ባንክ ደረሰኝ ስክሪንሾት ይጫኑ" : "Upload CBE receipt screenshot")}
                 icon={UploadSimple}
                 variant="outline"
                 disabled={submitting || picking}
@@ -416,15 +420,16 @@ function CheckoutScreenContent({ navigation }: any) {
           {method === "telebirr" && p.key === "telebirr" && (
             <Card tint="#FAFAF8" style={{ marginTop: 8, padding: 16, gap: 10, borderColor: "#092036", borderWidth: 1 }}>
               <Notice>
-                Transfer {formatMoney(cartTotal)} to Telebirr phone: {p.account?.account_number} ({p.account?.account_holder}).
-                Then upload your payment screenshot or enter your Telebirr reference number.
+                {isAm
+                  ? `${formatMoney(cartTotal)} ወደ ቴሌብር ቁጥር ${p.account?.account_number} (${p.account?.account_holder}) ያስተላልፉ። ከዚያ የክፍያ ስክሪንሾት ይጫኑ ወይም የቴሌብር ማጣቀሻ ቁጥሩን ያስገቡ።`
+                  : `Transfer ${formatMoney(cartTotal)} to Telebirr phone: ${p.account?.account_number} (${p.account?.account_holder}). Then upload your payment screenshot or enter your Telebirr reference number.`}
               </Notice>
 
               {image ? (
                 <View style={{ gap: 8 }}>
-                  <Notice tone="success">Payment screenshot selected. Ready for verification.</Notice>
+                  <Notice tone="success">{isAm ? "የክፍያ ስክሪንሾት ተመርጧል። ለማረጋገጫ ዝግጁ ነው።" : "Payment screenshot selected. Ready for verification."}</Notice>
                   <Button
-                    title="Remove screenshot"
+                    title={isAm ? "ስክሪንሾት አስወግድ" : "Remove screenshot"}
                     variant="outline"
                     disabled={submitting || picking}
                     onPress={() => setImage(null)}
@@ -433,19 +438,19 @@ function CheckoutScreenContent({ navigation }: any) {
               ) : (
                 <View style={{ gap: 8 }}>
                   <Field
-                    label="Telebirr reference number"
+                    label={isAm ? "የቴሌብር ማጣቀሻ ቁጥር" : "Telebirr reference number"}
                     value={telebirrRef}
                     onChangeText={setTelebirrRef}
                     autoCapitalize="none"
                     autoCorrect={false}
                     editable={!submitting && !picking}
                   />
-                  <Text size={11} color="#7A828F">Example: EB4589ABCD (from your Telebirr SMS or transaction receipt)</Text>
+                  <Text size={11} color="#7A828F">{isAm ? "ምሳሌ፦ EB4589ABCD (ከቴሌብር SMS ወይም የግብይት ደረሰኝዎ)" : "Example: EB4589ABCD (from your Telebirr SMS or transaction receipt)"}</Text>
                 </View>
               )}
 
               <Button
-                title={image ? "Choose another screenshot" : "Upload Telebirr receipt screenshot"}
+                title={image ? (isAm ? "ሌላ ስክሪንሾት ይምረጡ" : "Choose another screenshot") : (isAm ? "የቴሌብር ደረሰኝ ስክሪንሾት ይጫኑ" : "Upload Telebirr receipt screenshot")}
                 icon={UploadSimple}
                 variant="outline"
                 disabled={submitting || picking}
@@ -458,13 +463,15 @@ function CheckoutScreenContent({ navigation }: any) {
           {['abyssinia'].includes(p.key) && method === p.key && (
             <Card tint="#FAFAF8" style={{ marginTop: 8, padding: 16, gap: 10, borderColor: "#092036", borderWidth: 1 }}>
               <Notice>
-                Transfer {formatMoney(cartTotal)} to {p.account?.institution} Account: {p.account?.account_number} ({p.account?.account_holder}).
+                {isAm
+                  ? `${formatMoney(cartTotal)} ወደ ${p.account?.institution} ሂሳብ ቁጥር ${p.account?.account_number} (${p.account?.account_holder}) ያስተላልፉ።`
+                  : `Transfer ${formatMoney(cartTotal)} to ${p.account?.institution} Account: ${p.account?.account_number} (${p.account?.account_holder}).`}
               </Notice>
               {image ? (
                 <View style={{ gap: 8 }}>
-                  <Notice tone="success">Payment screenshot selected. Ready for verification.</Notice>
+                  <Notice tone="success">{isAm ? "የክፍያ ስክሪንሾት ተመርጧል። ለማረጋገጫ ዝግጁ ነው።" : "Payment screenshot selected. Ready for verification."}</Notice>
                   <Button
-                    title="Remove screenshot"
+                    title={isAm ? "ስክሪንሾት አስወግድ" : "Remove screenshot"}
                     variant="outline"
                     disabled={submitting || picking}
                     onPress={() => setImage(null)}
@@ -473,7 +480,7 @@ function CheckoutScreenContent({ navigation }: any) {
               ) : (
                 <View style={{ gap: 8 }}>
                   <Field
-                    label="Transaction reference"
+                    label={isAm ? "የግብይት መለያ" : "Transaction reference"}
                     value={otherRef}
                     onChangeText={setOtherRef}
                     autoCapitalize="none"
@@ -481,7 +488,7 @@ function CheckoutScreenContent({ navigation }: any) {
                     editable={!submitting && !picking}
                   />
                   <Field
-                    label="Five-digit account suffix (if shown)"
+                    label={isAm ? "ባለ 5 አሃዝ የሂሳብ መጨረሻ (ከታየ)" : "Five-digit account suffix (if shown)"}
                     value={suffix}
                     onChangeText={setSuffix}
                     keyboardType="number-pad"
@@ -491,7 +498,7 @@ function CheckoutScreenContent({ navigation }: any) {
                 </View>
               )}
               <Button
-                title={image ? "Choose another screenshot" : "Upload receipt screenshot"}
+                title={image ? (isAm ? "ሌላ ስክሪንሾት ይምረጡ" : "Choose another screenshot") : (isAm ? "የደረሰኝ ስክሪንሾት ይጫኑ" : "Upload receipt screenshot")}
                 icon={UploadSimple}
                 variant="outline"
                 disabled={submitting || picking}
@@ -505,7 +512,7 @@ function CheckoutScreenContent({ navigation }: any) {
       <View style={{ height: 12 }} />
 
       <Field
-        label="Order Note (Optional)"
+        label={isAm ? "የትዕዛዝ ማስታወሻ (አማራጭ)" : "Order Note (Optional)"}
         multiline
         value={note}
         onChangeText={setNote}
@@ -517,10 +524,10 @@ function CheckoutScreenContent({ navigation }: any) {
         </View>
       ) : null}
 
-      {cart.length > 0 && cartTotal === 0 && <Notice>No payment required for zero-total order.</Notice>}
+      {cart.length > 0 && cartTotal === 0 && <Notice>{isAm ? "ለባዶ ድምር ትዕዛዝ ምንም ክፍያ አያስፈልግም።" : "No payment required for zero-total order."}</Notice>}
 
       <Button
-        title={submitting ? "Placing Order…" : (image || cbeLink || telebirrRef || otherRef) ? "Place Order & Verify Payment" : "Place Order"}
+        title={submitting ? dict.common.sending : dict.store.placeOrder}
         icon={submitting ? undefined : CheckCircle}
         disabled={!cart.length || submitting}
         onPress={handlePlaceOrder}

@@ -24,12 +24,16 @@ import { artwork } from "../../theme/assets";
 import { getStoreProducts, StoreProduct } from "../../api/parentApi";
 import { getWebPortalUrl } from "../../utils/host";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatCurrencyETB, getActiveLocale } from "../../i18n";
 
 export const formatMoney = (value: number) =>
-  value.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ETB";
+  formatCurrencyETB(value, getActiveLocale());
 
 function DaycareStoreScreenContent({ navigation, route }: any) {
   const { user } = useAuth();
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const { width, fontScale } = useWindowDimensions();
   const singleColumn = width < 360 || fontScale > 1.25;
   const isAdmin = user?.role === "admin";
@@ -78,7 +82,7 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
               <ShoppingCart size={23} color="white" />
               <View>
                 <Text size={11} color="#B9C5D1">
-                  {cartItemCount} items
+                  {isAm ? `${cartItemCount} እቃዎች` : `${cartItemCount} items`}
                 </Text>
                 <Text size={15} weight="semibold" color="white">
                   {formatMoney(cartTotal)}
@@ -86,7 +90,7 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
               </View>
             </View>
             <Button
-              title="View Cart"
+              title={dict.store.cartTitle}
               variant="secondary"
               onPress={() => navigation.navigate("ShoppingCart")}
               style={{
@@ -102,27 +106,27 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
       <View style={[s.between, { marginBottom: 16 }]}>
         <IconButton
           icon={ArrowLeft}
-          label={route?.name === "Shop" ? "Go to Home" : "Go back"}
+          label={dict.common.back}
           onPress={() => route?.name === "Shop" ? navigation.navigate("Home") : navigation.goBack()}
         />
         <Text size={26} weight="bold" style={{ flex: 1, marginLeft: 12 }}>
-          Daycare Store
+          {dict.store.title}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <IconButton
             icon={ArrowsClockwise}
-            label="Refresh products"
+            label={isAm ? "እቃዎችን አድስ" : "Refresh products"}
             onPress={() => void refresh()}
           />
           <IconButton
             icon={Receipt}
-            label="My Orders"
+            label={dict.store.myOrdersTitle}
             onPress={() => navigation.navigate("Orders")}
           />
           <View>
             <IconButton
               icon={ShoppingCart}
-              label="Shopping cart"
+              label={dict.store.cartTitle}
               onPress={() => navigation.navigate("ShoppingCart")}
             />
             {cartItemCount > 0 && (
@@ -153,14 +157,16 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
           <View style={s.between}>
             <View style={{ flex: 1, paddingRight: 10 }}>
               <Text size={11} weight="bold" color="#006579" style={{ letterSpacing: 0.6 }}>
-                👑 DAYCARE ADMINISTRATOR
+                {isAm ? "👑 የዴይኬር አስተዳዳሪ" : "👑 DAYCARE ADMINISTRATOR"}
               </Text>
               <Text size={13} color="#2B4657" style={{ marginTop: 3, lineHeight: 18 }}>
-                Manage catalog items, stock quantities, and customer order fulfillment in your workspace portal.
+                {isAm
+                  ? "የሱቁን እቃዎች፣ የክምችት ብዛት እና የደንበኛ ትዕዛዞችን በአስተዳዳሪ መግቢያው ያስተዳድሩ።"
+                  : "Manage catalog items, stock quantities, and customer order fulfillment in your workspace portal."}
               </Text>
             </View>
             <Button
-              title="Admin Portal"
+              title={dict.desk.adminPortal}
               variant="outline"
               onPress={() => {
                 if (Platform.OS === "web") {
@@ -177,7 +183,7 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
 
       <Field
         icon={MagnifyingGlass}
-        placeholder="Search supplies, uniforms, books…"
+        placeholder={dict.common.search}
         value={search}
         onChangeText={setSearch}
       />
@@ -200,24 +206,24 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1, minWidth: 0 }}>
           <Receipt size={18} color="#24476D" />
           <Text size={13} weight="medium" color="#24476D" style={{ flexShrink: 1 }}>
-            Track past purchases & receipts
+            {dict.store.myOrdersTitle}
           </Text>
         </View>
         <Text size={13} weight="bold" color="#2064D8" style={{ flexShrink: 1, textAlign: "right", marginLeft: 8 }}>
-          Order History →
+          {dict.store.myOrdersTitle} →
         </Text>
       </Pressable>
 
       <Text size={22} weight="semibold" style={{ marginVertical: 18 }}>
-        {search ? "Search Results" : "Daycare Products"}
+        {dict.store.title}
       </Text>
 
-      {!!error && <><Notice tone="error">{error}</Notice><Button title="Retry catalog" onPress={refresh} /></>}
+      {!!error && <><Notice tone="error">{error}</Notice><Button title={dict.common.retry} onPress={refresh} /></>}
 
       {loading ? (
         <View style={{ alignItems: "center", paddingVertical: 40 }}>
           <ActivityIndicator color="#061224" />
-          <Text size={13} color="#7E828A" style={{ marginTop: 10 }}>Loading products catalog…</Text>
+          <Text size={13} color="#7E828A" style={{ marginTop: 10 }}>{dict.common.loading}</Text>
         </View>
       ) : error && !loaded ? null : filtered.length > 0 ? (
         <View style={s.grid}>
@@ -243,12 +249,12 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
                     <Badge
                       title={
                         isOutOfStock
-                          ? "OUT OF STOCK"
+                          ? (isAm ? "አልቋል" : "OUT OF STOCK")
                           : isMaxedOut
-                            ? "ALL IN CART"
+                            ? (isAm ? "ሁሉም በጋሪው ውስጥ ነው" : "ALL IN CART")
                             : stock <= 3
-                              ? "LOW STOCK"
-                              : "IN STOCK"
+                              ? (isAm ? "ጥቂት ቀርቷል" : "LOW STOCK")
+                              : (isAm ? "በመጋዘን አለ" : "IN STOCK")
                       }
                       tone={isOutOfStock ? "red" : stock <= 3 ? "gold" : "green"}
                     />
@@ -269,7 +275,7 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
                     </Text>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={"Add " + p.name + " to cart"}
+                      accessibilityLabel={isAm ? `${p.name} ወደ ጋሪ ጨምር` : "Add " + p.name + " to cart"}
                       disabled={isOutOfStock || isMaxedOut}
                       onPress={() =>
                         addToCart({
@@ -300,7 +306,7 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
         </View>
       ) : (
         <Card style={{ padding: 24, alignItems: "center" }}>
-          <Text size={15} weight="medium">No products found</Text>
+          <Text size={15} weight="medium">{isAm ? "ምንም እቃ አልተገኘም" : "No products found"}</Text>
         </Card>
       )}
     </Page>

@@ -16,10 +16,13 @@ import {
 } from "../../components/design/System";
 import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { translateRelationship, translateStatus } from "../../i18n";
 import { getChildGuardians, guardianRecordKey, GuardianRecord } from "../../api/parentApi";
 import {useRemoteResource} from '../../hooks/useRemoteResource';
 
 export function AuthorizedGuardiansScreen({ navigation }: any) {
+  const { dict, locale } = useLanguage();
   const { selectedChild } = useChild();
   const {data:guardians,error,loading,refreshing,refresh:loadGuardians}=useRemoteResource<GuardianRecord[]>(
     `guardians:${selectedChild?.id||'none'}`,()=>selectedChild?.id?getChildGuardians(selectedChild.id):Promise.resolve([]),[]);
@@ -31,12 +34,12 @@ export function AuthorizedGuardiansScreen({ navigation }: any) {
     };
   }, [navigation, loadGuardians]);
 
-  const childName = selectedChild?.full_name?.split(" ")[0] || "Child";
-  const groupName = selectedChild?.group_name || "Early Learning";
+  const childName = selectedChild?.full_name?.split(" ")[0] || dict.home.selectedChild;
+  const groupName = selectedChild?.group_name || dict.child.classroom;
 
   return (
     <Page
-      title="Authorized Guardians"
+      title={dict.biometric.title}
       subtitle={childName}
       back
       tabs
@@ -44,31 +47,31 @@ export function AuthorizedGuardiansScreen({ navigation }: any) {
       refreshing={refreshing}
       onRefresh={loadGuardians}
     >
-      {error ? <><Notice tone="error">{error}</Notice><Button title="Retry" onPress={loadGuardians}/></> : null}
-      {!selectedChild ? <Notice>Select a linked child to view guardians.</Notice> : null}
+      {error ? <><Notice tone="error">{error}</Notice><Button title={dict.common.retry} onPress={loadGuardians}/></> : null}
+      {!selectedChild ? <Notice>{dict.common.noData}</Notice> : null}
       <Card style={{ padding: 16 }}>
         <View style={s.row}>
           <Avatar source={selectedChild?.photo_url ? {uri:selectedChild.photo_url} : undefined} initials={childName.slice(0, 2).toUpperCase()} size={48} />
           <View style={{ marginLeft: 12 }}>
             <Text size={18} weight="semibold">
-              {selectedChild?.full_name || "Child Profile"}
+              {selectedChild?.full_name || dict.child.profileTitle}
             </Text>
             <Text size={12} color="#828995">
-              {groupName} · {selectedChild?.enrollment_status ? selectedChild.enrollment_status.toUpperCase() : "ENROLLED"}
+              {groupName} · {translateStatus(selectedChild?.enrollment_status || "enrolled", dict)}
             </Text>
           </View>
         </View>
       </Card>
 
       <Notice>
-        Only adults approved by daycare administration may complete pickup. Staff check their identity at the daycare.
+        {dict.biometric.subtitle}
       </Notice>
 
       {loading ? (
         <View style={{ paddingVertical: 30, alignItems: "center" }}>
           <ActivityIndicator size="small" color="#061224" />
           <Text size={13} color="#8A919B" style={{ marginTop: 10 }}>
-            Loading authorized guardians…
+            {dict.common.loading}
           </Text>
         </View>
       ) : guardians.length > 0 ? (
@@ -98,11 +101,11 @@ export function AuthorizedGuardiansScreen({ navigation }: any) {
                   {g.name}
                 </Text>
                 <Text size={11} color="#8A919B" style={{ letterSpacing: 0.5 }}>
-                  {g.relationship ? g.relationship.toUpperCase() : "GUARDIAN"}
+                  {translateRelationship(g.relationship, dict)}
                 </Text>
               </View>
               <Badge
-                title={g.pickup_authorized ? "● Authorized" : g.status ? g.status.charAt(0).toUpperCase()+g.status.slice(1) : "Not authorized"}
+                title={g.pickup_authorized ? `● ${dict.common.status.approved}` : translateStatus(g.status || "pending", dict)}
                 tone={g.pickup_authorized ? "green" : "gold"}
               />
             </View>
@@ -119,11 +122,11 @@ export function AuthorizedGuardiansScreen({ navigation }: any) {
                   weight="medium"
                   style={{ marginLeft: 6 }}
                 >
-                  {g.biometric_enrolled ? "Biometric Enrolled" : "No biometric enrollment recorded"}
+                  {g.biometric_enrolled ? dict.biometric.fingerprintEnrolled : dict.biometric.fingerprintNotEnrolled}
                 </Text>
               </View>
               <Text size={12} color="#10263D" weight="semibold">
-                Details ›
+                {dict.common.viewDetails} ›
               </Text>
             </View>
           </Card>
@@ -132,16 +135,13 @@ export function AuthorizedGuardiansScreen({ navigation }: any) {
         <Card style={{ padding: 24, alignItems: "center" }}>
           <Users size={40} color="#9EA3AC" />
           <Text size={16} weight="semibold" style={{ marginTop: 12 }}>
-            No Guardians Registered Yet
-          </Text>
-          <Text size={13} color="#7D838C" style={{ marginTop: 6, textAlign: "center" }}>
-            Contact the daycare office to link secondary guardians or authorized pickup delegates.
+            {dict.common.noData}
           </Text>
         </Card>
       )}
 
       <Button
-        title="Register New Guardian"
+        title={dict.biometric.addGuardian}
         icon={UserPlus}
         onPress={() => navigation.navigate("AddGuardian")}
         style={{ marginTop: 8 }}
@@ -150,14 +150,16 @@ export function AuthorizedGuardiansScreen({ navigation }: any) {
       <Card tint="#F4F5F7" style={{ marginTop: 24, alignItems: "center", padding: 18 }}>
         <ShieldCheck color="#236B8E" size={28} />
         <Text weight="medium" size={15} style={{ marginTop: 10 }}>
-          About Guardian Verification
+          {locale === "am" ? "ስለ አሳዳጊ ማረጋገጫ" : "About Guardian Verification"}
         </Text>
         <Text
           size={12}
           color="#666F7C"
           style={{ textAlign: "center", marginTop: 8, lineHeight: 18 }}
         >
-          Staff confirm guardian approval and identity at pickup. Biometric device verification is not connected.
+          {locale === "am"
+            ? "ሰራተኞች ልጅን ሲወስዱ የአሳዳጊውን ፍቃድ እና ማንነት ያረጋግጣሉ። የጣት አሻራ መሳሪያው በቀጥታ ከዚህ መተግበሪያ ጋር አልተገናኘም።"
+            : "Staff confirm guardian approval and identity at pickup. Biometric device verification is not connected."}
         </Text>
       </Card>
     </Page>

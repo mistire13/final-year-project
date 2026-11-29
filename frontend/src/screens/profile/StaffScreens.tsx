@@ -13,6 +13,9 @@ import { apiClient } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { useRealtime } from "../../hooks/useRealtime";
+import { useLanguage } from "../../context/LanguageContext";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
+import { translateStatus } from "../../i18n";
 import {
   NativeDailyReportScreen,
   NativeReportHistory,
@@ -34,6 +37,7 @@ function useAssigned() {
 }
 export function StaffHomeScreen({ navigation }: any) {
   const { user } = useAuth();
+  const { dict } = useLanguage();
   const { kids, error, loading, load } = useAssigned();
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [dismissed, setDismissed] = useState<number[]>([]);
@@ -72,7 +76,7 @@ export function StaffHomeScreen({ navigation }: any) {
 
   return (
     <Page
-      title={`Hello, ${user?.name?.split(" ")[0] || "team"}`}
+      title={`${dict.staffMobile.hello}, ${user?.name?.split(" ")[0] || ""}`}
       refreshing={refreshing}
       onRefresh={() => { setRefreshing(true); void Promise.all([load(), loadAnnouncements()]).finally(() => setRefreshing(false)); }}
     >
@@ -113,7 +117,7 @@ export function StaffHomeScreen({ navigation }: any) {
                 weight="bold"
                 style={{ letterSpacing: 0.8, marginLeft: 6 }}
               >
-                DAYCARE DIRECTIVE & ANNOUNCEMENT
+                {dict.messages.announcementsTab.toUpperCase()}
               </Text>
               <View
                 style={{
@@ -125,7 +129,7 @@ export function StaffHomeScreen({ navigation }: any) {
                 }}
               >
                 <Text size={9} color="#fff" weight="bold">
-                  NEW
+                  {dict.common.status.pending ? (dict.tabs.Staff === "ሰራተኞች" ? "አዲስ" : "NEW") : "NEW"}
                 </Text>
               </View>
             </View>
@@ -172,25 +176,25 @@ export function StaffHomeScreen({ navigation }: any) {
             }}
           >
             <Text size={11} color="#855B09">
-              Posted by {activeAnn.author_name || "Center Administration"}
+              {activeAnn.author_name || dict.portal.brandSubtitle}
             </Text>
             <Text size={11} color="#855B09" weight="bold">
-              View bulletin →
+              {dict.common.viewAll} →
             </Text>
           </View>
         </Card>
       )}
       <Card>
-        <Text weight="bold">Today’s care</Text>
+        <Text weight="bold">{dict.staffMobile.todayCare}</Text>
         <Text style={{ marginVertical: 12 }}>
-          Choose an assigned child to record a report or health observation.
+          {dict.staffMobile.chooseChildPrompt}
         </Text>
         <Button
-          title="Daily reporting"
+          title={dict.staffMobile.dailyReporting}
           onPress={() => navigation.navigate("MainTabs", { screen: "Reports" })}
         />
         <Button
-          title="Health & incidents"
+          title={dict.staffMobile.healthAndIncidents}
           variant="outline"
           onPress={() =>
             navigation.navigate("StaffCompose", { kind: "health" })
@@ -198,7 +202,7 @@ export function StaffHomeScreen({ navigation }: any) {
           style={{ marginTop: 10 }}
         />
         <Button
-          title="Calendar"
+          title={dict.calendar.title}
           variant="outline"
           onPress={() => navigation.navigate("CalendarPage")}
           style={{ marginTop: 10 }}
@@ -209,7 +213,7 @@ export function StaffHomeScreen({ navigation }: any) {
       ) : error && !kids.length ? (
         <>
           <Notice>{error}</Notice>
-          <Button title="Retry" onPress={load} />
+          <Button title={dict.common.retry} onPress={load} />
         </>
       ) : kids.length ? (
         kids.map((c) => (
@@ -217,9 +221,9 @@ export function StaffHomeScreen({ navigation }: any) {
             <Text size={18} weight="bold">
               {c.full_name}
             </Text>
-            <Text size={12}>{c.enrollment_status}</Text>
+            <Text size={12}>{translateStatus(c.enrollment_status, dict)}</Text>
             <Button
-              title="Write report"
+              title={dict.staffMobile.writeReport}
               variant="outline"
               onPress={() =>
                 navigation.navigate("StaffCompose", {
@@ -232,26 +236,25 @@ export function StaffHomeScreen({ navigation }: any) {
         ))
       ) : (
         <Notice>
-          No children are assigned to your account. Contact your daycare
-          administrator.
+          {dict.staffMobile.noAssignedChildren}
         </Notice>
       )}
     </Page>
   );
 }
 export function StaffReportsScreen({ navigation }: any) {
+  const { dict } = useLanguage();
   return (
-    <Page title="Daily reporting">
+    <Page title={dict.staffMobile.dailyReporting}>
       <Notice>
-        Create a report for an assigned child. Completed reports appear in the
-        child’s report history.
+        {dict.staffMobile.chooseChildPrompt}
       </Notice>
       <Button
-        title="Write daily report"
+        title={dict.staffMobile.writeDailyReport}
         onPress={() => navigation.navigate("StaffCompose", { kind: "report" })}
       />
       <Button
-        title="Health observation or incident"
+        title={dict.staffMobile.healthOrIncidentBtn}
         variant="outline"
         onPress={() => navigation.navigate("StaffCompose", { kind: "health" })}
         style={{ marginTop: 12 }}
@@ -277,6 +280,7 @@ export function StaffComposeScreen(props: any) {
   );
 }
 function StaffHealthComposeScreen({ route, navigation }: any) {
+  const { dict } = useLanguage();
   const { kids, error, loading, load } = useAssigned();
   const [child, setChild] = useState<number | undefined>(route.params?.childId);
   const [text, setText] = useState("");
@@ -286,18 +290,18 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
   const [message, setMessage] = useState("");
   const [record, setRecord] = useState<number | null>(null);
   return (
-    <Page title="Health & incidents" back>
+    <Page title={dict.staffMobile.healthAndIncidents} back>
       {loading ? (
         <ActivityIndicator />
       ) : error && !kids.length ? (
         <>
           <Notice>{error}</Notice>
-          <Button title="Retry" onPress={load} />
+          <Button title={dict.common.retry} onPress={load} />
         </>
       ) : (
         <>
           {!!error && <Notice tone="error">{error}</Notice>}
-          <Text weight="bold">Choose a child</Text>
+          <Text weight="bold">{dict.staffMobile.chooseChild}</Text>
           <View style={{ gap: 8, marginVertical: 12 }}>
             {kids
               .filter((c) => c.enrollment_status === "active")
@@ -313,25 +317,25 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
                 />
               ))}
           </View>
-          {!kids.length && <Notice>No assigned children are available.</Notice>}
+          {!kids.length && <Notice>{dict.staffMobile.noAssignedChildren}</Notice>}
           <Card>
             <>
-              <Text weight="bold">Record type</Text>
+              <Text weight="bold">{dict.staffMobile.recordType}</Text>
               {["health", "incident"].map((t) => (
                 <Button
                   key={t}
-                  title={t === "health" ? "Health observation" : "Incident"}
+                  title={t === "health" ? dict.staffMobile.healthObservation : dict.staffMobile.incident}
                   variant={type === t ? "primary" : "outline"}
                   onPress={() => setType(t)}
                 />
               ))}
               <Text weight="bold" style={{ marginTop: 16 }}>
-                Severity
+                {dict.staffMobile.severity}
               </Text>
               {["low", "moderate", "high"].map((t) => (
                 <Button
                   key={t}
-                  title={t}
+                  title={translateStatus(t, dict)}
                   variant={severity === t ? "primary" : "outline"}
                   onPress={() => setSeverity(t)}
                 />
@@ -339,7 +343,7 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
             </>
 
             <Field
-              label="What happened?"
+              label={dict.staffMobile.whatHappened}
               value={text}
               onChangeText={setText}
               multiline
@@ -347,13 +351,13 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
           </Card>
           {!!message && <Notice>{message}</Notice>}
           <Button
-            title="Save record"
+            title={dict.staffMobile.saveRecord}
             loading={busy}
             disabled={!child || !!record}
             onPress={async () => {
               if (!child || busy) return;
               if (!text.trim()) {
-                setMessage("Describe the observation or incident.");
+                setMessage(dict.staffMobile.whatHappened);
                 return;
               }
               setBusy(true);
@@ -365,10 +369,10 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
                   description: text.trim(),
                 });
                 setRecord(data.id || data.record?.id || -1);
-                setMessage("Record saved.");
+                setMessage(dict.staffMobile.recordSaved);
               } catch (e: any) {
                 setMessage(
-                  e.response?.data?.error || "Could not save. Please retry.",
+                  e.response?.data?.error || dict.errors.serverError,
                 );
               } finally {
                 setBusy(false);
@@ -378,13 +382,13 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
           />
           {record && record > 0 && (
             <Button
-              title="Notify parent in the app"
+              title={dict.staffMobile.notifyParent}
               onPress={async () => {
                 try {
                   await apiClient.patch(`/health/${record}/notify`);
-                  setMessage("Parent notification recorded.");
+                  setMessage(dict.staffMobile.parentNotified);
                 } catch {
-                  setMessage("Could not notify the parent. Retry.");
+                  setMessage(dict.errors.serverError);
                 }
               }}
               style={{ marginTop: 10 }}
@@ -397,25 +401,30 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
 }
 export function StaffAccountScreen({ navigation }: any) {
   const { user, logout } = useAuth();
+  const { dict } = useLanguage();
   return (
-    <Page title="Team account">
+    <Page title={dict.tabs.Profile}>
       <Card>
         <Text size={22} weight="bold">
           {user?.name}
         </Text>
         <Text>{user?.email}</Text>
         <Text>
-          {user?.role === "admin" ? "Daycare administrator" : "Caregiver"}
+          {user?.role === "admin" ? dict.tabs.Admin : dict.tabs.Staff}
         </Text>
       </Card>
+      <Card style={{ marginTop: 14 }}>
+        <Text size={13} weight="semibold" style={{ marginBottom: 8 }}>{dict.profile.appLanguage}</Text>
+        <LanguageSwitcher variant="full" />
+      </Card>
       <Button
-        title="Security & password"
+        title={dict.profile.security}
         variant="outline"
         onPress={() => navigation.navigate("Security")}
         style={{ marginTop: 16 }}
       />
       <Button
-        title="Sign out"
+        title={dict.auth.signOut}
         variant="danger"
         onPress={logout}
         style={{ marginTop: 12 }}

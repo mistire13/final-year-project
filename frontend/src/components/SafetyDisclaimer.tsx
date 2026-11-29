@@ -1,9 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { ShieldWarning } from "phosphor-react-native/src/icons/ShieldWarning";
 import { Info } from "phosphor-react-native/src/icons/Info";
 import { Heartbeat } from "phosphor-react-native/src/icons/Heartbeat";
 import { colors, radii } from '../theme/tokens';
+import { useLanguage } from '../context/LanguageContext';
+import { Text } from './design/System';
 
 export type DisclaimerVariant = 'ai' | 'biometric' | 'medical';
 
@@ -16,14 +18,20 @@ export const SafetyDisclaimer: React.FC<SafetyDisclaimerProps> = ({
   variant = 'ai',
   customText,
 }) => {
+  const { dict, locale } = useLanguage();
   const getDisclaimerConfig = () => {
     switch (variant) {
       case 'biometric':
         return {
-          title: 'CHILD SAFETY & PRIVACY GUARANTEE',
+          title:
+            locale === 'am'
+              ? 'የልጅዎ ደህንነት እና ግላዊነት ዋስትና'
+              : 'CHILD SAFETY & PRIVACY GUARANTEE',
           text:
             customText ||
-            'Biometric verification is strictly restricted to adult authorized guardians during pickup. Children biometrics are never collected or stored (SRS FR-BIO-07).',
+            (locale === 'am'
+              ? 'የጣት አሻራ ልጁን እንዲወስዱ ለተፈቀደላቸው አዋቂዎች ብቻ ነው። የልጆች አሻራ በፍጹም አይወሰድም።'
+              : 'Biometric verification is strictly restricted to adult authorized guardians during pickup. Children biometrics are never collected or stored (SRS FR-BIO-07).'),
           bgColor: '#FEF7E6',
           borderColor: '#F4B400',
           textColor: '#B7791F',
@@ -31,10 +39,15 @@ export const SafetyDisclaimer: React.FC<SafetyDisclaimerProps> = ({
         };
       case 'medical':
         return {
-          title: 'NON-DIAGNOSTIC NOTICE',
+          title:
+            locale === 'am'
+              ? 'የጤና መረጃ ማሳሰቢያ'
+              : 'NON-DIAGNOSTIC NOTICE',
           text:
             customText ||
-            'Health and incident reports are operational observations recorded by daycare staff and do not constitute medical diagnoses (SRS FR-HIR-06).',
+            (locale === 'am'
+              ? 'እነዚህ ማስታወሻዎች በአስተማሪዎች የታዩ የዕለት ሁኔታዎች ናቸው እንጂ የሕክምና ምርመራ አይደሉም።'
+              : 'Health and incident reports are operational observations recorded by daycare staff and do not constitute medical diagnoses (SRS FR-HIR-06).'),
           bgColor: '#FDECEE',
           borderColor: '#E53935',
           textColor: '#C2185B',
@@ -43,10 +56,8 @@ export const SafetyDisclaimer: React.FC<SafetyDisclaimerProps> = ({
       case 'ai':
       default:
         return {
-          title: 'IMPORTANT DISCLAIMER',
-          text:
-            customText ||
-            'AI Parent Guide provides general everyday parenting tips. It does not provide medical diagnosis, treatment, or professional counseling (SRS FR-AI-05).',
+          title: dict.aiGuide.title,
+          text: customText || dict.aiGuide.disclaimer,
           bgColor: '#F3EEF9',
           borderColor: '#7E57C2',
           textColor: '#7E57C2',
@@ -62,9 +73,9 @@ export const SafetyDisclaimer: React.FC<SafetyDisclaimerProps> = ({
     <View style={[styles.container, { backgroundColor: config.bgColor, borderColor: config.borderColor }]}>
       <View style={styles.iconRow}>
         <IconComponent size={20} color={config.textColor} weight="bold" />
-        <Text style={[styles.title, { color: config.textColor }]}>{config.title}</Text>
+        <Text size={12} weight="bold" color={config.textColor} style={{ flex: 1 }}>{config.title}</Text>
       </View>
-      <Text style={styles.bodyText}>{config.text}</Text>
+      <Text size={13} color="#4B5563" style={styles.bodyText}>{config.text}</Text>
     </View>
   );
 };

@@ -3,34 +3,62 @@ import { MotionView } from "../../components/design/Motion";
 import { View, Image, Pressable, useWindowDimensions } from "react-native";
 import { ArrowRight } from "phosphor-react-native/src/icons/ArrowRight";
 import { Page, Text, Button } from "../../components/design/System";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
+import { useLanguage } from "../../context/LanguageContext";
 import { artwork } from "../../theme/assets";
-const slides = [
-  {
-    title: "Know Their Day",
-    text: "Little moments, meals, naps, and discoveries. Stay close to their day.",
-    image: artwork.onboardingDay,
-  },
-  {
-    title: "Stay Connected",
-    text: "A little update. A reassuring message. Your daycare, always within reach.",
-    image: artwork.onboardingConnection,
-  },
-  {
-    title: "Safe & Supportive",
-    text: "Trusted guardians and thoughtful care, all in one place.",
-    image: artwork.onboardingSafety,
-  },
-];
+
 export function OnboardingScreen({ navigation }: any) {
   const [index, setIndex] = useState(0);
   const { width } = useWindowDimensions();
+  const { dict, locale } = useLanguage();
+
+  const slides =
+    locale === "am"
+      ? [
+          {
+            title: "የልጅዎን የቀን ውሎ ይወቁ",
+            text: "የምግብ፣ የእንቅልፍ እና የጨዋታ ጊዜያቸውን በቅርበት ይከታተሉ።",
+            image: artwork.onboardingDay,
+          },
+          {
+            title: "ሁልጊዜ ይገናኙ",
+            text: "አጭር መረጃ፣ አስተማማኝ መልዕክት — ከዴይኬርዎ ጋር በቀላሉ ይገናኙ።",
+            image: artwork.onboardingConnection,
+          },
+          {
+            title: "አስተማማኝ እና ምቹ",
+            text: "የተፈቀደላቸው አቀባዮች እና እንክብካቤ በአንድ ቦታ።",
+            image: artwork.onboardingSafety,
+          },
+        ]
+      : [
+            {
+              title: "Know Their Day",
+              text: "Little moments, meals, naps, and discoveries. Stay close to their day.",
+              image: artwork.onboardingDay,
+            },
+            {
+              title: "Stay Connected",
+              text: "A little update. A reassuring message. Your daycare, always within reach.",
+              image: artwork.onboardingConnection,
+            },
+            {
+              title: "Safe & Supportive",
+              text: "Trusted guardians and thoughtful care, all in one place.",
+              image: artwork.onboardingSafety,
+            },
+          ];
+
   const slide = slides[index];
   return (
     <Page
       header={false}
       decorative
-      contentStyle={{ paddingHorizontal: 32, paddingTop: 70 }}
+      contentStyle={{ paddingHorizontal: 32, paddingTop: 28 }}
     >
+      <View style={{ alignItems: "flex-end", marginBottom: 16 }}>
+        <LanguageSwitcher variant="compact" />
+      </View>
       <MotionView key={index} style={{ flex: 1, justifyContent: "center" }}>
         <View
           style={{
@@ -88,28 +116,19 @@ export function OnboardingScreen({ navigation }: any) {
       {index === 2 ? (
         <View style={{ gap: 12 }}>
           <Button
-            title="Sign In to Existing Account"
+            title={dict.auth.signIn}
             icon={ArrowRight}
             onPress={() => navigation.navigate("Login")}
           />
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            title={dict.auth.createAccount}
+            variant="secondary"
             onPress={() => navigation.navigate("Register")}
-            style={{
-              paddingVertical: 12,
-              alignItems: "center",
-              backgroundColor: "#EBEAEF",
-              borderRadius: 24,
-            }}
-          >
-            <Text size={14} weight="semibold" color="#061224">
-              Get Daycare Access
-            </Text>
-          </Pressable>
+          />
         </View>
       ) : (
         <Button
-          title="Next"
+          title={dict.common.next}
           icon={ArrowRight}
           onPress={() => setIndex(index + 1)}
         />
@@ -120,9 +139,9 @@ export function OnboardingScreen({ navigation }: any) {
         style={{ padding: 18, alignItems: "center" }}
       >
         <Text size={14} color="#727782">
-          Already have an account?{" "}
+          {locale === "am" ? "አካውንት አለዎት? " : "Already have an account? "}
           <Text size={14} weight="bold" color="#061224">
-            Sign In
+            {dict.auth.signIn}
           </Text>
         </Text>
       </Pressable>

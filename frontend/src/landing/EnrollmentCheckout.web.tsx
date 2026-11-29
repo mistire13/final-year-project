@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { apiError, portalApi } from '../portal/api';
 import { Cycle, PackageOffer } from '../portal/subscriptions';
 import { Icon, PasswordInput } from '../portal/ui.web';
+import { useLanguage } from '../context/LanguageContext';
 import SubscriptionPayment, { clearApplicationPayment, PaymentSession } from './SubscriptionPayment.web';
 
 export type EnrollmentSelection = { offer: PackageOffer; cycle: Cycle };
@@ -15,6 +16,8 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
   onStage?: (stage: EnrollmentStage) => void;
   onBusyChange?: (busy:boolean) => void;
 }) {
+  const { dict } = useLanguage();
+  const co = dict.checkout;
   const [payment,setPayment] = useState<PaymentSession|null>(null);
   const [form,setForm] = useState(() => {
     let daycareName='';
@@ -51,15 +54,15 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
       setSubmitted(true);clearApplicationPayment();setForm(initialForm);
       try {window.sessionStorage.removeItem('ankelba_daycare_name');}catch{}
     } catch(e:any) {
-      setError(!e.response?'We could not confirm your submission. Your entries are still here. Check your connection and application status before retrying.':apiError(e));
+      setError(!e.response?co.unconfirmedError:apiError(e));
     } finally {submitting.current=false;setBusy(false);}
   };
 
   if(submitted)return <section className="pricing-application-success" aria-live="polite">
     <span className="pricing-success-mark"><Icon name="check" size={30}/></span>
-    <h2>Your application has been submitted.</h2>
-    <p>The platform team will review your daycare. Your paid period begins when your application is approved.</p>
-    <a className="btn-pill btn-pill-primary" href="/application-status">Track application <Icon name="arrow" size={17}/></a>
+    <h2>{co.submittedTitle}</h2>
+    <p>{co.submittedDesc}</p>
+    <a className="btn-pill btn-pill-primary" href="/application-status">{co.trackApplicationBtn} <Icon name="arrow" size={17}/></a>
   </section>;
 
   if(!payment)return <SubscriptionPayment selection={selection} resume={resume} onSession={onSession} onBusyChange={onBusyChange} onPaid={value=>{
@@ -67,21 +70,21 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
   }}/>;
 
   const fields: {key:keyof typeof initialForm;label:string;type?:string;placeholder:string;required?:boolean}[]=[
-    {key:'daycareName',label:'Daycare name',placeholder:'Bright Stars Daycare',required:true},
-    {key:'citySubcity',label:'City and subcity',placeholder:'Bole, Addis Ababa',required:true},
-    {key:'contactEmail',label:'Daycare email',type:'email',placeholder:'office@yourdaycare.com',required:true},
-    {key:'contactPhone',label:'Contact phone',type:'tel',placeholder:'+251 91 123 4567',required:true},
-    {key:'licenseNumber',label:'Trade or educational license number',placeholder:'Your license number'},
-    {key:'adminName',label:'Director’s full name',placeholder:'Director or administrator',required:true},
-    {key:'adminEmail',label:'Director’s sign-in email',type:'email',placeholder:'director@yourdaycare.com',required:true},
-    {key:'adminPassword',label:'Create a password',type:'password',placeholder:'At least 6 characters',required:true},
+    {key:'daycareName',label:co.fields.daycareNameLabel,placeholder:co.fields.daycareNamePh,required:true},
+    {key:'citySubcity',label:co.fields.cityLabel,placeholder:co.fields.cityPh,required:true},
+    {key:'contactEmail',label:co.fields.contactEmailLabel,type:'email',placeholder:co.fields.contactEmailPh,required:true},
+    {key:'contactPhone',label:co.fields.contactPhoneLabel,type:'tel',placeholder:'+251 91 123 4567',required:true},
+    {key:'licenseNumber',label:co.fields.licenseLabel,placeholder:co.fields.licensePh},
+    {key:'adminName',label:co.fields.adminNameLabel,placeholder:co.fields.adminNamePh,required:true},
+    {key:'adminEmail',label:co.fields.adminEmailLabel,type:'email',placeholder:co.fields.adminEmailPh,required:true},
+    {key:'adminPassword',label:co.fields.adminPasswordLabel,type:'password',placeholder:co.fields.adminPasswordPh,required:true},
   ];
   return <section className="pricing-application">
-    <div className="pricing-checkout-heading"><h2>Daycare and director details</h2>
-      <p>Complete your application for <strong>{payment.terms?.name || payment.terms?.code}</strong>. Your sign-in email stays linked to your payment.</p></div>
+    <div className="pricing-checkout-heading"><h2>{co.detailsHeading}</h2>
+      <p>{co.detailsSubPrefix} <strong>{payment.terms?.name || payment.terms?.code}</strong> — {co.detailsSubSuffix}</p></div>
     {error&&<div ref={errorNotice} tabIndex={-1} role="alert" className="pricing-form-error">{error}</div>}
     <form onSubmit={submit} aria-busy={busy}>
-      <fieldset disabled={busy} className="pricing-application-fields"><legend className="comparison-sr-only">Daycare and director details</legend>
+      <fieldset disabled={busy} className="pricing-application-fields"><legend className="comparison-sr-only">{co.detailsHeading}</legend>
         {fields.map(field=>{const Input = field.type === 'password' ? PasswordInput : 'input'; return <div className="form-group" key={field.key}>
           <label htmlFor={field.key}>{field.label}{field.required?' *':''}</label>
           <Input id={field.key} type={field.type||'text'} required={field.required} placeholder={field.placeholder}
@@ -91,9 +94,9 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
             onChange={event=>setForm(previous=>({...previous,[field.key]:event.target.value}))}/>
         </div>;})}
       </fieldset>
-      {busy&&<p role="status">Submitting your application. Please keep this page open.</p>}
-      <div className="pricing-submit-row"><p>Your subscription begins after approval. Already applied? <a href="/application-status">Check your status.</a></p>
-        <button type="submit" className="btn-pill btn-pill-primary" disabled={busy}>{busy?'Submitting…':'Submit application'}<Icon name="arrow" size={17}/></button></div>
+      {busy&&<p role="status">{co.submittingBanner}</p>}
+      <div className="pricing-submit-row"><p>{co.alreadyApplied} <a href="/application-status">{co.checkStatusLink}</a></p>
+        <button type="submit" className="btn-pill btn-pill-primary" disabled={busy}>{busy?co.submittingBtn:co.submitBtn}<Icon name="arrow" size={17}/></button></div>
     </form>
   </section>;
 }

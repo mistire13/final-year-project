@@ -9,7 +9,11 @@ import {
 } from "../../components/design/System";
 import { apiClient } from "../../api/client";
 import { DaycareAnnouncement } from "../../api/parentApi";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate } from "../../i18n";
+
 export function AnnouncementDetailScreen({ route }: any) {
+  const { dict, locale } = useLanguage();
   const id = route.params?.announcementId;
   const [item, setItem] = useState<DaycareAnnouncement | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,24 +27,24 @@ export function AnnouncementDetailScreen({ route }: any) {
     } catch (e: any) {
       setError(
         e.response?.status === 404
-          ? "This announcement has expired or is unavailable to your account."
-          : "Could not load the announcement. Please retry.",
+          ? dict.errors.notFound
+          : dict.errors.serverError,
       );
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, dict.errors.notFound, dict.errors.serverError]);
   useEffect(() => {
     void load();
   }, [load]);
   return (
-    <Page title="Announcement" back refreshing={loading} onRefresh={load}>
+    <Page title={dict.messages.announcementsTab} back refreshing={loading} onRefresh={load}>
       {loading ? (
         <ActivityIndicator />
       ) : error ? (
         <>
           <Notice>{error}</Notice>
-          <Button title="Retry" onPress={load} />
+          <Button title={dict.common.retry} onPress={load} />
         </>
       ) : (
         item && (
@@ -49,13 +53,13 @@ export function AnnouncementDetailScreen({ route }: any) {
               {item.title}
             </Text>
             <Text size={12} color="#657363">
-              {item.author_name || "Daycare team"} ·{" "}
-              {new Date(item.created_at).toLocaleDateString()}
+              {item.author_name || dict.tabs.Staff} ·{" "}
+              {formatLocalizedDate(item.created_at, locale, { includeYear: true })}
             </Text>
             <Text style={{ marginTop: 16, lineHeight: 24 }}>{item.body}</Text>
             {item.target_group_name && (
               <Text size={12} style={{ marginTop: 20 }}>
-                For {item.target_group_name}
+                {item.target_group_name}
               </Text>
             )}
           </Card>

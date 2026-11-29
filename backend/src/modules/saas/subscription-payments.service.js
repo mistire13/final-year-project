@@ -7,6 +7,7 @@ const Joi = require('joi');
 const {banks,bankCodes,isBankAccount,receiptInput,referenceMatches,cbeReceipt}=require('./subscription-banks');
 const {addBillingPeriod,applyRenewalLocked,matchesRenewalTerms} = require('./subscriptions.service');
 const changes=require('./subscription-changes');
+const { getMessages, fillTemplate } = require('../../i18n/messages');
 
 const fail = (message, statusCode = 422) => Object.assign(new Error(message), { statusCode });
 const validate = (schema, body) => {
@@ -197,12 +198,13 @@ function recoveryMailer(options) {
   try { base = require('../email/portal-url').portalUrl(FRONTEND_URL); } catch (_) { throw fail('Email recovery link is not configured securely.',503); }
   const transport = require('../email/transport').mailer;
   if (!transport) throw fail('Email delivery is unavailable. Contact platform support.',503);
-  return async ({email,id,token,purpose}) => {
+  return async ({email,id,token,purpose,language}) => {
     const url = new URL('/',base);
     url.searchParams.set('subscription_resume',id);
     url.hash = `token=${token}${purpose === 'renewal' ? '&purpose=renewal' : ''}`;
-    await transport.sendMail({from:SMTP_FROM,to:email,subject:'Resume your Ankelba subscription payment',
-      text:`Use this link to resume your payment session: ${url.href}\n\nIf you did not request this, contact Ankelba support. Do not share the link.`});
+    const emailCopy = getMessages(language).email;
+    await transport.sendMail({from:SMTP_FROM,to:email,subject:emailCopy.subscriptionPaymentResumeSubject,
+      text:fillTemplate(emailCopy.subscriptionPaymentResumeText,{url:url.href})});
   };
 }
 function createPaymentService(pool, options = {}) {
@@ -469,7 +471,7 @@ function createPaymentService(pool, options = {}) {
       return { ...safeIntent(row), daycare_id: row.daycare_id };
     });
   }
-  async function recover(id, body, actorId) {
+  async function recover(id, body, actorId, acceptLanguage) {
     const input = validate(recoverySchema,body);
     const sendRecovery = getRecoverySender();
     return transaction(pool, async c => {
@@ -483,7 +485,13 @@ function createPaymentService(pool, options = {}) {
       [id,secretHash(token)]);
       await c.query(`INSERT INTO audit_logs(actor_id,action,target_table,metadata) VALUES($1,'SUBSCRIPTION_PAYMENT_RECOVERED','subscription_payment_intents',$2)`,
         [actorId,JSON.stringify({intent_id:id,reason:input.reason})]);
-      try { await sendRecovery({email:item.email,id,token,purpose:item.daycare_id?'renewal':'application'}); }
+      let preferredLanguage = acceptLanguage;
+      if (item.daycare_id) {
+        const adminRow = (await c.query(`SELECT COALESCE(to_jsonb(u)->>'preferred_language','en') AS preferred_language
+          FROM users u WHERE u.daycare_id=$1 AND u.role_id=1 AND u.status='active' ORDER BY u.id LIMIT 1`, [item.daycare_id])).rows[0];
+        if (adminRow?.preferred_language) preferredLanguage = adminRow.preferred_language;
+      }
+      try { await sendRecovery({email:item.email,id,token,purpose:item.daycare_id?'renewal':'application',language:preferredLanguage}); }
       catch (_) { throw fail('The recovery email could not be sent. Please retry or contact support.',503); }
       return { message:'Recovery link sent to the payment session email address.' };
     });

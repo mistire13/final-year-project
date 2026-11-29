@@ -21,6 +21,8 @@ import { Badge, Button, Card, Empty, Icon, Person, Table, openDataUrlSafe } from
 import { AttendanceChart, CenterOverviewChart } from "./PortalCharts.web";
 import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { subscriptionDisplayState } from "./subscriptions";
+import { useLanguage } from "../context/LanguageContext";
+import { getActiveLocale, getDictionary, interpolate } from "../i18n";
 export type PageContext = {
   data: Dataset;
   date: string;
@@ -32,7 +34,7 @@ export type PageContext = {
   open: (kind: string, row?: Row) => void;
 };
 const find = (rows: Row[], id: number, key = "name") =>
-  rows.find((r) => r.id === id)?.[key] || "Unassigned";
+  rows.find((r) => r.id === id)?.[key] || getDictionary(getActiveLocale()).portal.pages.unassigned;
 export const userName = (data: Dataset, id: number) => find(data.users, id);
 export const childName = (data: Dataset, id: number) =>
   find(data.children, id, "full_name");
@@ -77,16 +79,17 @@ const CARE_ALERT_CATEGORIES = ["allergy", "dietary", "medical_note"];
 
 function CareAlertsCell({
   instructions,
-  emptyLabel = "No care alerts recorded",
+  emptyLabel,
 }: {
   instructions?: any[];
   emptyLabel?: string;
 }) {
+  const { dict } = useLanguage();
   const items = (instructions || []).filter((c: any) =>
     CARE_ALERT_CATEGORIES.includes(c.category),
   );
   if (!items.length) {
-    return <span className="p-care-none">{emptyLabel}</span>;
+    return <span className="p-care-none">{emptyLabel ?? dict.portal.pages.noCareAlertsRecorded}</span>;
   }
   return (
     <div className="p-care-list">
@@ -109,6 +112,7 @@ function CareAlertsCell({
 }
 
 export function Overview(ctx: PageContext) {
+  const { dict, locale } = useLanguage();
   const { data, date, go, open, staff, actor } = ctx;
   const [overviewDays, setOverviewDays] = useState(7);
   const m = metrics(data, date);
@@ -117,22 +121,22 @@ export function Overview(ctx: PageContext) {
     <>
       <div className="p-grid stats">
         <Stat
-          title="Enrolled children"
+          title={dict.overview.enrolledChildren}
           value={m.total}
-          note={`${data.groups.length} classrooms`}
+          note={`${data.groups.length} ${dict.overview.classrooms}`}
           icon="child"
           tint="#eff3e8"
         />
         <Stat
-          title="At daycare"
+          title={dict.overview.atDaycare}
           value={m.present}
-          note={`${m.absent} absent · ${m.pending} not marked`}
+          note={`${m.absent} ${dict.overview.absent} · ${m.pending} ${dict.overview.notMarked}`}
           icon="heart"
           tint="#f9eedb"
           ink="#ac8c4a"
         />
         <Stat
-          title="Reports submitted"
+          title={dict.overview.reportsSubmitted}
           value={
             <>
               {m.submitted}
@@ -142,15 +146,15 @@ export function Overview(ctx: PageContext) {
               </span>
             </>
           }
-          note={`${reportRate}% of active children`}
+          note={`${reportRate}% ${dict.overview.ofActiveChildren}`}
           icon="file"
           tint="#efeef7"
           ink="#9c91ba"
         />
         <Stat
-          title="Recorded pickups"
+          title={dict.overview.recordedPickups}
           value={m.collected}
-          note="Recorded check-outs for selected day"
+          note={dict.overview.recordedCheckoutsNote}
           icon="shield"
           tint="#eaf2f4"
           ink="#7e9fab"
@@ -171,10 +175,10 @@ export function Overview(ctx: PageContext) {
         <Card>
           <div className="p-card-head">
             <div>
-              <h2>Today at a glance</h2>
+              <h2>{dict.overview.todayAtGlance}</h2>
             </div>
             <Button variant="quiet" onClick={() => go("attendance")}>
-              All attendance <Icon name="arrow" size={15} />
+              {dict.overview.allAttendance} <Icon name="arrow" size={15} />
             </Button>
           </div>
           <Table
@@ -197,10 +201,10 @@ export function Overview(ctx: PageContext) {
                 event_time: status?.event_time,
               };
             })}
-            columns={[
+              columns={[
               {
                 key: "full_name",
-                title: "Child",
+                title: dict.overview.childColTitle,
                 render: (r) => (
                   <Person
                     name={r.full_name}
@@ -210,7 +214,7 @@ export function Overview(ctx: PageContext) {
               },
               {
                 key: "parentName",
-                title: "Parent / Guardian",
+                title: dict.overview.parentGuardianCol,
                 render: (r) => r.parentName ? (
                   <div>
                     <strong style={{ fontSize: "13px" }}>{r.parentName}</strong>{" "}
@@ -221,34 +225,34 @@ export function Overview(ctx: PageContext) {
               },
               {
                 key: "event_type",
-                title: "Status",
+                title: dict.overview.statusCol,
                 render: (r) => {
-                  if (r.event_type === "checkin") return <Badge value="At daycare" tone="green" />;
-                  if (r.event_type === "checkout") return <Badge value={r.collectedBy ? `✓ Picked up by ${r.collectedBy}` : "✓ Checked out"} tone="blue" />;
-                  if (r.event_type === "absent") return <Badge value="Absent" tone="gold" />;
-                  return <Badge value="Not marked" tone="quiet" />;
+                  if (r.event_type === "checkin") return <Badge value={dict.overview.atDaycareStatus} tone="green" />;
+                  if (r.event_type === "checkout") return <Badge value={r.collectedBy ? `✓ ${dict.desk.pickedUp} ${r.collectedBy}` : `✓ ${dict.overview.checkoutBtn}`} tone="blue" />;
+                  if (r.event_type === "absent") return <Badge value={dict.overview.absentStatus} tone="gold" />;
+                  return <Badge value={dict.overview.notMarkedStatus} tone="quiet" />;
                 },
               },
               {
                 key: "event_time",
-                title: "Time",
+                title: dict.overview.timeCol,
                 render: (r) => r.event_time ? localTime(r.event_time) : "—",
               },
               {
                 key: "actions",
-                title: "Front Desk Action",
+                title: dict.overview.frontDeskActionCol,
                 render: (r) => (
                   <div className="p-row-actions">
                     {r.event_type === "not_marked" ? (
                       (allowedAttendance(data.duties, actor, r)) ? (
-                        <Button variant="secondary small" onClick={() => open("checkin", r)}>Check in</Button>
+                        <Button variant="secondary small" onClick={() => open("checkin", r)}>{dict.overview.checkIn}</Button>
                       ) : null
                     ) : r.event_type === "checkin" ? (
                       (allowedPickup(data.duties, actor, r)) ? (
-                        <Button variant="secondary small" onClick={() => open("pickup", r)}>Verify & Checkout</Button>
+                        <Button variant="secondary small" onClick={() => open("pickup", r)}>{dict.overview.verifyCheckout}</Button>
                       ) : null
                     ) : (
-                      <Button variant="quiet" onClick={() => open("child-profile", r)}>Profile</Button>
+                      <Button variant="quiet" onClick={() => open("child-profile", r)}>{dict.overview.profileBtn}</Button>
                     )}
                   </div>
                 ),
@@ -259,11 +263,11 @@ export function Overview(ctx: PageContext) {
         <Card>
           <div className="p-card-head">
             <div>
-              <h2>Our groups</h2>
-              <p>Daily report completion</p>
+              <h2>{dict.overview.ourGroups}</h2>
+              <p>{dict.overview.reportCompletion}</p>
             </div>
             <Button variant="quiet" onClick={() => go("groups")}>
-              View all
+              {dict.overview.viewAll}
             </Button>
           </div>
           {data.groups.map((g) => {
@@ -273,7 +277,7 @@ export function Overview(ctx: PageContext) {
                 <div>
                   <strong>{g.name}</strong>
                   <small>
-                    {s.submitted}/{s.total} reports
+                    {s.submitted}/{s.total} {dict.overview.reportsSubmittedCol}
                   </small>
                 </div>
                 <div className="p-progress">
@@ -287,7 +291,7 @@ export function Overview(ctx: PageContext) {
             );
           })}
           <div className="p-notice" style={{ marginTop: 26, marginBottom: 0 }}>
-            Every update helps a family feel a little closer.
+            {dict.overview.everyUpdateNote}
           </div>
         </Card>
       </div>
@@ -295,11 +299,11 @@ export function Overview(ctx: PageContext) {
       <Card className="p-families-card">
         <div className="p-card-head">
           <div>
-            <h2>Families & children from parent registration</h2>
-            <p>Live parent accounts, child enrollment, groups, allergies, and daily check-in / check-out status</p>
+            <h2>{dict.overview.familiesAndChildren}</h2>
+            <p>{dict.overview.familiesDesc}</p>
           </div>
           <Button variant="quiet" onClick={() => go("children")}>
-            View full registry <Icon name="arrow" size={15} />
+            {dict.overview.viewFullRegistry} <Icon name="arrow" size={15} />
           </Button>
         </div>
         <Table
@@ -307,13 +311,13 @@ export function Overview(ctx: PageContext) {
           rows={data.children.map((c) => {
             const guardian = data.guardians.find((g) => g.child_id === c.id);
             const parentUser = guardian ? data.users.find((u) => u.id === guardian.user_id) : null;
-            const parentName = c.parent_name || parentUser?.name || "Unlinked";
+            const parentName = c.parent_name || parentUser?.name || dict.portal.pages.unlinked;
             const parentEmail = c.parent_email || parentUser?.email || "—";
-            const relationship = c.parent_relationship || guardian?.relationship || "Parent";
+            const relationship = c.parent_relationship || guardian?.relationship || dict.common.relationships.parent;
             const allergies = (c.care_instructions || []).filter((ci: any) => ["allergy", "dietary", "medical_note"].includes(ci.category));
             const allergyText = allergies.length > 0
               ? allergies.map((a: any) => `${label(a.category)}: ${a.instruction_text}`).join(", ")
-              : "No care alerts recorded";
+              : dict.overview.noCareAlertsRecorded;
             const att = m.rows.find((mr) => mr.child.id === c.id);
             const event_type = att?.status?.event_type || "not_marked";
             const event_time = att?.status?.event_time;
@@ -333,17 +337,17 @@ export function Overview(ctx: PageContext) {
           columns={[
             {
               key: "full_name",
-              title: "Child Name",
+              title: dict.overview.childNameCol,
               render: (r) => (
                 <Person
                   name={r.full_name}
-                  sub={`DOB: ${dayOf(r.dob)} · ${groupName(data, r.group_id)}`}
+                  sub={`${dict.portal.pages.dobPrefix} ${dayOf(r.dob)} · ${groupName(data, r.group_id)}`}
                 />
               ),
             },
             {
               key: "parentDisplay",
-              title: "Parent / Guardian",
+              title: dict.overview.parentGuardianCol,
               render: (r) => (
                 <div>
                   <strong style={{ fontSize: "13px" }}>{r.parentDisplay}</strong>
@@ -353,40 +357,40 @@ export function Overview(ctx: PageContext) {
             },
             {
               key: "allergyText",
-              title: "Allergies & Dietary",
+              title: dict.overview.allergyDietaryCol,
               render: (r) => (
                 <CareAlertsCell
                   instructions={r.care_instructions}
-                  emptyLabel="No care alerts"
+                  emptyLabel={dict.overview.noCareAlerts}
                 />
               ),
             },
             {
               key: "event_type",
-              title: "Today's Attendance",
+              title: dict.overview.todayAttendanceCol,
               render: (r) => {
-                if (r.event_type === "checkin") return <Badge value="At daycare" tone="green" />;
-                if (r.event_type === "checkout") return <Badge value={r.collectedBy ? `✓ Picked up by ${r.collectedBy}` : "✓ Checked out"} tone="blue" />;
-                if (r.event_type === "absent") return <Badge value="Absent" tone="gold" />;
-                return <Badge value="Not marked" tone="quiet" />;
+                if (r.event_type === "checkin") return <Badge value={dict.overview.atDaycareStatus} tone="green" />;
+                if (r.event_type === "checkout") return <Badge value={r.collectedBy ? `✓ ${dict.desk.pickedUp} ${r.collectedBy}` : `✓ ${dict.overview.checkoutBtn}`} tone="blue" />;
+                if (r.event_type === "absent") return <Badge value={dict.overview.absentStatus} tone="gold" />;
+                return <Badge value={dict.overview.notMarkedStatus} tone="quiet" />;
               },
             },
             {
               key: "actions",
-              title: "Actions",
+              title: dict.overview.actionsCol,
               render: (r) => (
                 <div className="p-row-actions">
                   {r.event_type === "not_marked" ? (
                     (allowedAttendance(data.duties, actor, r)) ? (
-                      <Button variant="secondary small" onClick={() => open("checkin", r)}>Check in</Button>
+                      <Button variant="secondary small" onClick={() => open("checkin", r)}>{dict.overview.checkIn}</Button>
                     ) : null
                   ) : r.event_type === "checkin" ? (
                     (allowedPickup(data.duties, actor, r)) ? (
-                      <Button variant="secondary small" onClick={() => open("pickup", r)}>Checkout</Button>
+                      <Button variant="secondary small" onClick={() => open("pickup", r)}>{dict.overview.checkoutBtn}</Button>
                     ) : null
                   ) : null}
                   <Button variant="quiet" onClick={() => open("child-profile", r)}>
-                    Profile
+                    {dict.overview.profileBtn}
                   </Button>
                 </div>
               ),
@@ -399,10 +403,10 @@ export function Overview(ctx: PageContext) {
         <Card>
           <div className="p-card-head">
             <div>
-              <h2>Front-desk coverage</h2>
+              <h2>{dict.overview.frontDeskCoverage}</h2>
             </div>
             <Button variant="quiet" onClick={() => go("front-desk")}>
-              Manage duties <Icon name="arrow" size={15} />
+              {dict.overview.manageDuties} <Icon name="arrow" size={15} />
             </Button>
           </div>
           {data.duties.filter((d) => localDay(d.starts_at) === date).length ? (
@@ -420,16 +424,16 @@ export function Overview(ctx: PageContext) {
               ))
           ) : (
             <Empty
-              title="No desk coverage"
-              text="Assign a caregiver for this day."
+              title={dict.overview.noDeskCoverage}
+              text={dict.overview.assignCaregiverDay}
             />
           )}
         </Card>
         <Card>
           <div className="p-card-head">
-            <h2>Coming up</h2>
+            <h2>{dict.overview.comingUp}</h2>
             <Button variant="quiet" onClick={() => go("events")}>
-              Calendar
+              {dict.overview.calendarBtn}
             </Button>
           </div>
           {data.events
@@ -438,7 +442,7 @@ export function Overview(ctx: PageContext) {
             .map((e) => (
               <div className="p-event" key={e.id}>
                 <div className="p-date-tile">
-                  {new Date(e.event_date).toLocaleDateString("en", {
+                  {new Date(e.event_date).toLocaleDateString(locale === "am" ? "am-ET" : "en", {
                     month: "short",
                   })}
                   <b>{Number(dayOf(e.event_date).slice(-2))}</b>
@@ -447,7 +451,7 @@ export function Overview(ctx: PageContext) {
                   <h3>{e.title}</h3>
                   <p>
                     {label(e.event_type)} ·{" "}
-                    {e.event_time?.slice(0, 5) || "All day"}
+                    {e.event_time?.slice(0, 5) || dict.overview.allDay}
                   </p>
                 </div>
               </div>
@@ -458,6 +462,7 @@ export function Overview(ctx: PageContext) {
   );
 }
 export function Analytics({ data, date }: PageContext) {
+  const { dict } = useLanguage();
   const [days, setDays] = useState(7);
   const [group, setGroup] = useState("");
   const m = metrics(data, date, group);
@@ -486,16 +491,16 @@ export function Analytics({ data, date }: PageContext) {
               aria-pressed={days === n}
               onClick={() => setDays(n)}
             >
-              Last {n} days
+              {interpolate(dict.overview.lastNDays, { n })}
             </button>
           ))}
         </div>
         <select
-          aria-label="Analytics group"
+          aria-label={dict.overview.allGroupsOption}
           value={group}
           onChange={(e) => setGroup(e.target.value)}
         >
-          <option value="">All groups</option>
+          <option value="">{dict.overview.allGroupsOption}</option>
           {data.groups.map((g) => (
             <option key={g.id} value={g.id}>
               {g.name}
@@ -505,38 +510,38 @@ export function Analytics({ data, date }: PageContext) {
       </div>
       <div className="p-grid stats">
         <Stat
-          title="Child attendance days"
+          title={dict.overview.childAttendDays}
           value={attendanceDays}
-          note={`${days} calendar days · unique child/day`}
+          note={interpolate(dict.overview.nCalDaysNote, { n: days })}
           icon="calendar"
           tint="#eff3e8"
         />
         <Stat
-          title="Reports recorded"
+          title={dict.overview.reportsRecorded}
           value={submitted}
-          note="Within selected group and date range"
+          note={dict.overview.withinGroupRange}
           icon="file"
           tint="#efedf6"
         />
         {data.daycare?.features?.shop || data.orders.length > 0 ? (
           <Stat
-            title="Paid order value"
+            title={dict.overview.paidOrderValue}
             value={money(paid.reduce((n, o) => n + Number(o.total), 0))}
-            note="Center-wide · by order creation date"
+            note={dict.overview.centerWideNote}
             icon="store"
             tint="#faf0df"
           />
         ) : (
           <Stat
-            title="Active classrooms"
+            title={dict.overview.activeClassrooms}
             value={data.groups.length}
-            note={`${m.total} enrolled ${m.total === 1 ? "child" : "children"} · ${data.daycare?.package_name || "Standard"}`}
+            note={`${m.total} ${m.total === 1 ? dict.overview.activeChild : dict.overview.activeChildren} · ${data.daycare?.package_name || dict.portal.pages.standardPlan}`}
             icon="child"
             tint="#faf0df"
           />
         )}
         <Stat
-          title="Parent updates pending"
+          title={dict.overview.parentUpdatesPending}
           value={
             data.health.filter(
               (h) =>
@@ -545,7 +550,7 @@ export function Analytics({ data, date }: PageContext) {
                 dates.includes(localDay(h.recorded_at)),
             ).length
           }
-          note="Health records in selected range"
+          note={dict.overview.healthRecordsRange}
           icon="heart"
           tint="#f8eae7"
         />
@@ -554,33 +559,32 @@ export function Analytics({ data, date }: PageContext) {
         <Card>
           <div className="p-card-head">
             <div>
-              <h2>Attendance trend</h2>
+              <h2>{dict.overview.attendanceTrend}</h2>
               <p>
-                {addDays(date, 1 - days)} through {date}
+                {addDays(date, 1 - days)} {dict.overview.throughDate} {date}
               </p>
             </div>
             <span className="p-header-meta">
-              {m.total} active {m.total === 1 ? "child" : "children"}
+              {m.total} {m.total === 1 ? dict.overview.activeChild : dict.overview.activeChildren}
             </span>
           </div>
           <AttendanceChart data={data} date={date} days={days} group={group} />
           <p className="p-kpi-note">
-            Current active enrollment is used for group membership. This chart
-            shows recorded attendance, not a forecast.
+            {dict.overview.enrollmentNote}
           </p>
         </Card>
         <Card>
-          <h2>Selected-day attendance</h2>
+          <h2>{dict.overview.selectedDayAttendance}</h2>
           {[
-            { n: m.present, l: "At daycare", c: "#8eae92" },
-            { n: m.collected, l: "Collected", c: "#b6c9d2" },
-            { n: m.absent, l: "Absent", c: "#e5b49e" },
-            { n: m.pending, l: "Not marked", c: "#e7d29d" },
+            { n: m.present, l: dict.overview.atDaycareStatus, c: "#8eae92" },
+            { n: m.collected, l: dict.overview.collected, c: "#b6c9d2" },
+            { n: m.absent, l: dict.overview.absentStatus, c: "#e5b49e" },
+            { n: m.pending, l: dict.overview.notMarkedStatus, c: "#e7d29d" },
           ].map((s) => (
             <div className="p-group-row" key={s.l}>
               <div>
                 <strong>{s.l}</strong>
-                <small>{s.n} children</small>
+                <small>{s.n} {dict.overview.children}</small>
               </div>
               <div className="p-progress">
                 <span
@@ -597,8 +601,8 @@ export function Analytics({ data, date }: PageContext) {
       <Card>
         <div className="p-card-head">
           <div>
-            <h2>Caregiver reporting</h2>
-            <p>Selected-day completion by assigned active children</p>
+            <h2>{dict.overview.caregiverReporting}</h2>
+            <p>{dict.overview.selectedDayCompletion}</p>
           </div>
         </div>
         <Table
@@ -623,17 +627,17 @@ export function Analytics({ data, date }: PageContext) {
           columns={[
             {
               key: "name",
-              title: "Caregiver",
+              title: dict.overview.caregiverCol,
               render: (r) => <Person name={r.name} />,
             },
-            { key: "assigned", title: "Assigned children" },
-            { key: "submitted", title: "Reports submitted" },
+            { key: "assigned", title: dict.overview.assignedChildrenCol },
+            { key: "submitted", title: dict.overview.reportsSubmittedCol },
             {
               key: "missing",
-              title: "Remaining",
+              title: dict.overview.remainingCol,
               render: (r) => (
                 <span className={r.missing ? "p-text-warn" : "p-text-ok"}>
-                  {r.missing === 0 ? "Complete" : `${r.missing} remaining`}
+                  {r.missing === 0 ? dict.overview.complete : `${r.missing} ${dict.overview.remainingSuffix}`}
                 </span>
               ),
             },
@@ -644,6 +648,7 @@ export function Analytics({ data, date }: PageContext) {
   );
 }
 export function Caregivers(ctx: PageContext) {
+  const { dict } = useLanguage();
   const { data, query, open } = ctx;
   const [status, setStatus] = useState("");
   const caregivers = data.users.filter((u) => u.role === "caregiver");
@@ -655,24 +660,24 @@ export function Caregivers(ctx: PageContext) {
     <Card>
       <div className="p-card-head">
         <div>
-          <h2>Caregivers & Staff Members</h2>
+          <h2>{dict.portal.nav.staff}</h2>
           <p>
-            {rows.length} professional educators and caregivers supporting child development
+            {rows.length} · {dict.portal.topbar.caregiverRole}
           </p>
         </div>
         <Button icon="plus" onClick={() => open("caregiver", { id: 0, role: "caregiver" })}>
-          Register Caregiver
+          + {dict.portal.topbar.caregiverRole}
         </Button>
       </div>
       <div className="p-filters">
         <select
-          aria-label="Caregiver status"
+          aria-label={dict.portal.pages.caregiverStatusAria}
           value={status}
           onChange={(e) => setStatus(e.target.value)}
         >
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
+          <option value="">{dict.common.all}</option>
+          <option value="active">{dict.common.status.active}</option>
+          <option value="inactive">{dict.common.status.inactive}</option>
         </select>
       </div>
       <Table
@@ -680,21 +685,21 @@ export function Caregivers(ctx: PageContext) {
         columns={[
           {
             key: "name",
-            title: "Staff Member",
+            title: dict.portal.topbar.caregiverRole,
             render: (r) => (
               <Person
                 name={r.name}
                 photo={r.photo_url}
-                sub={r.email + (r.phone ? " · Tel: " + r.phone : "")}
+                sub={r.email + (r.phone ? " · " + r.phone : "")}
               />
             ),
           },
           {
             key: "title",
-            title: "Role & Shift",
+            title: dict.portal.pages.roleShiftCol,
             render: (r) => (
               <div>
-                <strong style={{ fontSize: "13px", color: "var(--navy)" }}>{r.title || "Caregiver / Educator"}</strong>
+                <strong style={{ fontSize: "13px", color: "var(--navy)" }}>{r.title || dict.portal.topbar.caregiverRole}</strong>
                 {r.shift && (
                   <div style={{ fontSize: "11px", color: "#6B7280", marginTop: "2px", display: "flex", alignItems: "center", gap: 4 }}>
                     <Icon name="clock" size={12} /> {r.shift}
@@ -705,7 +710,7 @@ export function Caregivers(ctx: PageContext) {
           },
           {
             key: "qualifications",
-            title: "CV & Credentials",
+            title: dict.portal.staffQualificationsLabel,
             render: (r) => {
               if (!r.qualifications) return <span style={{ color: "#9CA3AF" }}>—</span>;
               const val = String(r.qualifications);
@@ -714,7 +719,7 @@ export function Caregivers(ctx: PageContext) {
                 const isPdf = /^data:application\/pdf/i.test(val) || /\.pdf($|\?)/i.test(val);
                 return (
                   <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <Badge value={isPdf ? "PDF Attached" : "Document Attached"} tone="green" />
+                    <Badge value={isPdf ? "PDF" : dict.common.done} tone="green" />
                     <Button
                       variant="quiet small"
                       onClick={() =>
@@ -724,7 +729,7 @@ export function Caregivers(ctx: PageContext) {
                         )
                       }
                     >
-                      View
+                      {dict.common.viewAll}
                     </Button>
                   </div>
                 );
@@ -738,7 +743,7 @@ export function Caregivers(ctx: PageContext) {
           },
           {
             key: "linked",
-            title: "Assigned Children",
+            title: dict.portal.pages.assignedChildrenCol,
             render: (r) => {
               const assigned = data.children.filter((c) => c.caregiver_id === r.id && c.enrollment_status === "active");
               const count = assigned.length;
@@ -752,11 +757,11 @@ export function Caregivers(ctx: PageContext) {
                     }}
                   >
                     {count > 0
-                      ? `${count} ${count === 1 ? "child" : "children"}`
-                      : "None"}
+                      ? interpolate(count === 1 ? dict.portal.pages.nChildOrChildren : dict.portal.pages.nChildren, { n: count })
+                      : dict.portal.pages.noneAssigned}
                   </span>
                   <Button variant="quiet small" onClick={() => open("assign-caregiver", r)}>
-                    Assign
+                    {dict.portal.pages.assignBtn}
                   </Button>
                 </div>
               );
@@ -764,7 +769,7 @@ export function Caregivers(ctx: PageContext) {
           },
           {
             key: "emergency_contact",
-            title: "Staff Emergency Contact",
+            title: dict.portal.pages.staffEmergencyCol,
             render: (r) =>
               r.emergency_contact ? (
                 <span style={{ fontSize: "12px", color: "#4B5563", display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -776,22 +781,22 @@ export function Caregivers(ctx: PageContext) {
           },
           {
             key: "status",
-            title: "Account",
+            title: dict.portal.pages.accountCol,
             render: (r) => <Badge value={r.status} />,
           },
           {
             key: "actions",
-            title: "Actions",
+            title: dict.portal.pages.actionsCol,
             render: (r) => (
               <div className="p-row-actions">
                 <Button variant="secondary small" onClick={() => open("assign-caregiver", r)}>
-                  Assign Students
+                  {dict.portal.pages.assignStudents}
                 </Button>
                 <Button variant="quiet" onClick={() => open("caregiver", r)}>
-                  Edit Profile
+                  {dict.portal.pages.editProfile}
                 </Button>
                 <Button variant="quiet" onClick={() => open("user-status", r)}>
-                  {r.status === "active" ? "Deactivate" : "Activate"}
+                  {r.status === "active" ? dict.portal.pages.deactivate : dict.portal.pages.activate}
                 </Button>
               </div>
             ),
@@ -804,6 +809,7 @@ export function Caregivers(ctx: PageContext) {
 export const Registry = Caregivers;
 
 export function Children(ctx: PageContext & { initialGroup?: string }) {
+  const { dict } = useLanguage();
   const { data, query, open, go } = ctx;
   const [requestedGroup, setGroup] = useState(ctx.initialGroup || "");
   const group = data.groups.some((entry) => String(entry.id) === requestedGroup) ? requestedGroup : "";
@@ -817,8 +823,8 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
         <Card className="p-guardian-requests">
           <div className="p-card-head">
             <div>
-              <h2 style={{ fontSize: 16 }}>Pending pickup requests ({pendingRequests.length})</h2>
-              <p>Verify each contact’s identity before approving pickup.</p>
+              <h2 style={{ fontSize: 16 }}>{interpolate(dict.portal.pages.pendingPickupRequestsCount, { n: pendingRequests.length })}</h2>
+              <p>{dict.portal.pages.verifyPickupContactDesc}</p>
             </div>
           </div>
           <Table
@@ -827,25 +833,25 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
             columns={[
               {
                 key: "child",
-                title: "Child",
-                render: (r) => <Person name={childName(data, r.child_id)} sub={`Child ID: ${r.child_id}`} />,
+                title: dict.overview.childColTitle,
+                render: (r) => <Person name={childName(data, r.child_id)} sub={`${dict.portal.pages.childIdPrefix} ${r.child_id}`} />,
               },
               {
                 key: "name",
-                title: "Requested contact",
+                title: dict.portal.pages.requestedContactCol,
                 render: (r) => <Person name={r.name} sub={`${r.relationship} · ${r.phone}`} />,
               },
               {
                 key: "status",
-                title: "Review status",
-                render: () => <Badge value="Pending review" tone="gold" />,
+                title: dict.portal.pages.reviewStatusCol,
+                render: () => <Badge value={dict.portal.pages.pendingReviewBadge} tone="gold" />,
               },
               {
                 key: "actions",
-                title: "Action",
+                title: dict.portal.pages.actionsCol,
                 render: (r) => (
                   <Button variant="secondary small" onClick={() => open("guardian-request-review", r)}>
-                    Review request
+                    {dict.portal.pages.reviewRequestBtn}
                   </Button>
                 ),
               },
@@ -856,28 +862,28 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
       <Card>
         <div className="p-card-head">
         <div>
-          <h2>Children & Families</h2>
+          <h2>{dict.portal.pages.childrenFamiliesTitle}</h2>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           {!activeCaregiverIds.size ? (
-            <Button icon="people" onClick={() => go("caregivers")}>Add caregiver first</Button>
+            <Button icon="people" onClick={() => go("caregivers")}>{dict.portal.pages.addCaregiverFirstBtn}</Button>
           ) : !hasConfiguredClassroom ? (
-            <Button icon="leaf" onClick={() => go("groups")}>Create classroom first</Button>
+            <Button icon="leaf" onClick={() => go("groups")}>{dict.portal.pages.createClassroomFirstBtn}</Button>
           ) : (
             <>
-              <Button icon="plus" onClick={() => open("family")}>Enroll New Family</Button>
-              <Button variant="secondary" onClick={() => open("child")}>Add Sibling / Child</Button>
+              <Button icon="plus" onClick={() => open("family")}>{dict.portal.pages.enrollFamilyBtn}</Button>
+              <Button variant="secondary" onClick={() => open("child")}>{dict.portal.pages.addSiblingChildBtn}</Button>
             </>
           )}
         </div>
       </div>
       <div className="p-filters">
         <select
-          aria-label="Child group"
+          aria-label={dict.portal.pages.childGroupAria}
           value={group}
           onChange={(e) => setGroup(e.target.value)}
         >
-          <option value="">All groups</option>
+          <option value="">{dict.overview.allGroupsOption}</option>
           {data.groups.map((g) => (
             <option key={g.id} value={g.id}>
               {g.name}
@@ -885,13 +891,13 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
           ))}
         </select>
         <select
-          aria-label="Enrollment status"
+          aria-label={dict.portal.pages.enrollmentStatusAria}
           value={status}
           onChange={(e) => setStatus(e.target.value)}
         >
-          <option value="">All enrollment</option>
+          <option value="">{dict.portal.pages.allEnrollmentOption}</option>
           {["active", "waitlist", "inactive"].map((s) => (
-            <option key={s}>{s}</option>
+            <option key={s} value={s}>{label(s)}</option>
           ))}
         </select>
       </div>
@@ -907,19 +913,19 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
         columns={[
           {
             key: "full_name",
-            title: "Child",
+            title: dict.overview.childColTitle,
             render: (r) => (
-              <Person name={r.full_name} sub={"Born " + dayOf(r.dob)} />
+              <Person name={r.full_name} sub={`${dict.portal.pages.bornPrefix} ${dayOf(r.dob)}`} />
             ),
           },
           {
             key: "group_id",
-            title: "Group",
+            title: dict.portal.pages.groupCol,
             render: (r) => groupName(data, r.group_id),
           },
           {
             key: "parent_name",
-            title: "Parent / Guardian",
+            title: dict.portal.pages.parentGuardianCol,
             render: (r) => {
               const guardian = data.guardians.find((g) => g.child_id === r.id);
               const parentUser = guardian ? data.users.find((u) => u.id === guardian.user_id) : null;
@@ -927,7 +933,7 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
               const email = r.parent_email || parentUser?.email;
               const rel = r.parent_relationship || guardian?.relationship;
               const phone = r.parent_phone || parentUser?.phone || (r.emergency_contacts && r.emergency_contacts[0]?.phone);
-              if (!name) return <span style={{ color: "#9CA3AF" }}>Unlinked</span>;
+              if (!name) return <span style={{ color: "#9CA3AF" }}>{dict.portal.pages.unlinked}</span>;
               return (
                 <div>
                   <div style={{ fontWeight: 600, fontSize: "13px" }}>{name} {rel ? `(${rel})` : ""}</div>
@@ -943,26 +949,26 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
           },
           {
             key: "care_instructions",
-            title: "Allergies & Care",
+            title: dict.portal.pages.allergyDietaryCol,
             render: (r) => (
               <CareAlertsCell
                 instructions={r.care_instructions}
-                emptyLabel="No care alerts recorded"
+                emptyLabel={dict.portal.pages.noCareAlertsRecorded}
               />
             ),
           },
           {
             key: "caregiver_id",
-            title: "Caregiver",
+            title: dict.portal.pages.caregiverCol,
             render: (r) => {
               const name = userName(data, r.caregiver_id);
               return (
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <span style={{ fontSize: "13px", fontWeight: name ? 600 : 400, color: name ? "var(--navy)" : "#9CA3AF" }}>
-                    {name || "Unassigned"}
+                    {name || dict.portal.pages.unassigned}
                   </span>
                   <Button variant="quiet small" onClick={() => open("assign-child-caregiver", r)}>
-                    Edit
+                    {dict.portal.pages.editBtn}
                   </Button>
                 </div>
               );
@@ -970,23 +976,23 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
           },
           {
             key: "enrollment_status",
-            title: "Enrollment",
+            title: dict.portal.pages.enrollmentCol,
             render: (r) => <Badge value={r.enrollment_status} />,
           },
           {
             key: "actions",
-            title: "Manage",
+            title: dict.portal.pages.manageCol,
             render: (r) => (
               <div className="p-row-actions">
-                <Button variant="quiet" onClick={() => open("child-profile", r)}>Profile</Button>
+                <Button variant="quiet" onClick={() => open("child-profile", r)}>{dict.overview.profileBtn}</Button>
                 <Button variant="secondary small" onClick={() => open("assign-child-caregiver", r)}>
-                  Caregiver
+                  {dict.portal.pages.caregiverCol}
                 </Button>
                 <Button variant="quiet" onClick={() => open("child", r)}>
-                  Edit
+                  {dict.portal.pages.editBtn}
                 </Button>
                 <Button variant="quiet" onClick={() => open("guardian", r)}>
-                  Link guardian
+                  {dict.portal.pages.linkGuardianBtn}
                 </Button>
               </div>
             ),
@@ -998,6 +1004,7 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
   );
 }
 export function Groups(ctx: PageContext) {
+  const { dict } = useLanguage();
   const { data, query, open, date, go } = ctx;
   const activeCaregivers = data.users.filter((user) => user.role === "caregiver" && user.status === "active");
   return (
@@ -1008,11 +1015,11 @@ export function Groups(ctx: PageContext) {
       >
         {activeCaregivers.length ? (
           <Button icon="plus" onClick={() => open("group")}>
-            Create classroom
+            {dict.portal.pages.createClassroomBtn}
           </Button>
         ) : (
           <Button icon="people" onClick={() => go("caregivers")}>
-            Add caregiver first
+            {dict.portal.pages.addCaregiverFirstBtn}
           </Button>
         )}
       </div>
@@ -1026,7 +1033,7 @@ export function Groups(ctx: PageContext) {
                   <Icon name="leaf" />
                 </span>
                 <Button variant="quiet" onClick={() => open("group", g)}>
-                  Edit classroom
+                  {dict.portal.pages.editClassroomBtn}
                 </Button>
               </div>
               <h2>{g.name}</h2>
@@ -1034,27 +1041,27 @@ export function Groups(ctx: PageContext) {
                 {g.description}
               </p>}
               <div className="p-classroom-assignment">
-                <small>Lead caregiver</small>
+                <small>{dict.portal.pages.leadCaregiverLabel}</small>
                 <div className="p-classroom-assignment-row">
-                  <strong>{g.lead_caregiver_name || userName(data, g.lead_caregiver_id) || "Not assigned"}</strong>
+                  <strong>{g.lead_caregiver_name || userName(data, g.lead_caregiver_id) || dict.portal.pages.notAssigned}</strong>
                   <Button variant="quiet small" onClick={() => open("assign-group-caregiver", g)}>
-                    Assign caregiver
+                    {dict.portal.pages.assignCaregiverBtn}
                   </Button>
                 </div>
               </div>
               <div className="p-detail-grid">
                 <div>
-                  <small>Active children</small>
+                  <small>{dict.portal.pages.activeChildrenLabel}</small>
                   <strong>{m.total}</strong>
                 </div>
                 <div>
-                  <small>At daycare</small>
+                  <small>{dict.overview.atDaycareStatus}</small>
                   <strong>{m.present}</strong>
                 </div>
               </div>
               <div className="p-group-row">
                 <div>
-                  <small>Daily reports</small>
+                  <small>{dict.portal.pages.dailyReportsLabel}</small>
                   <small>
                     {m.submitted}/{m.total}
                   </small>
@@ -1069,7 +1076,7 @@ export function Groups(ctx: PageContext) {
               </div>
               <div className="p-classroom-actions">
                 <Button variant="secondary" onClick={() => ctx.go("children", `classroom-${g.id}`)}>
-                  Manage roster
+                  {dict.portal.pages.manageRosterBtn}
                 </Button>
               </div>
             </Card>
@@ -1080,13 +1087,14 @@ export function Groups(ctx: PageContext) {
   );
 }
 export function Duties(ctx: PageContext) {
+  const { dict } = useLanguage();
   const { data, date, query, open } = ctx;
   return (
     <Card>
       <div className="p-card-head">
-        <h2>Duties</h2>
+        <h2>{dict.portal.pages.dutiesTitle}</h2>
         <Button icon="plus" onClick={() => open("duty")}>
-          Assign duty
+          {dict.portal.pages.assignDutyBtn}
         </Button>
       </div>
       <Table
@@ -1099,47 +1107,47 @@ export function Duties(ctx: PageContext) {
         columns={[
           {
             key: "name",
-            title: "Staff member",
+            title: dict.portal.pages.staffMemberCol,
             render: (r) => <Person name={r.name} />,
           },
           {
             key: "starts_at",
-            title: "Shift · Addis Ababa",
+            title: dict.portal.pages.shiftAddisCol,
             render: (r) =>
               `${localTime(r.starts_at)} – ${localTime(r.ends_at)}`,
           },
           {
             key: "group_id",
-            title: "Scope",
+            title: dict.portal.pages.scopeCol,
             render: (r) =>
-              r.group_id ? groupName(data, r.group_id) : "All groups",
+              r.group_id ? groupName(data, r.group_id) : dict.overview.allGroupsOption,
           },
           {
             key: "capabilities",
-            title: "Responsibilities",
+            title: dict.portal.pages.responsibilitiesCol,
             render: (r) =>
               [
-                r.can_attendance ? "Attendance" : "",
-                r.can_pickup ? "Pickup" : "",
+                r.can_attendance ? dict.portal.pages.attendanceLabel : "",
+                r.can_pickup ? dict.portal.pages.pickupLabel : "",
               ]
                 .filter(Boolean)
                 .join(" + "),
           },
           {
             key: "status",
-            title: "Status",
+            title: dict.overview.statusCol,
             render: (r) => <Badge value={dutyState(r)} />,
           },
           {
             key: "actions",
-            title: "Actions",
+            title: dict.portal.pages.actionsCol,
             render: (r) => (
               <Button
                 variant="quiet"
                 disabled={r.status === "revoked"}
                 onClick={() => open("revoke-duty", r)}
               >
-                Revoke
+                {dict.portal.pages.revokeBtn}
               </Button>
             ),
           },
@@ -1149,6 +1157,7 @@ export function Duties(ctx: PageContext) {
   );
 }
 export function Attendance(ctx: PageContext) {
+  const { dict } = useLanguage();
   const { data, date, query, open, staff, actor } = ctx;
   const [status, setStatus] = useState("");
   const m = metrics(data, date);
@@ -1157,49 +1166,48 @@ export function Attendance(ctx: PageContext) {
     <>
       <div className="p-grid stats">
         <Stat
-          title="At daycare"
+          title={dict.overview.atDaycareStatus}
           value={m.present}
-          note="Children currently checked in"
+          note={dict.portal.pages.childrenCheckedInNote}
           icon="child"
           tint="#eff3e8"
         />
         <Stat
-          title="Collected"
+          title={dict.overview.collected}
           value={m.collected}
-          note="Completed check-outs"
+          note={dict.portal.pages.completedCheckoutsNote}
           icon="shield"
           tint="#eaf2f4"
         />
         <Stat
-          title="Absent"
+          title={dict.overview.absentStatus}
           value={m.absent}
-          note="Recorded for selected day"
+          note={dict.portal.pages.recordedSelectedDayNote}
           icon="calendar"
           tint="#faf0df"
         />
         <Stat
-          title="Not marked"
+          title={dict.overview.notMarkedStatus}
           value={m.pending}
-          note="Awaiting attendance"
+          note={dict.portal.pages.awaitingAttendanceNote}
           icon="clock"
           tint="#efedf6"
         />
       </div>
       {staff && (
         <div className="p-notice">
-          Your assigned groups only. Shift permissions are rechecked on every
-          action.
+          {dict.portal.pages.assignedGroupsOnlyNotice}
         </div>
       )}
       <Card>
         <div className="p-card-head">
-          <h2>{staff ? "Your front desk" : "Daily attendance"}</h2>
+          <h2>{staff ? dict.portal.pages.yourFrontDeskTitle : dict.portal.pages.dailyAttendanceTitle}</h2>
           <select
-            aria-label="Attendance status"
+            aria-label={dict.portal.pages.attendanceStatusAria}
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="">All statuses</option>
+            <option value="">{dict.portal.pages.allStatusesOption}</option>
             {["checkin", "checkout", "absent", "not_marked"].map((s) => (
               <option key={s} value={s}>
                 {label(s)}
@@ -1215,7 +1223,7 @@ export function Attendance(ctx: PageContext) {
                 const parentUser = guardian ? data.users.find((u) => u.id === guardian.user_id) : null;
                 const parentName = child.parent_name || parentUser?.name;
                 const parentEmail = child.parent_email || parentUser?.email;
-                const parentRel = child.parent_relationship || guardian?.relationship || "Parent";
+                const parentRel = child.parent_relationship || guardian?.relationship || dict.common.relationships.parent;
                 const verification = data.verifications.find((v) => v.child_id === child.id && (status?.event_type === "checkout"));
                 const collectedBy = verification ? (verification.guardian_name || (verification.pickup_guardian_id ? (data.guardianRequests || []).find((g: any) => g.id === verification.pickup_guardian_id)?.name : null) || userName(data, verification.guardian_user_id)) : parentName;
                 const allergies = (child.care_instructions || []).filter((ci: any) => ["allergy", "dietary", "medical_note"].includes(ci.category));
@@ -1237,51 +1245,51 @@ export function Attendance(ctx: PageContext) {
           columns={[
             {
               key: "full_name",
-              title: "Child",
+              title: dict.overview.childColTitle,
               render: (r) => (
                 <Person name={r.full_name} sub={groupName(data, r.group_id)} />
               ),
             },
             {
               key: "parentName",
-              title: "Parent / Guardian",
+              title: dict.portal.pages.parentGuardianCol,
               render: (r) => r.parentName ? (
                 <div>
                   <strong style={{ fontSize: "13px" }}>{r.parentName}</strong>{" "}
                   <span style={{ fontSize: "11px", color: "#6B7280" }}>({r.parentRel})</span>
                   {r.parentEmail && <div style={{ fontSize: "11px", color: "#6B7280" }}>{r.parentEmail}</div>}
                 </div>
-              ) : <span style={{ color: "#9CA3AF" }}>Unlinked</span>,
+              ) : <span style={{ color: "#9CA3AF" }}>{dict.portal.pages.unlinked}</span>,
             },
             {
               key: "allergies",
-              title: "Safety & Care",
+              title: dict.portal.pages.safetyCareCol,
               render: (r) => (
                 <CareAlertsCell
                   instructions={r.allergies}
-                  emptyLabel="No care alerts recorded"
+                  emptyLabel={dict.portal.pages.noCareAlertsRecorded}
                 />
               ),
             },
             {
               key: "event_type",
-              title: "Attendance Status",
+              title: dict.portal.pages.attendanceStatusCol,
               render: (r) => {
-                if (r.event_type === "checkin") return <Badge value="At daycare" tone="green" />;
-                if (r.event_type === "checkout") return <Badge value={r.collectedBy ? `✓ Picked up by ${r.collectedBy}` : "✓ Checked out"} tone="blue" />;
-                if (r.event_type === "absent") return <Badge value="Absent" tone="gold" />;
-                return <Badge value="Not marked" tone="quiet" />;
+                if (r.event_type === "checkin") return <Badge value={dict.overview.atDaycareStatus} tone="green" />;
+                if (r.event_type === "checkout") return <Badge value={r.collectedBy ? `✓ ${dict.desk.pickedUp} ${r.collectedBy}` : `✓ ${dict.overview.checkoutBtn}`} tone="blue" />;
+                if (r.event_type === "absent") return <Badge value={dict.overview.absentStatus} tone="gold" />;
+                return <Badge value={dict.overview.notMarkedStatus} tone="quiet" />;
               },
             },
             {
               key: "event_time",
-              title: "Last update",
+              title: dict.portal.pages.lastUpdateCol,
               render: (r) => r.event_time ? (
                 <div>
                   <strong style={{ fontSize: "13px" }}>{localTime(r.event_time)}</strong>
                   {r.event_type === "checkout" && r.verification && (
                     <div style={{ fontSize: "11px", color: "#6B7280", marginTop: "2px" }}>
-                      Verified by {userName(data, r.verification.verified_by) || "Staff"} · {r.verification.method === "biometric" ? "Fingerprint" : "Manual ID"}
+                      {dict.portal.pages.verifiedByPrefix} {userName(data, r.verification.verified_by) || dict.portal.pages.staffFallback} · {r.verification.method === "biometric" ? dict.portal.pages.fingerprintMethod : dict.portal.pages.manualIdMethod}
                     </div>
                   )}
                 </div>
@@ -1289,7 +1297,7 @@ export function Attendance(ctx: PageContext) {
             },
             {
               key: "actions",
-              title: "Front Desk Actions",
+              title: dict.portal.pages.frontDeskActionsCol,
               render: (r) => (
                 <div className="p-row-actions">
                   {r.event_type === "not_marked" ? (
@@ -1300,14 +1308,14 @@ export function Attendance(ctx: PageContext) {
                           disabled={!editable}
                           onClick={() => open("checkin", r)}
                         >
-                          Check in
+                          {dict.overview.checkIn}
                         </Button>
                         <Button
                           variant="quiet"
                           disabled={!editable}
                           onClick={() => open("absent", r)}
                         >
-                          Absent
+                          {dict.overview.absentStatus}
                         </Button>
                       </>
                     ) : null
@@ -1318,7 +1326,7 @@ export function Attendance(ctx: PageContext) {
                         disabled={!editable}
                         onClick={() => open("pickup", r)}
                       >
-                        Verify pickup
+                        {dict.portal.pages.verifyPickupBtn}
                       </Button>
                     ) : null
                   ) : (
@@ -1327,13 +1335,13 @@ export function Attendance(ctx: PageContext) {
                         variant="quiet"
                         onClick={() => open("child-profile", r)}
                       >
-                        Profile
+                        {dict.overview.profileBtn}
                       </Button>
                       <Button
                         variant="quiet"
                         onClick={() => open("attendance-history", r)}
                       >
-                        History
+                        {dict.portal.pages.historyBtn}
                       </Button>
                     </>
                   )}
@@ -1347,6 +1355,7 @@ export function Attendance(ctx: PageContext) {
   );
 }
 export function Reports(ctx: PageContext) {
+  const { dict } = useLanguage();
   const { data, date, query, open } = ctx;
   const [mode, setMode] = useState("submitted");
   const rows = data.children
@@ -1361,8 +1370,8 @@ export function Reports(ctx: PageContext) {
     <Card>
       <div className="p-card-head">
         <div>
-          <h2>Every child's day, thoughtfully recorded</h2>
-          <p>Report completion for {date}</p>
+          <h2>{dict.portal.pages.reportsSubtitle}</h2>
+          <p>{interpolate(dict.portal.pages.reportCompletionForDate, { date })}</p>
         </div>
       </div>
       <div className="p-tabs">
@@ -1390,19 +1399,19 @@ export function Reports(ctx: PageContext) {
         columns={[
           {
             key: "full_name",
-            title: "Child",
+            title: dict.overview.childColTitle,
             render: (r) => (
               <Person name={r.full_name} sub={groupName(data, r.group_id)} />
             ),
           },
           {
             key: "caregiver_id",
-            title: "Caregiver",
+            title: dict.portal.pages.caregiverCol,
             render: (r) => userName(data, r.caregiver_id),
           },
           {
             key: "report",
-            title: "Report",
+            title: dict.portal.pages.reportCol,
             render: (r) => (
               <Badge
                 value={r.report ? "submitted" : "pending"}
@@ -1412,17 +1421,17 @@ export function Reports(ctx: PageContext) {
           },
           {
             key: "actions",
-            title: "Details",
+            title: dict.portal.pages.detailsCol,
             render: (r) =>
               r.report ? (
                 <Button
                   variant="quiet"
                   onClick={() => open("report-detail", r.report)}
                 >
-                  Read report
+                  {dict.portal.pages.readReportBtn}
                 </Button>
               ) : (
-                <span className="p-kpi-note">Awaiting caregiver</span>
+                <span className="p-kpi-note">{dict.portal.pages.awaitingCaregiver}</span>
               ),
           },
         ]}
@@ -1431,14 +1440,15 @@ export function Reports(ctx: PageContext) {
   );
 }
 export function Monitoring(ctx: PageContext & { page: string }) {
+  const { dict, locale } = useLanguage();
   const { page, data, query, date, open } = ctx;
   if (page === "health")
     return (
       <Card>
         <div className="p-card-head">
           <div>
-            <h2>Health & incident records</h2>
-            <p>Factual observations and parent notification status</p>
+            <h2>{dict.portal.pages.healthRecordsTitle}</h2>
+            <p>{dict.portal.pages.healthRecordsSubtitle}</p>
           </div>
         </div>
         <Table
@@ -1452,31 +1462,31 @@ export function Monitoring(ctx: PageContext & { page: string }) {
           columns={[
             {
               key: "child_name",
-              title: "Child",
+              title: dict.overview.childColTitle,
               render: (r) => <Person name={r.child_name} />,
             },
-            { key: "record_type", title: "Type" },
+            { key: "record_type", title: dict.portal.pages.typeCol },
             {
               key: "severity",
-              title: "Severity",
+              title: dict.portal.pages.severityCol,
               render: (r) => <Badge value={r.severity} />,
             },
             {
               key: "parent_notified",
-              title: "Parent informed",
+              title: dict.portal.pages.parentInformedCol,
               render: (r) => (
                 <Badge value={r.parent_notified ? "complete" : "pending"} />
               ),
             },
             {
               key: "actions",
-              title: "Record",
+              title: dict.portal.pages.recordCol,
               render: (r) => (
                 <Button
                   variant="quiet"
                   onClick={() => open("health-detail", r)}
                 >
-                  View details
+                  {dict.common.viewDetails}
                 </Button>
               ),
             },
@@ -1488,26 +1498,24 @@ export function Monitoring(ctx: PageContext & { page: string }) {
     return (
       <>
         <div className="p-notice">
-          Enrollment and today's identity check are separate. Biometric device
-          integration is pending; authorized staff can use the recorded manual
-          pickup workflow.
+          {dict.portal.pages.biometricNotice}
         </div>
         <Card>
           <div className="p-card-head">
-            <div><h2>Pickup contacts & requests</h2><p>Review new adults and manage pickup-only permission. App access is separate.</p></div>
-            <Button onClick={()=>open("guardian-request-create")}>Add pickup contact</Button>
+            <div><h2>{dict.portal.pages.pickupContactsRequestsTitle}</h2><p>{dict.portal.pages.pickupContactsRequestsDesc}</p></div>
+            <Button onClick={()=>open("guardian-request-create")}>{dict.portal.pages.addPickupContactBtn}</Button>
           </div>
           <Table rows={search((data.guardianRequests || []).map(g=>({...g,child_name:childName(data,g.child_id)})),query)} columns={[
-            {key:"name",title:"Adult",render:r=><Person name={r.name} sub={r.relationship}/>},
-            {key:"child_name",title:"Child"}, {key:"phone",title:"Phone"},
-            {key:"status",title:"Decision",render:r=><Badge value={r.status}/>},
-            {key:"review_note",title:"Review reason"},
-            {key:"actions",title:"Review",render:r=>r.status==='pending'||r.status==='approved'?<Button variant="quiet" onClick={()=>open("guardian-request-review",r)}>{r.status==='pending'?'Review request':'Revoke permission'}</Button>:<span>Decision recorded</span>},
+            {key:"name",title:dict.portal.pages.adultCol,render:r=><Person name={r.name} sub={r.relationship}/>},
+            {key:"child_name",title:dict.overview.childColTitle}, {key:"phone",title:dict.portal.pages.phoneCol},
+            {key:"status",title:dict.portal.pages.decisionCol,render:r=><Badge value={r.status}/>},
+            {key:"review_note",title:dict.portal.pages.reviewReasonCol},
+            {key:"actions",title:dict.portal.pages.reviewBtn,render:r=>r.status==='pending'||r.status==='approved'?<Button variant="quiet" onClick={()=>open("guardian-request-review",r)}>{r.status==='pending'?dict.portal.pages.reviewRequestBtn:dict.portal.pages.revokePermissionBtn}</Button>:<span>{dict.portal.pages.decisionRecorded}</span>},
           ]}/>
         </Card>
         <Card>
           <div className="p-card-head">
-            <h2>Guardian authorization & enrollment</h2>
+            <h2>{dict.portal.pages.guardianAuthEnrollmentTitle}</h2>
           </div>
           <Table
             rows={search(
@@ -1521,33 +1529,33 @@ export function Monitoring(ctx: PageContext & { page: string }) {
             columns={[
               {
                 key: "name",
-                title: "Guardian",
+                title: dict.portal.pages.guardianCol,
                 render: (r) => <Person name={r.name} sub={r.relationship} />,
               },
-              { key: "child_name", title: "Child" },
+              { key: "child_name", title: dict.overview.childColTitle },
               {
                 key: "pickup_authorized",
-                title: "Pickup permission",
+                title: dict.portal.pages.pickupPermissionCol,
                 render: (r) => (
                   <Badge value={r.pickup_authorized ? "approved" : "pending"} />
                 ),
               },
               {
                 key: "enrolled",
-                title: "Biometric record",
+                title: dict.portal.pages.biometricRecordCol,
                 render: (r) => (
                   <Badge value={r.enrolled ? "enrolled" : "not_enrolled"} />
                 ),
               },
               {
                 key: "enrollment_action",
-                title: "Fingerprint",
+                title: dict.portal.pages.fingerprintCol,
                 render: (r) => {
                   const activeGuardian = data.users.some(u => u.id === r.user_id && u.status === "active");
                   if (r.enrolled) {
                     return (
                       <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <Badge value="Enrolled fingerprint" tone="green" />
+                        <Badge value={dict.portal.pages.enrolledFingerprintBadge} tone="green" />
                         <Button
                           variant="secondary small"
                           disabled={ctx.staff || ctx.preview}
@@ -1557,18 +1565,18 @@ export function Monitoring(ctx: PageContext & { page: string }) {
                             enrolled: true,
                           })}
                         >
-                          Re-enroll
+                          {dict.portal.pages.reEnrollBtn}
                         </Button>
                       </div>
                     );
                   }
-                  if (!r.pickup_authorized || !activeGuardian) return <span>Requires an active approved guardian</span>;
+                  if (!r.pickup_authorized || !activeGuardian) return <span>{dict.portal.pages.requiresActiveGuardian}</span>;
                   return <Button variant="secondary small" disabled={ctx.staff || ctx.preview}
                     onClick={() => open("enroll-biometric", {
                       id: r.id, guardian_link_id: r.id, child_id: r.child_id,
                       user_id: r.user_id, guardian_name: r.name, child_name: r.child_name,
                     })}>
-                    Enroll fingerprint
+                    {dict.portal.pages.enrollFingerprintBtn}
                   </Button>;
                 },
               },
@@ -1576,7 +1584,7 @@ export function Monitoring(ctx: PageContext & { page: string }) {
           />
         </Card>
         <Card className="">
-          <h2>Verification history</h2>
+          <h2>{dict.portal.pages.verificationHistoryTitle}</h2>
           <Table
             rows={search(
               data.verifications.map((v) => ({
@@ -1587,17 +1595,17 @@ export function Monitoring(ctx: PageContext & { page: string }) {
               query,
             )}
             columns={[
-              { key: "child_name", title: "Child" },
-              { key: "name", title: "Adult guardian" },
-              { key: "method", title: "Method" },
+              { key: "child_name", title: dict.overview.childColTitle },
+              { key: "name", title: dict.portal.pages.adultGuardianCol },
+              { key: "method", title: dict.portal.pages.methodCol },
               {
                 key: "result",
-                title: "Result",
+                title: dict.portal.pages.resultCol,
                 render: (r) => <Badge value={r.result} />,
               },
               {
                 key: "verified_at",
-                title: "Time",
+                title: dict.overview.timeCol,
                 render: (r) =>
                   localDay(r.verified_at) + " · " + localTime(r.verified_at),
               },
@@ -1611,40 +1619,40 @@ export function Monitoring(ctx: PageContext & { page: string }) {
       <Card>
         <div className="p-card-head">
           <div>
-            <h2>Moments to look forward to</h2>
+            <h2>{dict.portal.pages.eventsSubtitle}</h2>
           </div>
           <Button icon="plus" onClick={() => open("event")}>
-            Create event
+            {dict.portal.pages.createEventBtn}
           </Button>
         </div>
         <Table
           rows={search(data.events, query)}
           columns={[
-            { key: "title", title: "Event" },
+            { key: "title", title: dict.portal.pages.eventCol },
             {
               key: "event_date",
-              title: "Date",
+              title: dict.portal.pages.eventDateCol,
               render: (r) => dayOf(r.event_date),
             },
             {
               key: "event_time",
-              title: "Time",
-              render: (r) => r.event_time?.slice(0, 5) || "All day",
+              title: dict.overview.timeCol,
+              render: (r) => r.event_time?.slice(0, 5) || dict.overview.allDay,
             },
-            { key: "event_type", title: "Type" },
+            { key: "event_type", title: dict.portal.pages.typeCol },
             {
               key: "cancelled",
-              title: "Status",
+              title: dict.overview.statusCol,
               render: (r) => (
                 <Badge value={r.cancelled ? "cancelled" : "scheduled"} />
               ),
             },
             {
               key: "actions",
-              title: "Manage",
+              title: dict.portal.pages.manageCol,
               render: (r) => (
-                <><Button variant="quiet" disabled={r.cancelled} onClick={() => open("event", r)}>Edit</Button>
-                {!r.cancelled && <Button variant="quiet" onClick={()=>open("cancel-event",r)}>Cancel event</Button>}</>
+                <><Button variant="quiet" disabled={r.cancelled} onClick={() => open("event", r)}>{dict.portal.pages.editBtn}</Button>
+                {!r.cancelled && <Button variant="quiet" onClick={()=>open("cancel-event",r)}>{dict.portal.pages.cancelEventBtn}</Button>}</>
               ),
             },
           ]}
@@ -1658,10 +1666,10 @@ export function Monitoring(ctx: PageContext & { page: string }) {
       <Card>
         <div className="p-card-head">
           <div>
-            <h2>Daycare essentials</h2>
+            <h2>{dict.portal.pages.storeTitle}</h2>
           </div>
           <Button icon="plus" onClick={() => open("product")}>
-            Add product
+            {dict.portal.pages.addProductBtn}
           </Button>
         </div>
         <Table
@@ -1669,7 +1677,7 @@ export function Monitoring(ctx: PageContext & { page: string }) {
           columns={[
             {
               key: "name",
-              title: "Product",
+              title: dict.portal.pages.productCol,
               render: (r) => (
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <div
@@ -1709,32 +1717,32 @@ export function Monitoring(ctx: PageContext & { page: string }) {
                 </div>
               ),
             },
-            { key: "price", title: "Price", render: (r) => money(r.price) },
+            { key: "price", title: dict.portal.pages.priceCol, render: (r) => money(r.price) },
             {
               key: "stock_qty",
-              title: "Stock",
+              title: dict.portal.pages.stockCol,
               render: (r) => (
                 <span
                   className={r.stock_qty <= 5 ? "p-text-warn" : ""}
                   style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}
                 >
-                  {r.stock_qty} in stock
+                  {interpolate(dict.portal.pages.inStockCount, { n: r.stock_qty })}
                 </span>
               ),
             },
             {
               key: "available",
-              title: "Availability",
+              title: dict.portal.pages.availabilityCol,
               render: (r) => (
                 <Badge value={r.available ? "available" : "unavailable"} />
               ),
             },
             {
               key: "actions",
-              title: "Manage",
+              title: dict.portal.pages.manageCol,
               render: (r) => (
                 <Button variant="quiet" onClick={() => open("product", r)}>
-                  Edit
+                  {dict.portal.pages.editBtn}
                 </Button>
               ),
             },
@@ -1747,9 +1755,9 @@ export function Monitoring(ctx: PageContext & { page: string }) {
       <Card>
         <div className="p-card-head">
           <div>
-            <h2>Orders & payments</h2>
+            <h2>{dict.portal.pages.ordersTitle}</h2>
           </div>
-          {!ctx.preview && <Button variant="secondary" onClick={() => ctx.go("bank-receipts", "shop-orders")}>Bank receipts</Button>}
+          {!ctx.preview && <Button variant="secondary" onClick={() => ctx.go("bank-receipts", "shop-orders")}>{dict.portal.pages.bankReceiptsBtn}</Button>}
         </div>
         <Table
           rows={search(
@@ -1760,29 +1768,29 @@ export function Monitoring(ctx: PageContext & { page: string }) {
             query,
           )}
           columns={[
-            { key: "id", title: "Order", render: (r) => "#ANK-" + r.id },
-            { key: "note", title: "Parent note", render: (r) => r.note || "—" },
+            { key: "id", title: dict.portal.pages.orderIdCol, render: (r) => "#ANK-" + r.id },
+            { key: "note", title: dict.portal.pages.parentNoteCol, render: (r) => r.note || "—" },
             {
               key: "name",
-              title: "Parent",
+              title: dict.portal.pages.parentCol,
               render: (r) => <Person name={r.name} />,
             },
-            { key: "total", title: "Total", render: (r) => money(r.total) },
+            { key: "total", title: dict.portal.pages.totalCol, render: (r) => money(r.total) },
             {
               key: "order_status",
-              title: "Fulfillment",
+              title: dict.portal.pages.fulfillmentCol,
               render: (r) => <Badge value={r.order_status} />,
             },
             {
               key: "payment_status",
-              title: "Payment",
-              render: (r) => <div><Badge value={r.payment_status}/>{r.payment_method==='demo' && <small> DEMO · no money transferred<br/>{r.payment_reference}</small>}{r.payment_method==='no_charge' && <small> No charge</small>}{r.payment_method==='pay_at_daycare'&&['paid','refunded'].includes(r.payment_status)&&<small> {paymentProvenanceLabel(r.verification_source)}<br/>{r.payment_reference}</small>}{r.payment_method==='bank_transfer'&&r.payment_status==='paid'&&<small>{paymentProvenanceLabel(r.verification_source)}<br/>{r.payment_reference}<br/>Bank refunds require independent reconciliation.</small>}{r.refund&&<small> Cash return recorded: {Number(r.refund.amount).toLocaleString()} ETB<br/>{r.refund.refund_reference}<br/>{localDay(r.refund.refunded_at)} · {localTime(r.refund.refunded_at)}<br/>No app transfer</small>}</div>,
+              title: dict.portal.pages.paymentCol,
+              render: (r) => <div><Badge value={r.payment_status}/>{r.payment_method==='demo' && <small> {dict.portal.pages.demoNoMoneyNote}<br/>{r.payment_reference}</small>}{r.payment_method==='no_charge' && <small> {dict.portal.pages.noChargeNote}</small>}{r.payment_method==='pay_at_daycare'&&['paid','refunded'].includes(r.payment_status)&&<small> {paymentProvenanceLabel(r.verification_source, locale)}<br/>{r.payment_reference}</small>}{r.payment_method==='bank_transfer'&&r.payment_status==='paid'&&<small>{paymentProvenanceLabel(r.verification_source, locale)}<br/>{r.payment_reference}<br/>{dict.portal.pages.bankRefundsNote}</small>}{r.refund&&<small> {dict.portal.pages.cashReturnRecorded} {money(r.refund.amount)}<br/>{r.refund.refund_reference}<br/>{localDay(r.refund.refunded_at)} · {localTime(r.refund.refunded_at)}<br/>{dict.portal.pages.noAppTransferNote}</small>}</div>,
             },
             {
               key: "actions",
-              title: "Manage",
+              title: dict.portal.pages.manageCol,
               render: (r) => (
-                <>{r.payment_status!=='refunded'&&<Button variant="quiet" onClick={() => open("order", r)}>Update status</Button>}{r.payment_status==='paid'&&r.payment_method==='pay_at_daycare'&&r.order_status!=='cancelled'&&<Button variant="quiet" onClick={()=>open('refund-order',r)}>Record cash returned</Button>}{r.refund&&<span>Refund evidence preserved</span>}</>
+                <>{r.payment_status!=='refunded'&&<Button variant="quiet" onClick={() => open("order", r)}>{dict.portal.pages.updateStatusBtn}</Button>}{r.payment_status==='paid'&&r.payment_method==='pay_at_daycare'&&r.order_status!=='cancelled'&&<Button variant="quiet" onClick={()=>open('refund-order',r)}>{dict.portal.pages.recordCashReturnedBtn}</Button>}{r.refund&&<span>{dict.portal.pages.refundEvidencePreserved}</span>}</>
               ),
             },
           ]}
@@ -1794,39 +1802,39 @@ export function Monitoring(ctx: PageContext & { page: string }) {
       <Card>
         <div className="p-card-head">
           <div>
-            <h2>Accountability, in one place</h2>
-            <p>Latest 200 recorded actions. Search by action or actor.</p>
+            <h2>{dict.portal.pages.auditHeading}</h2>
+            <p>{dict.portal.pages.auditSubtitle}</p>
           </div>
         </div>
         <Table
           rows={search(
-            data.audit.map((a) => ({ ...a, action_label: label(a.action.toLowerCase()), name: a.actor_name || data.users.find(u=>u.id===a.actor_id)?.name || (a.actor_id ? `Account #${a.actor_id}` : 'System') })),
+            data.audit.map((a) => ({ ...a, action_label: label(a.action.toLowerCase()), name: a.actor_name || data.users.find(u=>u.id===a.actor_id)?.name || (a.actor_id ? interpolate(dict.portal.pages.accountPrefix, { id: a.actor_id }) : dict.portal.pages.systemActor) })),
             query,
           )}
           columns={[
             {
               key: "created_at",
-              title: "When",
+              title: dict.portal.pages.timestampCol,
               render: (r) =>
                 localDay(r.created_at) + " · " + localTime(r.created_at),
             },
-            { key: "name", title: "Actor" },
+            { key: "name", title: dict.portal.pages.actorCol },
             {
               key: "action",
-              title: "Action",
+              title: dict.portal.pages.actionCol,
               render: (r) => label(r.action.toLowerCase()),
             },
             {
               key: "target_table",
-              title: "Record",
-              render: (r) => formatTargetEntity(r.target_table, r.target_id),
+              title: dict.portal.pages.recordCol,
+              render: (r) => formatTargetEntity(r.target_table, r.target_id, locale),
             },
             {
               key: "details",
-              title: "Details",
+              title: dict.portal.pages.detailsCol,
               render: (r) => (
                 <span style={{ color: "#3B4651", fontSize: 13 }}>
-                  {formatAuditDetails(r.action, r.metadata, r.target_table, r.target_id)}
+                  {formatAuditDetails(r.action, r.metadata, r.target_table, r.target_id, locale)}
                 </span>
               ),
             },
@@ -1838,13 +1846,14 @@ export function Monitoring(ctx: PageContext & { page: string }) {
     return <DaycareSettings {...ctx} />;
   return (
     <Empty
-      title="Page unavailable"
-      text="Choose a section from the navigation."
+      title={dict.portal.pages.pageUnavailableTitle}
+      text={dict.portal.pages.pageUnavailableText}
     />
   );
 }
 
 export function DaycareSettings(ctx: PageContext) {
+  const { dict } = useLanguage();
   const { data, open, actor } = ctx;
   const dc: Row = data.daycare || {
     id: 1,
@@ -1853,16 +1862,24 @@ export function DaycareSettings(ctx: PageContext) {
     license_number: "",
     contact_email: "contact@daycare.com",
     contact_phone: "",
-    address: "Addis Ababa, Ethiopia",
+    address: dict.portal.pages.defaultAddress,
     status: "active",
   };
   const activeChildCount = data.children?.filter((c) => c.enrollment_status === "active").length || 0;
   const childCount = activeChildCount || data.children?.length || 0;
   const staffCount = data.users?.filter((u) => ["admin", "caregiver"].includes(u.role)).length || 0;
   const groupCount = data.groups?.length || 0;
-  const planName = dc.package_name || (dc.subscription_plan === "premium" ? "Plus" : dc.subscription_plan === "standard" ? "Standard" : "Active");
+  const planName = dc.package_name || (dc.subscription_plan === "premium" ? "Plus" : dc.subscription_plan === "standard" ? dict.portal.pages.standardPlan : dict.portal.pages.subActive);
   const subState = subscriptionDisplayState(dc);
-  const stateLabel = { trial: "Trial", expired_trial: "Trial ended", active: "Active", cancelled: "Cancelled", expired: "Expired", unavailable: "Access unavailable", unknown: "Status unavailable" }[subState];
+  const stateLabel = {
+    trial: dict.portal.pages.subTrial,
+    expired_trial: dict.portal.pages.subExpiredTrial,
+    active: dict.portal.pages.subActive,
+    cancelled: dict.portal.pages.subCancelled,
+    expired: dict.portal.pages.subExpired,
+    unavailable: dict.portal.pages.subUnavailable,
+    unknown: dict.portal.pages.subUnknown,
+  }[subState];
   const subStatusLabel = `${stateLabel} · ${planName}`;
   const subStatusTone = subState === "active" ? "green" : subState === "cancelled" ? "gold" : "amber";
 
@@ -1872,8 +1889,8 @@ export function DaycareSettings(ctx: PageContext) {
       <Card>
         <div className="p-card-head">
           <div>
-            <h2>Center Operational Capacity &amp; Overview</h2>
-            <p>Active child enrollment, classroom assignments, and authorized professional care staff.</p>
+            <h2>{dict.portal.pages.centerCapacityTitle}</h2>
+            <p>{dict.portal.pages.centerCapacityDesc}</p>
           </div>
           <Badge
             value={subStatusLabel}
@@ -1883,32 +1900,32 @@ export function DaycareSettings(ctx: PageContext) {
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 20, margin: "16px 0" }}>
           <div style={{ background: "#fcfaf4", padding: "18px 20px", borderRadius: 14, border: "1px solid #eeece6" }}>
-            <small style={{ color: "#76818B", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>Enrolled Students</small>
+            <small style={{ color: "#76818B", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>{dict.portal.pages.enrolledStudentsLabel}</small>
             <div style={{ fontSize: 24, fontWeight: 800, color: "#10263B", margin: "4px 0" }}>
-              {dc.max_children ? `${childCount} / ${dc.max_children} Children` : `${childCount} Children`}
+              {dc.max_children ? interpolate(dict.portal.pages.childrenQuotaLabel, { child: childCount, max: dc.max_children }) : interpolate(dict.portal.pages.childrenCountLabel, { n: childCount })}
             </div>
             <div style={{ fontSize: 13, color: "#417B61", fontWeight: 600 }}>
-              {dc.max_children ? `${planName} plan quota` : "Active student roster"}
+              {dc.max_children ? interpolate(dict.portal.pages.planQuotaNote, { plan: planName }) : dict.portal.pages.activeStudentRoster}
             </div>
           </div>
 
           <div style={{ background: "#fcfaf4", padding: "18px 20px", borderRadius: 14, border: "1px solid #eeece6" }}>
-            <small style={{ color: "#76818B", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>Active Staff Team</small>
+            <small style={{ color: "#76818B", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>{dict.portal.pages.activeStaffTeamLabel}</small>
             <div style={{ fontSize: 24, fontWeight: 800, color: "#10263B", margin: "4px 0" }}>
-              {staffCount} Staff Accounts
+              {interpolate(dict.portal.pages.staffAccountsCount, { n: staffCount })}
             </div>
             <div style={{ fontSize: 13, color: "#76818B" }}>
-              Teachers, caregivers and office directors
+              {dict.portal.pages.staffTeamDesc}
             </div>
           </div>
 
           <div style={{ background: "#fcfaf4", padding: "18px 20px", borderRadius: 14, border: "1px solid #eeece6" }}>
-            <small style={{ color: "#76818B", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>Classroom Groups</small>
+            <small style={{ color: "#76818B", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>{dict.portal.pages.classroomGroupsLabel}</small>
             <div style={{ fontSize: 24, fontWeight: 800, color: "#10263B", margin: "4px 0" }}>
-              {groupCount} Active Classrooms
+              {interpolate(dict.portal.pages.activeClassroomsCount, { n: groupCount })}
             </div>
             <div style={{ fontSize: 13, color: "#76818B" }}>
-              Organized learning environments
+              {dict.portal.pages.classroomGroupsDesc}
             </div>
           </div>
         </div>
@@ -1918,37 +1935,37 @@ export function DaycareSettings(ctx: PageContext) {
       <Card>
         <div className="p-card-head">
           <div>
-            <h2>Daycare Center Profile</h2>
+            <h2>{dict.portal.pages.daycareProfileTitle}</h2>
           </div>
           <Button variant="secondary" icon="pencil" onClick={() => open("edit-settings", dc)}>
-            Edit Center Profile
+            {dict.portal.pages.editCenterProfileBtn}
           </Button>
         </div>
 
         <div className="p-detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
           <div>
-            <small>Center Legal Name</small>
+            <small>{dict.portal.pages.legalNameLabel}</small>
             <p><strong>{dc.name}</strong></p>
           </div>
           <div>
-            <small>Operating Slug / Tenant ID</small>
+            <small>{dict.portal.pages.tenantIdLabel}</small>
             <p><code>{dc.slug || "ankelba-main"}</code> (#{dc.id || 1})</p>
           </div>
           <div>
-            <small>Official License Number</small>
-            <p>{dc.license_number || "Pending Regulatory Verification"}</p>
+            <small>{dict.portal.pages.licenseLabel}</small>
+            <p>{dc.license_number || dict.portal.pages.pendingVerification}</p>
           </div>
           <div>
-            <small>Center Contact Email</small>
+            <small>{dict.portal.pages.contactEmailLabel}</small>
             <p>{dc.contact_email || "contact@daycare.com"}</p>
           </div>
           <div>
-            <small>Contact Phone</small>
-            <p>{dc.contact_phone || "Not configured"}</p>
+            <small>{dict.portal.pages.contactPhoneLabel}</small>
+            <p>{dc.contact_phone || dict.portal.pages.notConfigured}</p>
           </div>
           <div>
-            <small>Physical Address</small>
-            <p>{dc.address || "Addis Ababa, Ethiopia"}</p>
+            <small>{dict.portal.pages.physicalAddressLabel}</small>
+            <p>{dc.address || dict.portal.pages.defaultAddress}</p>
           </div>
         </div>
       </Card>

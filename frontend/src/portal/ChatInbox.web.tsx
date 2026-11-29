@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
+import { formatLocalizedDate } from "../i18n";
 import { portalClient, portalTokenStorage, apiError } from "./api";
 import { Button, Icon } from "./ui.web";
 import { sendTyping, subscribeRealtime } from "../services/realtime";
 import { buildChatConversations, type ChatContact as Contact, type ChatMessage as Message } from "./chatThreads";
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "?";
-const roleLabel = (value?: string) => value === "parent" ? "Parent" : value === "caregiver" ? "Caregiver" : value === "admin" ? "Daycare office" : value || "Contact";
-const timeLabel = (value?: string) => value ? new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-const dayLabel = (value: string) => new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+const roleLabel = (value?: string, isAm = false) =>
+  value === "parent" ? (isAm ? "ወላጅ" : "Parent") : value === "caregiver" ? (isAm ? "ተንከባካቢ" : "Caregiver") : value === "admin" ? (isAm ? "የዴይኬር ቢሮ" : "Daycare office") : value || (isAm ? "ተገናኝ" : "Contact");
+const timeLabel = (value?: string, locale: "en" | "am" = "en") => value ? new Date(value).toLocaleTimeString(locale === "am" ? "am-ET" : undefined, { hour: "2-digit", minute: "2-digit" }) : "";
+const dayLabel = (value: string, locale: "en" | "am" = "en") => formatLocalizedDate(value, locale, { includeYear: true });
 
 export default function ChatInbox({
   actor,
@@ -20,6 +23,8 @@ export default function ChatInbox({
   initialContacts?: Contact[];
   preview?: boolean;
 }) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const [contacts, setContacts] = useState<Contact[]>(initialContacts);
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -132,19 +137,19 @@ export default function ChatInbox({
 
   return (
     <div className={`p-chat-shell${selected ? " has-selection" : ""}`}>
-      <aside className="p-chat-sidebar" aria-label="Conversations">
+      <aside className="p-chat-sidebar" aria-label={isAm ? "ውይይቶች" : "Conversations"}>
         <div className="p-chat-sidebar-head">
-          <h2>Messages</h2>
+          <h2>{isAm ? "መልእክቶች" : "Messages"}</h2>
           <label className="p-chat-search">
-            <span className="sr-only">Search conversations</span>
+            <span className="sr-only">{isAm ? "ውይይቶችን ይፈልጉ" : "Search conversations"}</span>
             <Icon name="search" size={16} />
-            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search" />
+            <input value={search} onChange={event => setSearch(event.target.value)} placeholder={isAm ? "ፈልግ" : "Search"} />
           </label>
         </div>
         <div className="p-chat-conversations">
-          {loading && <p role="status" className="p-chat-state">Loading…</p>}
+          {loading && <p role="status" className="p-chat-state">{isAm ? "በመጫን ላይ…" : "Loading…"}</p>}
           {error && !selected && <p role="alert" className="p-chat-error">{error}</p>}
-          {!loading && !conversations.length && <p className="p-chat-state">No conversations yet.</p>}
+          {!loading && !conversations.length && <p className="p-chat-state">{isAm ? "እስካሁን ምንም ውይይት የለም።" : "No conversations yet."}</p>}
           {conversations.map(conversation => (
             <button
               type="button"
@@ -155,23 +160,23 @@ export default function ChatInbox({
             >
               <span className="p-chat-avatar" aria-hidden="true">{initials(conversation.name)}</span>
               <span className="p-chat-conversation-copy">
-                <span className="p-chat-conversation-line"><strong>{conversation.name}</strong><time>{timeLabel(conversation.latest?.created_at)}</time></span>
-                <span className="p-chat-conversation-line"><small>{conversation.latest?.body || conversation.title || roleLabel(conversation.role)}</small>{conversation.unread > 0 && <span className="p-chat-unread" aria-label={`${conversation.unread} unread`}>{conversation.unread}</span>}</span>
+                <span className="p-chat-conversation-line"><strong>{conversation.name}</strong><time>{timeLabel(conversation.latest?.created_at, locale)}</time></span>
+                <span className="p-chat-conversation-line"><small>{conversation.latest?.body || conversation.title || roleLabel(conversation.role, isAm)}</small>{conversation.unread > 0 && <span className="p-chat-unread" aria-label={isAm ? `${conversation.unread} ያልተነበቡ` : `${conversation.unread} unread`}>{conversation.unread}</span>}</span>
               </span>
             </button>
           ))}
         </div>
       </aside>
 
-      <section className="p-chat-panel" aria-label={selected ? `Conversation with ${selected.name}` : "Selected conversation"}>
+      <section className="p-chat-panel" aria-label={selected ? (isAm ? `ከ ${selected.name} ጋር ውይይት` : `Conversation with ${selected.name}`) : (isAm ? "የተመረጠ ውይይት" : "Selected conversation")}>
         {!selected ? (
-          <div className="p-chat-empty"><Icon name="message" size={28} /><h2>Select a conversation</h2></div>
+          <div className="p-chat-empty"><Icon name="message" size={28} /><h2>{isAm ? "ውይይት ይምረጡ" : "Select a conversation"}</h2></div>
         ) : (
           <>
             <header className="p-chat-header">
-              <button type="button" className="p-chat-back" aria-label="Back to conversations" onClick={() => setSelectedId(null)}>‹</button>
+              <button type="button" className="p-chat-back" aria-label={isAm ? "ወደ ውይይቶች ተመለስ" : "Back to conversations"} onClick={() => setSelectedId(null)}>‹</button>
               <span className="p-chat-avatar" aria-hidden="true">{initials(selected.name)}</span>
-              <div><strong>{selected.name}</strong><small>{typingFrom === selected.id ? "Typing…" : selected.child_names?.length ? selected.child_names.join(", ") : roleLabel(selected.role)}</small></div>
+              <div><strong>{selected.name}</strong><small>{typingFrom === selected.id ? (isAm ? "በመጻፍ ላይ…" : "Typing…") : selected.child_names?.length ? selected.child_names.join(", ") : roleLabel(selected.role, isAm)}</small></div>
             </header>
             <div className="p-chat-thread" aria-live="polite">
               {selected.thread.map((message, index) => {
@@ -179,22 +184,22 @@ export default function ChatInbox({
                 const previous = selected.thread[index - 1];
                 const showDay = !previous || new Date(previous.created_at).toDateString() !== new Date(message.created_at).toDateString();
                 return <React.Fragment key={message.id}>
-                  {showDay && <div className="p-chat-day">{dayLabel(message.created_at)}</div>}
+                  {showDay && <div className="p-chat-day">{dayLabel(message.created_at, locale)}</div>}
                   <div className={`p-chat-message${own ? " own" : ""}`}>
                     {message.subject && <strong>{message.subject}</strong>}
                     <p>{message.body}</p>
-                    <time>{timeLabel(message.created_at)}{own && message.read_at ? " · Read" : ""}</time>
+                    <time>{timeLabel(message.created_at, locale)}{own && message.read_at ? (isAm ? " · ተነቧል" : " · Read") : ""}</time>
                   </div>
                 </React.Fragment>;
               })}
-              {!selected.thread.length && <p className="p-chat-state">Start the conversation.</p>}
+              {!selected.thread.length && <p className="p-chat-state">{isAm ? "ውይይቱን ይጀምሩ።" : "Start the conversation."}</p>}
               <div ref={threadEnd} />
             </div>
             {error && <p role="alert" className="p-chat-error">{error}</p>}
             <form className="p-chat-composer" onSubmit={send}>
-              <label className="sr-only" htmlFor="chat-message">Message</label>
-              <textarea id="chat-message" value={draft} onChange={event => updateDraft(event.target.value)} placeholder="Write a message…" maxLength={10000} rows={1} />
-              <Button type="submit" disabled={sending || !draft.trim()}>{sending ? "Sending…" : "Send"}</Button>
+              <label className="sr-only" htmlFor="chat-message">{isAm ? "መልእክት" : "Message"}</label>
+              <textarea id="chat-message" value={draft} onChange={event => updateDraft(event.target.value)} placeholder={isAm ? "መልእክት ይጻፉ…" : "Write a message…"} maxLength={10000} rows={1} />
+              <Button type="submit" disabled={sending || !draft.trim()}>{sending ? (isAm ? "በመላክ ላይ…" : "Sending…") : (isAm ? "ላክ" : "Send")}</Button>
             </form>
           </>
         )}

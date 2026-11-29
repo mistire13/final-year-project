@@ -28,15 +28,18 @@ import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { getChildHealth, HealthRecord } from "../../api/parentApi";
+import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedDate, translateStatus } from "../../i18n";
 
 export function HealthNoticesScreen({ navigation, route }: any) {
-  const { selectedChild:activeChild, childrenList } = useChild();
+  const { dict, locale } = useLanguage();
+  const { selectedChild: activeChild, childrenList } = useChild();
   const childId = route?.params?.childId || activeChild?.id;
-  const selectedChild=childrenList.find(c=>c.id===childId)||(activeChild?.id===childId?activeChild:null);
+  const selectedChild = childrenList.find(c => c.id === childId) || (activeChild?.id === childId ? activeChild : null);
   const childName = selectedChild?.full_name
     ? selectedChild.full_name.split(" ")[0]
-    : "Your Child";
-  const groupName = selectedChild?.group_name || "Daycare Classroom";
+    : dict.home.selectedChild;
+  const groupName = selectedChild?.group_name || dict.child.classroom;
 
   const [filter, setFilter] = useState<"All" | "health" | "incident">("All");
   const {
@@ -52,16 +55,17 @@ export function HealthNoticesScreen({ navigation, route }: any) {
   );
   const records = result.data;
   const disclaimer =
-    result.disclaimer ||
-    "Reporting functionality only. This record does not constitute medical diagnosis or advice.";
+    locale === "am"
+      ? "ይህ መረጃ በአስተማሪዎች የታዩ የዕለት ሁኔታዎች ናቸው እንጂ የሕክምና ምርመራ አይደሉም።"
+      : result.disclaimer || "Reporting functionality only. This record does not constitute medical diagnosis or advice.";
   useEffect(() => {
     const remove = navigation.addListener?.("focus", loadHealthData);
     return () => remove?.();
   }, [navigation, loadHealthData]);
   if (!childId)
     return (
-      <Page title="Health records" back>
-        <Notice>No child is linked to this account yet.</Notice>
+      <Page title={dict.health.title} back>
+        <Notice>{dict.common.noData}</Notice>
       </Page>
     );
 
@@ -75,17 +79,8 @@ export function HealthNoticesScreen({ navigation, route }: any) {
     return r.record_type === filter;
   });
 
-  const formatDateTime = (isoString?: string) => {
-    if (!isoString) return "";
-    const d = new Date(isoString);
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  };
+  const formatDateTime = (isoString?: string) =>
+    isoString ? formatLocalizedDate(isoString, locale, { includeYear: true, includeTime: true }) : "";
 
   const getSeverityTone = (
     sev?: string,
@@ -106,7 +101,7 @@ export function HealthNoticesScreen({ navigation, route }: any) {
     <Page
       refreshing={refreshing}
       onRefresh={loadHealthData}
-      title="Health & Incidents"
+      title={dict.health.title}
       back
       tabs
       activeTab="Profile"
@@ -114,7 +109,7 @@ export function HealthNoticesScreen({ navigation, route }: any) {
       {/* Child Header Card */}
       <Card tint="#F3F1F8" style={{ marginBottom: 16, padding: 16 }}>
         <View style={s.row}>
-          <Avatar source={selectedChild?.photo_url?{uri:selectedChild.photo_url}:undefined} initials={selectedChild?.full_name?.slice(0,2).toUpperCase()||'CH'} size={54} />
+          <Avatar source={selectedChild?.photo_url ? { uri: selectedChild.photo_url } : undefined} initials={selectedChild?.full_name?.slice(0, 2).toUpperCase() || 'CH'} size={54} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text size={18} weight="semibold" numberOfLines={2}>
               {selectedChild?.full_name || childName}
@@ -169,9 +164,9 @@ export function HealthNoticesScreen({ navigation, route }: any) {
       {/* Filter Tabs */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
         {[
-          { label: "All", val: "All" },
-          { label: "Observations", val: "health" },
-          { label: "Incidents", val: "incident" },
+          { label: dict.common.all, val: "All" },
+          { label: dict.health.title, val: "health" },
+          { label: dict.health.severityMedium, val: "incident" },
         ].map((f) => {
           const isSelected = filter === f.val;
           return (
@@ -208,7 +203,7 @@ export function HealthNoticesScreen({ navigation, route }: any) {
         <Card style={{ alignItems: "center", paddingVertical: 32 }}>
           <Notice tone="error">{error}</Notice>
           <Button
-            title="Retry"
+            title={dict.common.retry}
             icon={ArrowClockwise}
             onPress={loadHealthData}
             style={{ marginTop: 16 }}
@@ -235,19 +230,19 @@ export function HealthNoticesScreen({ navigation, route }: any) {
                     <FirstAid size={18} color="#008794" weight="fill" />
                   )}
                   <Text size={13} weight="bold" style={{ marginLeft: 6 }}>
-                    {isIncident ? "UNUSUAL INCIDENT" : "HEALTH OBSERVATION"}
+                    {isIncident ? dict.health.severityHigh : dict.health.title}
                   </Text>
                 </View>
 
                 <View style={s.row}>
                   {item.severity && (
                     <Badge
-                      title={`Severity: ${item.severity.toUpperCase()}`}
+                      title={translateStatus(item.severity, dict)}
                       tone={getSeverityTone(item.severity)}
                     />
                   )}
                   {item.parent_notified && (
-                    <Badge title="✓ Notified" tone="green" />
+                    <Badge title={`✓ ${dict.health.parentNotified}`} tone="green" />
                   )}
                 </View>
               </View>
@@ -274,7 +269,7 @@ export function HealthNoticesScreen({ navigation, route }: any) {
                 <View style={s.row}>
                   <User size={14} color="#7E8793" />
                   <Text size={12} color="#7E8793" style={{ marginLeft: 4 }}>
-                    {item.recorded_by_name || "Daycare Caregiver"}
+                    {item.recorded_by_name || dict.tabs.Staff}
                   </Text>
                 </View>
 
@@ -287,7 +282,7 @@ export function HealthNoticesScreen({ navigation, route }: any) {
               </View>
 
               <Button
-                title="Message Caregiver About This"
+                title={dict.messages.startChat}
                 icon={ChatCircle}
                 variant="outline"
                 style={{ marginTop: 14, backgroundColor: "#FFFFFF" }}
@@ -324,7 +319,7 @@ export function HealthNoticesScreen({ navigation, route }: any) {
             weight="semibold"
             style={{ textAlign: "center", marginBottom: 6 }}
           >
-            No health updates recorded
+            {dict.health.emptyTitle}
           </Text>
         </Card>
       )}

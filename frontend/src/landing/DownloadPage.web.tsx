@@ -1,22 +1,26 @@
 import React from "react";
 import "./download.css";
+import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
 
 export default function DownloadPage() {
+  const { dict, locale } = useLanguage();
   return (
     <div className="download-page">
       <header className="download-header">
         <a href="/" className="download-brand">
           <img src={logo} alt="Ankelba Emblem" className="download-brand-logo" />
           <div className="download-brand-text">
-            <strong>Ankelba</strong>
-            <span>NURTURE • CONNECT • SAFEGUARD</span>
+            <strong>{dict.common.appName}</strong>
+            <span>{dict.landing.brandTagline}</span>
           </div>
         </a>
         <div className="download-nav-actions">
-          <a href="/" className="download-nav-link">Home</a>
-          <a href="/admin/login" className="download-nav-btn">Staff Sign In</a>
+          <LanguageSwitcher variant="web-pill" />
+          <a href="/" className="download-nav-link">{dict.tabs.Home}</a>
+          <a href="/admin/login" className="download-nav-btn">{dict.landing.navPortal}</a>
         </div>
       </header>
 
@@ -24,13 +28,12 @@ export default function DownloadPage() {
         {/* Hero Section */}
         <section className="download-hero">
           <div className="download-hero-content">
-            <span className="download-tag">Mobile Application • Android</span>
+            <span className="download-tag">{dict.landing.downloadAppTitle} · Android</span>
             <h1 className="download-hero-title">
-              Everyday moments and child safety, right in your pocket.
+              {dict.landing.heroTitle}
             </h1>
             <p className="download-hero-desc">
-              The Ankelba Parent App provides registered guardians with direct daily activity reports,
-              real-time notifications, dietary and nap logs, biometric pickup verification, and secure caregiver messaging.
+              {dict.landing.heroSubtitle}
             </p>
             <div className="download-action-group">
               <a
@@ -43,39 +46,39 @@ export default function DownloadPage() {
                   <polyline points="7 10 12 15 17 10" />
                   <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
-                Download Android APK
+                {locale === "am" ? "የአንድሮይድ መተግበሪያ አውርድ (APK)" : "Download Android APK"}
               </a>
               <a href="/" className="btn-download-secondary">
-                Return to Daycare Portal
+                {dict.common.back}
               </a>
             </div>
           </div>
 
           <aside className="download-specs-card">
-            <h3 className="download-specs-heading">Technical Specifications</h3>
+            <h3 className="download-specs-heading">{dict.landing.downloadPage.specsTitle}</h3>
             <div className="download-spec-row">
-              <span className="download-spec-label">Package Name</span>
+              <span className="download-spec-label">{dict.landing.downloadPage.packageNameLabel}</span>
               <span className="download-spec-value">com.ankelba.app</span>
             </div>
             <div className="download-spec-row">
-              <span className="download-spec-label">Version</span>
-              <span className="download-spec-value">1.0.0 (Release)</span>
+              <span className="download-spec-label">{dict.landing.downloadPage.versionLabel}</span>
+              <span className="download-spec-value">{dict.landing.downloadPage.versionValue}</span>
             </div>
             <div className="download-spec-row">
-              <span className="download-spec-label">Package Size</span>
+              <span className="download-spec-label">{dict.landing.downloadPage.sizeLabel}</span>
               <span className="download-spec-value">~84 MB</span>
             </div>
             <div className="download-spec-row">
-              <span className="download-spec-label">Target Architecture</span>
+              <span className="download-spec-label">{dict.landing.downloadPage.archLabel}</span>
               <span className="download-spec-value">ARM64 & x86_64</span>
             </div>
             <div className="download-spec-row">
-              <span className="download-spec-label">Compatibility</span>
-              <span className="download-spec-value">Android 8.0+</span>
+              <span className="download-spec-label">{dict.landing.downloadPage.compatLabel}</span>
+              <span className="download-spec-value">{dict.landing.downloadPage.compatValue}</span>
             </div>
             <div className="download-spec-row">
-              <span className="download-spec-label">Security</span>
-              <span className="download-spec-value">TLS 1.3 / Verified</span>
+              <span className="download-spec-label">{dict.landing.downloadPage.securityLabel}</span>
+              <span className="download-spec-value">{dict.landing.downloadPage.securityValue}</span>
             </div>
           </aside>
         </section>
@@ -92,9 +95,9 @@ export default function DownloadPage() {
                 <polyline points="10 9 9 9 8 9" />
               </svg>
             </div>
-            <h3 className="feature-box-title">Daily Activity Reporting</h3>
+            <h3 className="feature-box-title">{dict.landing.downloadPage.feat1Title}</h3>
             <p className="feature-box-desc">
-              Receive verified logs of meals, nap times, sensory activities, learning milestones, and caregiver observations.
+              {dict.landing.downloadPage.feat1Desc}
             </p>
           </div>
 
@@ -104,9 +107,9 @@ export default function DownloadPage() {
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               </svg>
             </div>
-            <h3 className="feature-box-title">Guardian Pickup Verification</h3>
+            <h3 className="feature-box-title">{dict.landing.downloadPage.feat2Title}</h3>
             <p className="feature-box-desc">
-              Manage authorized adult guardians and monitor biometric identity matching during frontdesk child release.
+              {dict.landing.downloadPage.feat2Desc}
             </p>
           </div>
 
@@ -117,39 +120,39 @@ export default function DownloadPage() {
                 <path d="M13.73 21a2 2 0 0 1-3.46 0" />
               </svg>
             </div>
-            <h3 className="feature-box-title">Real-Time Attendance & Alerts</h3>
+            <h3 className="feature-box-title">{dict.landing.downloadPage.feat3Title}</h3>
             <p className="feature-box-desc">
-              Get immediate push notifications upon check-in, check-out, health observations, and center-wide announcements.
+              {dict.landing.downloadPage.feat3Desc}
             </p>
           </div>
         </section>
 
         {/* Installation Instructions */}
         <section className="download-instructions">
-          <h2 className="instructions-title">Installation Guide</h2>
-          <p className="instructions-subtitle">Three simple steps to install the Ankelba Parent App on your Android device.</p>
+          <h2 className="instructions-title">{dict.landing.downloadPage.installTitle}</h2>
+          <p className="instructions-subtitle">{dict.landing.downloadPage.installSubtitle}</p>
           <div className="instructions-steps">
             <div className="instruction-step">
               <span className="step-num">1</span>
               <div className="step-content">
-                <h4>Download the Package</h4>
-                <p>Click the download button above to save the official APK package to your smartphone.</p>
+                <h4>{dict.landing.downloadPage.step1Title}</h4>
+                <p>{dict.landing.downloadPage.step1Desc}</p>
               </div>
             </div>
 
             <div className="instruction-step">
               <span className="step-num">2</span>
               <div className="step-content">
-                <h4>Allow Installation</h4>
-                <p>When prompted by your browser, tap Settings and allow installation from this source.</p>
+                <h4>{dict.landing.downloadPage.step2Title}</h4>
+                <p>{dict.landing.downloadPage.step2Desc}</p>
               </div>
             </div>
 
             <div className="instruction-step">
               <span className="step-num">3</span>
               <div className="step-content">
-                <h4>Sign In</h4>
-                <p>Launch the app and log in using your registered parent credentials assigned by your daycare center.</p>
+                <h4>{dict.landing.downloadPage.step3Title}</h4>
+                <p>{dict.landing.downloadPage.step3Desc}</p>
               </div>
             </div>
           </div>
@@ -157,8 +160,8 @@ export default function DownloadPage() {
       </main>
 
       <footer className="download-footer">
-        <span>© {new Date().getFullYear()} Ankelba Daycare Platform. All rights reserved.</span>
-        <span>HiLCoE Senior Project Evaluation Release</span>
+        <span>© {new Date().getFullYear()} {dict.common.appName}. {dict.landing.footer.copyright}</span>
+        <span>{dict.landing.downloadPage.footerRight}</span>
       </footer>
     </div>
   );

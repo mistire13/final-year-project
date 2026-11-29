@@ -11,7 +11,10 @@ import {
   Notice,
 } from "../../components/design/System";
 import { apiClient } from "../../api/client";
+import { useLanguage } from "../../context/LanguageContext";
+
 export function ForgotPasswordScreen({ navigation }: any) {
+  const { dict, locale } = useLanguage();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -23,7 +26,7 @@ export function ForgotPasswordScreen({ navigation }: any) {
   async function submit() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setFailed(true);
-      setMessage("Enter a valid email address.");
+      setMessage(locale === "am" ? "እባክዎ ትክክለኛ ኢሜይል ያስገቡ።" : "Enter a valid email address.");
       return;
     }
     setBusy(true);
@@ -34,18 +37,20 @@ export function ForgotPasswordScreen({ navigation }: any) {
       setFailed(false);
       setSubmitted(true);
       setMessage(
-        data.message,
+        locale === "am"
+          ? "ኢሜይሉ ተመዝግቦ ከሆነ የ6 አሃዝ ኮድ ወደ ኢሜይልዎ ተልኳል።"
+          : data.message,
       );
     } catch {
       setFailed(true);
-      setMessage("Unable to send your request. Please try again.");
+      setMessage(dict.errors.serverError);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Page header={false} title="Forgot Password" back decorative>
+    <Page header={false} title={dict.auth.resetPasswordTitle} back decorative>
       <View style={{ height: 50 }} />
       <View
         style={{
@@ -59,13 +64,13 @@ export function ForgotPasswordScreen({ navigation }: any) {
         <LockKey size={36} color="#7D621E" />
       </View>
       <Text size={28} weight="bold" style={{ textAlign: "center" }}>
-        Let’s get you back in
+        {dict.auth.resetPasswordTitle}
       </Text>
       <Text color="#737781" style={{ textAlign: "center", marginVertical: 14 }}>
-        Enter the email linked to your daycare account.
+        {dict.auth.resetPasswordSubtitle}
       </Text>
       <Field
-        label="Email address"
+        label={dict.auth.emailLabel}
         icon={EnvelopeSimple}
         value={email}
         editable={!submitted}
@@ -75,7 +80,7 @@ export function ForgotPasswordScreen({ navigation }: any) {
         }}
         keyboardType="email-address"
         autoCapitalize="none"
-        placeholder="Your email address"
+        placeholder={dict.auth.emailPlaceholder}
       />
       {message ? (
         <Notice tone={failed ? "error" : "success"}>{message}</Notice>
@@ -84,13 +89,13 @@ export function ForgotPasswordScreen({ navigation }: any) {
       {!submitted ? (
         <>
           <Button
-            title="Send Reset Request"
+            title={dict.auth.sendResetCode}
             icon={ArrowRight}
             onPress={submit}
             loading={busy}
           />
           <Button
-            title="Back to Sign In"
+            title={dict.auth.backToLogin}
             variant="secondary"
             onPress={() => navigation.navigate("Login")}
             style={{ marginTop: 12 }}
@@ -99,13 +104,13 @@ export function ForgotPasswordScreen({ navigation }: any) {
       ) : (
         <>
           <Button
-            title="Enter Reset Code & Set Password"
+            title={dict.auth.otpTitle}
             icon={ArrowRight}
             onPress={() => navigation.navigate("OTP", { email, requestId, resendAt })}
             style={{ marginTop: 12 }}
           />
           <Button
-            title="Back to Sign In"
+            title={dict.auth.backToLogin}
             variant="secondary"
             onPress={() => navigation.navigate("Login")}
             style={{ marginTop: 10 }}

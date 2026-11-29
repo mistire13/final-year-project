@@ -50,6 +50,7 @@ export interface User {
   role: Role;
   role_id: number;
   status: UserStatus;
+  preferred_language?: 'en' | 'am';
   created_at: string;
 }
 

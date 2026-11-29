@@ -2,11 +2,14 @@ import React, { useState } from "react";
 import { portalApi, apiError } from "../portal/api";
 import { dateLabel } from "../portal/subscriptions";
 import { Button, Icon, Badge, PasswordInput } from "../portal/ui.web";
+import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import "./landing.css";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
 
 export default function ApplicationStatus() {
+  const { dict } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [result, setResult] = useState<any>(null);
@@ -43,15 +46,16 @@ export default function ApplicationStatus() {
           <img src={logo} alt="Ankelba Logo" className="landing-brand-logo" />
           <div className="landing-brand-text">
             <strong>Ankelba</strong>
-            <span>NURTURE • CONNECT • SAFEGUARD</span>
+            <span>{dict.landing.brandTagline}</span>
           </div>
         </a>
-        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+          <LanguageSwitcher variant="web-pill" />
           <Button variant="secondary" onClick={() => { window.location.href = "/"; }}>
-            ← Return to Home
+            {dict.landing.returnHome}
           </Button>
           <Button variant="primary" onClick={() => { window.location.href = "/admin/login"; }}>
-            Staff Sign In
+            {dict.landing.navPortal}
           </Button>
         </div>
       </header>
@@ -61,15 +65,15 @@ export default function ApplicationStatus() {
         <div className="status-card-box">
           <div style={{ marginBottom: "1.25rem", display: "flex", alignItems: "center", gap: "8px" }}>
             <span className="landing-badge">
-              <Icon name="file" size={14} /> APPLICATION TRACKER
+              <Icon name="file" size={14} /> {dict.landing.applicationBadge}
             </span>
           </div>
 
           <h1 style={{ fontSize: "1.85rem", fontWeight: 700, margin: "0 0 0.5rem 0", color: "var(--ankelba-navy)" }}>
-            Check Daycare Application Status
+            {dict.landing.applicationStatusTitle}
           </h1>
           <p style={{ color: "var(--ankelba-muted)", fontSize: "0.95rem", marginBottom: "2rem" }}>
-            Enter the director email address and password used when submitting your daycare registration application.
+            {dict.landing.applicationStatusSubtitle}
           </p>
 
           {error && (
@@ -83,7 +87,7 @@ export default function ApplicationStatus() {
             <form onSubmit={check}>
               <div className="form-group" style={{ marginBottom: "1.25rem" }}>
                 <label htmlFor="application-email" style={{ display: "block", fontSize: "15px", fontWeight: 700, marginBottom: "6px", color: "var(--ankelba-navy)" }}>
-                  Director Login Email Address
+                  {dict.landing.directorEmail}
                 </label>
                 <input
                   id="application-email"
@@ -99,7 +103,7 @@ export default function ApplicationStatus() {
 
               <div className="form-group" style={{ marginBottom: "1.75rem" }}>
                 <label htmlFor="application-password" style={{ display: "block", fontSize: "15px", fontWeight: 700, marginBottom: "6px", color: "var(--ankelba-navy)" }}>
-                  Password
+                  {dict.auth.passwordLabel}
                 </label>
                 <PasswordInput
                   id="application-password"
@@ -119,7 +123,7 @@ export default function ApplicationStatus() {
                 variant="primary"
                 style={{ width: "100%", justifyContent: "center" }}
               >
-                {busy ? "Checking Status…" : "Check Application Status →"}
+                {busy ? dict.common.loading : dict.landing.navStatus}
               </Button>
             </form>
           ) : (
@@ -153,35 +157,25 @@ export default function ApplicationStatus() {
               </h2>
 
               <div style={{ marginBottom: "1.25rem" }}>
-                {isApproved && <Badge value="approved" tone="green" />}
-                {isPending && <Badge value="Under Review" tone="amber" />}
-                {isRejected && <Badge value="rejected" tone="red" />}
-                {isSuspended && <Badge value={isDeleted ? "deleted" : "suspended"} tone="red" />}
+                {isApproved && <Badge value={dict.landing.statusPage.approvedBadge} tone="green" />}
+                {isPending && <Badge value={dict.landing.statusPage.underReviewBadge} tone="amber" />}
+                {isRejected && <Badge value={dict.landing.statusPage.rejectedBadge} tone="red" />}
+                {isSuspended && <Badge value={isDeleted ? dict.landing.statusPage.deletedBadge : dict.landing.statusPage.suspendedBadge} tone="red" />}
               </div>
 
               {/* Status Message */}
               <div style={{ background: "#FAF8EF", borderRadius: "12px", border: "1px solid #EAE7DD", padding: "1.25rem", margin: "1rem 0 1.75rem", textAlign: "left" }}>
                 <p style={{ margin: 0, fontSize: "0.95rem", color: "#374151", lineHeight: 1.6 }}>
-                  {isApproved && (
-                    <>
-                      <strong>Congratulations!</strong> Your daycare application has been approved by the platform administration. Your daycare center workspace is now active, and you can sign in directly to set up classrooms, invite staff, and manage child records.
-                    </>
-                  )}
-                  {isPending && (
-                    <>
-                      Your registration application has been submitted and is currently <strong>under review</strong> by the Ankelba Super Administrator. You will be able to sign in as soon as approval is completed.
-                    </>
-                  )}
+                  {isApproved && dict.landing.statusPage.approvedMessage}
+                  {isPending && dict.landing.statusPage.pendingMessage}
                   {isRejected && (
                     <>
-                      <strong>Application Not Approved:</strong>{" "}
-                      {result.review_reason || "The submitted daycare details did not meet the platform onboarding requirements. Please contact support."}
+                      <strong>{dict.landing.statusPage.rejectedPrefix}</strong>{" "}
+                      {result.review_reason || dict.landing.statusPage.rejectedFallback}
                     </>
                   )}
                   {isSuspended && (
-                    <>
-                      This daycare center is currently {isDeleted ? "deleted and its account access is blocked" : "suspended"}. Please contact Ankelba platform administration for assistance.
-                    </>
+                    isDeleted ? dict.landing.statusPage.deletedText : dict.landing.statusPage.suspendedText
                   )}
                 </p>
 
@@ -195,14 +189,14 @@ export default function ApplicationStatus() {
                     variant="primary"
                     onClick={() => { window.location.href = "/admin/login"; }}
                   >
-                    Sign In to Daycare Workspace →
+                    {dict.landing.statusPage.signInWorkspace}
                   </Button>
                 )}
                 <Button
                   variant="secondary"
                   onClick={() => setResult(null)}
                 >
-                  Check Another Application
+                  {dict.landing.statusPage.checkAnother}
                 </Button>
               </div>
             </div>
@@ -212,7 +206,7 @@ export default function ApplicationStatus() {
 
       {/* Footer */}
       <footer style={{ padding: "2rem", borderTop: "1px solid var(--ankelba-border)", textAlign: "center", color: "var(--ankelba-muted)", fontSize: "0.85rem" }}>
-        © 2026 Ankelba Daycare Platform · HiLCoE Senior Project
+        © {new Date().getFullYear()} {dict.common.appName} · {dict.landing.downloadPage.footerRight}
       </footer>
     </div>
   );

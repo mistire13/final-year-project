@@ -29,10 +29,13 @@ import { artwork } from "../../theme/assets";
 import { useAuth } from "../../context/AuthContext";
 import { useDesign } from "../../context/DesignContext";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { getWebPortalUrl } from "../../utils/host";
 
 export function ProfileScreen({ navigation }: any) {
   const { user, logout, refreshUser } = useAuth();
+  const { dict, locale } = useLanguage();
   const { preferences, preferencesSaving, togglePreference, persistenceError } = useDesign();
   const { selectedChild } = useChild();
   const [refreshing, setRefreshing] = useState(false);
@@ -44,11 +47,11 @@ export function ProfileScreen({ navigation }: any) {
     try {
       await refreshUser();
     } catch {
-      setRefreshError("Could not refresh your profile. Check your connection and pull down to retry.");
+      setRefreshError(dict.errors.network);
     } finally {
       setRefreshing(false);
     }
-  }, [refreshUser]);
+  }, [refreshUser, dict.errors.network]);
 
   const childrenList = user?.linked_children?.length
     ? user.linked_children
@@ -69,7 +72,7 @@ export function ProfileScreen({ navigation }: any) {
           />
           <View style={{ flex: 1, marginLeft: 8 }}>
             <Text size={22} weight="semibold">
-              {user?.name || "Parent User"}
+              {user?.name || dict.common.relationships.parent}
             </Text>
             <Text size={12} color="#767F8C" style={{ marginTop: 2 }}>
               {user?.email}
@@ -77,7 +80,7 @@ export function ProfileScreen({ navigation }: any) {
           </View>
           <IconButton
             icon={PencilSimple}
-            label="Edit profile"
+            label={dict.common.edit}
             onPress={() => navigation.navigate("ParentProfile")}
           />
         </View>
@@ -87,11 +90,11 @@ export function ProfileScreen({ navigation }: any) {
           <View style={s.between}>
             <View style={{ flex: 1, marginRight: 12 }}>
               <Text weight="bold" color="#006C75">
-                {user.role === "admin" ? "Daycare Admin Portal" : "Caregiver Staff Workspace"}
+                {user.role === "admin" ? dict.portal.brandSubtitle : dict.desk.caregiverTitle}
               </Text>
             </View>
             <Button
-              title="Open Portal"
+              title={dict.landing.navPortal}
               variant="secondary"
               onPress={() => Linking.openURL(getWebPortalUrl(user.role === "admin" ? "/admin" : "/staff"))}
               style={{ minHeight: 36, paddingVertical: 6, paddingHorizontal: 12 }}
@@ -100,7 +103,15 @@ export function ProfileScreen({ navigation }: any) {
         </Card>
       )}
 
-      <Section title={user?.role === "caregiver" ? "Classroom children" : user?.role === "admin" ? "Enrolled children" : "My children"} />
+      <Section title={dict.profile.appLanguage} />
+      <Card>
+        <Text size={13} color="#747B87" style={{ marginBottom: 10 }}>
+          {dict.common.languageHint}
+        </Text>
+        <LanguageSwitcher variant="full" />
+      </Card>
+
+      <Section title={dict.profile.childInfo} />
       {childrenList.length ? childrenList.map((child) => (
         <Card key={child.id} style={{ marginBottom: 8, padding: 14 }} onPress={() => navigation.navigate("ChildProfile", { childId: child.id })}>
           <View style={s.row}>
@@ -116,20 +127,20 @@ export function ProfileScreen({ navigation }: any) {
             <CaretRight size={16} />
           </View>
         </Card>
-      )) : <Notice>No children linked yet.</Notice>}
+      )) : <Notice>{dict.common.noData}</Notice>}
 
       <Text
         size={13}
         color="#747B87"
-        style={{ letterSpacing: 0.8, marginTop: 28, marginBottom: 12 }}
+        style={{ letterSpacing: locale === "am" ? 0 : 0.8, marginTop: 28, marginBottom: 12 }}
       >
-        NOTIFICATIONS
+        {dict.profile.notifications}
       </Text>
       <Card style={{ paddingVertical: 0 }}>
         {[
-          { key: "activity", name: "Child Activity", Icon: Smiley },
-          { key: "messages", name: "Messages", Icon: ChatCircle },
-          { key: "announcements", name: "Announcements", Icon: SpeakerHigh },
+          { key: "activity", name: dict.home.dailyReport, Icon: Smiley },
+          { key: "messages", name: dict.tabs.Messages, Icon: ChatCircle },
+          { key: "announcements", name: dict.messages.announcementsTab, Icon: SpeakerHigh },
         ].map((item, i) => (
           <MenuRow
             key={item.key}
@@ -138,7 +149,7 @@ export function ProfileScreen({ navigation }: any) {
             last={i === 2}
           >
             <Switch
-              accessibilityLabel={item.name + " notifications"}
+              accessibilityLabel={item.name}
               value={preferences[item.key]}
               disabled={preferencesSaving}
               onValueChange={() => togglePreference(item.key)}
@@ -151,57 +162,57 @@ export function ProfileScreen({ navigation }: any) {
       <Text
         size={13}
         color="#747B87"
-        style={{ letterSpacing: 0.8, marginTop: 28, marginBottom: 12 }}
+        style={{ letterSpacing: locale === "am" ? 0 : 0.8, marginTop: 28, marginBottom: 12 }}
       >
-        ACCOUNT
+        {dict.profile.title}
       </Text>
       <Card style={{ paddingVertical: 0 }}>
         <MenuRow
-          title="Personal Information"
+          title={dict.profile.parentInfo}
           icon={User}
           onPress={() => navigation.navigate("ParentProfile")}
         />
         <MenuRow
-          title="Security & Password"
+          title={dict.profile.security}
           icon={LockKey}
           onPress={() => navigation.navigate("Security")}
           last
         />
       </Card>
-      <Section title="Care and payments" />
+      <Section title={dict.finances.title} />
       <Card style={{ paddingVertical: 0 }}>
-        <MenuRow title="Pickup contacts" icon={UsersThree} onPress={() => navigation.navigate("AuthorizedGuardians")} />
-        <MenuRow title="Care fees" icon={CreditCard} onPress={() => navigation.navigate("ChildCareFees")} />
-        <MenuRow title="Orders & receipts" icon={Receipt} onPress={() => navigation.navigate("Orders")} last />
+        <MenuRow title={dict.profile.authorizedGuardians} icon={UsersThree} onPress={() => navigation.navigate("AuthorizedGuardians")} />
+        <MenuRow title={dict.profile.billsAndFees} icon={CreditCard} onPress={() => navigation.navigate("ChildCareFees")} />
+        <MenuRow title={dict.profile.orders} icon={Receipt} onPress={() => navigation.navigate("Orders")} last />
       </Card>
 
       <Text
         size={13}
         color="#747B87"
-        style={{ letterSpacing: 0.8, marginTop: 28, marginBottom: 12 }}
+        style={{ letterSpacing: locale === "am" ? 0 : 0.8, marginTop: 28, marginBottom: 12 }}
       >
-        DAYCARE & SUPPORT
+        {dict.profile.helpSupport}
       </Text>
       <Card style={{ paddingVertical: 0 }}>
         <MenuRow
-          title="Calendar"
+          title={dict.calendar.title}
           icon={CalendarBlank}
           onPress={() => navigation.navigate("CalendarPage")}
         />
         <MenuRow
-          title="Inbox"
+          title={dict.profile.notifications}
           icon={SpeakerHigh}
           onPress={() => navigation.navigate("Notifications")}
         />
         <MenuRow
-          title="Help & Support"
+          title={dict.profile.helpSupport}
           icon={Question}
           onPress={() => navigation.navigate("HelpSupport")}
           last
         />
       </Card>
       <Button
-        title="Log Out"
+        title={dict.auth.signOut}
         icon={SignOut}
         variant="danger"
         onPress={async () => {

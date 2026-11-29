@@ -2,6 +2,7 @@ import axios from "axios";
 import { Platform } from "react-native";
 import type { Dataset } from "./model";
 import { assertLivePortalRequest, isPortalPreviewPath } from "./previewPolicy";
+import { getActiveLocale, getDictionary } from "../i18n";
 
 const currentPath = () => typeof window !== "undefined" ? window.location.pathname : "";
 
@@ -52,6 +53,9 @@ portalClient.interceptors.request.use((config) => {
   const token = portalTokenStorage.getToken();
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (config.headers) {
+    config.headers["Accept-Language"] = getActiveLocale();
   }
   return config;
 });
@@ -259,6 +263,7 @@ const operatorKey='ankelba_operator_token';
 operatorClient.interceptors.request.use(config=>{
   const token=window.localStorage.getItem(operatorKey);
   if(token) config.headers.Authorization=`Bearer ${token}`;
+  if(config.headers) config.headers['Accept-Language']=getActiveLocale();
   return config;
 });
 export const operatorApi={
@@ -269,7 +274,7 @@ export const operatorApi={
   },
   async login(email:string,password:string){
     const {data}=await operatorClient.post('/auth/login',{email,password});
-    if(data.user.role!=='super_admin')throw new Error('A platform operator account is required.');
+    if(data.user.role!=='super_admin')throw new Error(getActiveLocale()==='am'?'የዋና መድረክ አስተዳዳሪ አካውንት ያስፈልጋል።':'A platform operator account is required.');
     window.localStorage.setItem(operatorKey,data.token);return data.user;
   },
   async logout(){try{await operatorClient.post('/auth/logout');}finally{window.localStorage.removeItem(operatorKey);}},
@@ -302,7 +307,8 @@ export const operatorApi={
 };
 
 export function apiError(error: any) {
-  if (!error) return "An unexpected error occurred.";
+  const dict = getDictionary(getActiveLocale());
+  if (!error) return dict.errors.serverError;
   if (typeof error === "string") return error;
   if (error.response?.data?.fields && Array.isArray(error.response.data.fields)) {
     return error.response.data.fields.map((f: any) => f.message || f.error).join(". ");
@@ -311,7 +317,7 @@ export function apiError(error: any) {
     error.response?.data?.error ||
     error.response?.data?.message ||
     error.message ||
-    "Unable to connect. Check the backend and try again."
+    dict.errors.network
   );
 }
 

@@ -2,8 +2,10 @@ import React, {useState} from "react";
 import { Page, Card, Text, Button, Notice } from "../../components/design/System";
 import {simulateDemoPayment,getPaymentCapabilities} from "../../api/parentApi";
 import {useRemoteResource} from '../../hooks/useRemoteResource';
+import {useLanguage} from '../../context/LanguageContext';
 import ReceiptPaymentCard from '../payments/ReceiptPaymentCard';
 export function PaymentVerificationScreen({ navigation, route }: any) {
+  const {dict} = useLanguage();
   const [busy,setBusy]=useState(false);
   const [reference,setReference]=useState('');
   const [error,setError]=useState('');
@@ -18,20 +20,19 @@ export function PaymentVerificationScreen({ navigation, route }: any) {
     finally{setBusy(false);}
   };
   const orderId=Number(route.params?.orderId);
-  return <Page title="Order payment" subtitle={Number.isSafeInteger(orderId)&&orderId>0?`Order #${orderId}`:undefined} back>
+  return <Page title={dict.finances.payNow} subtitle={Number.isSafeInteger(orderId)&&orderId>0?`#${orderId}`:undefined} back>
     {Number.isSafeInteger(orderId)&&orderId>0
       ? <ReceiptPaymentCard purpose="order" targetId={orderId}/>
-      : <Notice>Open an order from your order history to pay.</Notice>}
+      : <Notice>{dict.store.myOrdersTitle}</Notice>}
     {capabilities.data.demo_enabled&&<>
-    <Card><Text size={23} weight="bold">{reference?'Demo payment succeeded':'Simulate a successful payment'}</Text>
-      <Text style={{marginTop:16}}>Order {route.params?.orderRef}</Text>
-      <Text style={{marginTop:16}}>{capabilities.data.demo_enabled?'This development demo records a simulated payment. No money is transferred and no card details are needed.':'Settle this order at the daycare office. Demo payments are unavailable in this environment.'}</Text>
-      {!!reference && <Text style={{marginTop:16}} weight="bold">Reference: {reference}</Text>}
+    <Card><Text size={23} weight="bold">{reference?dict.common.status.paid:dict.finances.payNow}</Text>
+      <Text style={{marginTop:16}}>#{route.params?.orderRef}</Text>
+      {!!reference && <Text style={{marginTop:16}} weight="bold">{reference}</Text>}
     </Card>
     {!!error && <Notice tone="error">{error}</Notice>}
-    {!!capabilities.error && <Button title="Retry payment options" onPress={capabilities.refresh}/>}
-    {!reference && capabilities.data.demo_enabled && <Button title={busy?'Recording demo payment…':'Simulate payment success'} disabled={busy||capabilities.loading} onPress={pay}/>}
+    {!!capabilities.error && <Button title={dict.common.retry} onPress={capabilities.refresh}/>}
+    {!reference && capabilities.data.demo_enabled && <Button title={busy?dict.common.sending:dict.common.confirm} disabled={busy||capabilities.loading} onPress={pay}/>}
     </>}
-    <Button title="View my orders" onPress={()=>navigation.navigate("Orders")}/>
+    <Button title={dict.store.myOrdersTitle} onPress={()=>navigation.navigate("Orders")}/>
   </Page>;
 }

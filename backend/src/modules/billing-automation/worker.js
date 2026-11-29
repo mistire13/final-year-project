@@ -2,12 +2,14 @@
 const {createBillingAutomation,localDay,transaction}=require('./service');
 const {requireFeature}=require('../saas/package-features');
 const {withTenant}=require('../../db/tenant-pool');
+const {getMessages,fillTemplate}=require('../../i18n/messages');
 
 function createBillingWorker({pool,transporter=null,from=null,emailEnabled=false,logger=console,now=()=>new Date()}){
   const service=createBillingAutomation(pool,{now});
   async function eligible(c,job){
     await requireFeature(c,job.daycare_id,'billing_automation');
     const row=(await c.query(`SELECT i.title,i.amount-i.amount_paid AS balance,i.due_date::text,i.parent_id,u.email,u.ui_preferences,
+      COALESCE(to_jsonb(u)->>'preferred_language','en') AS preferred_language,
       s.updated_by,s.in_app_reminders,s.email_reminders,s.reminder_before_days,s.reminder_after_days,
       d.name AS daycare_name FROM child_invoices i JOIN users u ON u.id=i.parent_id AND u.daycare_id=i.daycare_id
       JOIN billing_automation_settings s ON s.daycare_id=i.daycare_id JOIN daycares d ON d.id=i.daycare_id
@@ -37,8 +39,9 @@ function createBillingWorker({pool,transporter=null,from=null,emailEnabled=false
             const locked=(await c.query("SELECT id FROM billing_automation_reminders WHERE id=$1 AND daycare_id=$2 AND status='sending' AND attempts=$3 FOR UPDATE",[job.id,daycareId,job.attempts])).rows[0];if(!locked)return;
             const invoice=await eligible(c,job);
             if(!invoice){await c.query("UPDATE billing_automation_reminders SET status='cancelled',lease_until=NULL WHERE id=$1",[job.id]);return;}
-            const text=`${invoice.daycare_name}: ${invoice.title} has an outstanding balance of ${invoice.balance} ETB, due ${invoice.due_date}. Open your bills to review current payments. If you recently paid, contact the daycare to reconcile the receipt.`;
-            const message=(await c.query('INSERT INTO messages(daycare_id,sender_id,recipient_id,subject,body) VALUES($1,$2,$3,$4,$5) RETURNING id',[daycareId,invoice.updated_by,job.user_id,'Care fee payment reminder',text])).rows[0];
+            const emailCopy=getMessages(invoice.preferred_language).email;
+            const text=fillTemplate(emailCopy.billingInAppText,{daycareName:invoice.daycare_name,title:invoice.title,balance:invoice.balance,dueDate:invoice.due_date});
+            const message=(await c.query('INSERT INTO messages(daycare_id,sender_id,recipient_id,subject,body) VALUES($1,$2,$3,$4,$5) RETURNING id',[daycareId,invoice.updated_by,job.user_id,emailCopy.billingInAppSubject,text])).rows[0];
             await c.query("UPDATE billing_automation_reminders SET status='sent',sent_at=NOW(),lease_until=NULL,last_error=NULL,message_id=$2 WHERE id=$1",[job.id,message.id]);
             return {...message,daycare_id:daycareId,sender_id:invoice.updated_by,recipient_id:job.user_id};
           });
@@ -47,8 +50,9 @@ function createBillingWorker({pool,transporter=null,from=null,emailEnabled=false
           const invoice=await eligible(pool,job);
           if(!invoice){await pool.query("UPDATE billing_automation_reminders SET status='cancelled',lease_until=NULL WHERE id=$1 AND attempts=$2 AND status='sending'",[job.id,job.attempts]);continue;}
           heartbeat=setInterval(()=>{pool.query("UPDATE billing_automation_reminders SET lease_until=NOW()+INTERVAL '5 minutes' WHERE id=$1 AND daycare_id=$2 AND status='sending' AND attempts=$3",[job.id,daycareId,job.attempts]).catch(()=>{});},60000);heartbeat.unref();
-          await transporter.sendMail({from,to:invoice.email,subject:`Care fee reminder — ${invoice.daycare_name}`,messageId:`<ankelba-billing-reminder-${job.id}@ankelba.local>`,
-            text:`${invoice.title}\nOutstanding balance: ${invoice.balance} ETB\nDue date: ${invoice.due_date}\nOpen the Ankelba parent app to review your current bills. Contact your daycare if you recently paid.\nYou can disable billing emails in your billing preferences.`});
+          const emailCopy=getMessages(invoice.preferred_language).email;
+          await transporter.sendMail({from,to:invoice.email,subject:fillTemplate(emailCopy.billingEmailSubject,{daycareName:invoice.daycare_name}),messageId:`<ankelba-billing-reminder-${job.id}@ankelba.local>`,
+            text:fillTemplate(emailCopy.billingEmailText,{title:invoice.title,balance:invoice.balance,dueDate:invoice.due_date})});
           await pool.query("UPDATE billing_automation_reminders SET status='sent',sent_at=NOW(),lease_until=NULL,last_error=NULL WHERE id=$1 AND daycare_id=$2 AND status='sending' AND attempts=$3",[job.id,daycareId,job.attempts]);
         }
       }catch(error){

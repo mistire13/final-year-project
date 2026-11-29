@@ -15,17 +15,20 @@ import {
 } from "../../components/design/System";
 import { useDesign } from "../../context/DesignContext";
 import { useChild } from "../../context/ChildContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { artwork } from "../../theme/assets";
 import { formatMoney } from "./catalog";
 
 export function OrderConfirmationScreen({ navigation, route }: any) {
   const { order } = useDesign();
   const { selectedChild } = useChild();
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
 
   const orderRef = route.params?.orderRef || (order?.reference ? `#${order.reference}` : "#ORD-LATEST");
   const totalAmount = route.params?.totalAmount || order?.total || 0;
-  const childName = selectedChild?.full_name || "Child";
-  const groupName = selectedChild?.group_name || "Early Learning";
+  const childName = selectedChild?.full_name || (isAm ? "ልጅ" : "Child");
+  const groupName = selectedChild?.group_name || (isAm ? "ቀዳማይ ትምህርት" : "Early Learning");
 
   return (
     <Page tabs activeTab="Shop">
@@ -47,26 +50,26 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
           weight="bold"
           style={{ textAlign: "center", marginTop: 18 }}
         >
-          Order Confirmed!
+          {dict.store.orderConfirmedTitle}
         </Text>
         <Text
           size={14}
           color="#7C8490"
           style={{ textAlign: "center", marginTop: 8 }}
         >
-          Your order has been recorded in the daycare system.
+          {dict.store.orderConfirmedBody}
         </Text>
       </View>
 
       <Card tint="#F4F6F8" style={{ padding: 18 }}>
         <Text size={11} color="#848B96" style={{ letterSpacing: 0.5 }}>
-          ORDER REFERENCE
+          {dict.store.myOrdersTitle}
         </Text>
         <Text size={22} weight="bold" style={{ marginTop: 6, color: "#10263D" }}>
           {orderRef}
         </Text>
         <Text size={12} color="#2B8A3E" weight="medium" style={{ marginTop: 6 }}>
-          ● Status: Placed · Awaiting daycare preparation
+          ● {dict.common.status.pending}
         </Text>
       </Card>
 
@@ -75,7 +78,7 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
           <Avatar source={selectedChild?.photo_url?{uri:selectedChild.photo_url}:undefined} initials={childName.slice(0, 2).toUpperCase()} size={46} />
           <View style={{ marginLeft: 12 }}>
             <Text size={11} color="#8B919B">
-              ORDER ASSIGNED TO
+              {dict.home.selectedChild}
             </Text>
             <Text size={18} weight="semibold">
               {childName}
@@ -90,12 +93,12 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
       {order && order.items && order.items.length > 0 ? (
         <Card style={{ marginTop: 16, padding: 18 }}>
           <Text size={18} weight="semibold" style={{ marginBottom: 14 }}>
-            Order Items
+            {isAm ? "የታዘዙ እቃዎች" : "Order Items"}
           </Text>
           {order.items.map((i, index) => (
             <View key={index} style={[s.between, { paddingVertical: 8 }]}>
               <Text size={13} style={{ flex: 1 }}>
-                {i.name} (Qty {i.quantity})
+                {i.name} ({isAm ? `ብዛት ${i.quantity}` : `Qty ${i.quantity}`})
               </Text>
               <Text size={13} weight="medium">
                 {formatMoney(i.price * i.quantity)}
@@ -105,7 +108,7 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
           <View style={[s.divider, { marginVertical: 12 }]} />
           <View style={s.between}>
             <Text size={18} weight="semibold">
-              Total Amount
+              {dict.store.total}
             </Text>
             <Text size={20} weight="bold" color="#10263D">
               {formatMoney(totalAmount)}
@@ -117,19 +120,19 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
       <Card style={{ marginTop: 16, padding: 16 }}>
         <View style={s.between}>
           <Text size={17} weight="semibold">
-            Payment Method
+            {dict.checkout.paymentMethodLabel}
           </Text>
           <Badge
             title={
               totalAmount === 0
-                ? 'No charge'
+                ? (isAm ? "ነጻ" : "No charge")
                 : route.params?.paymentVerified
-                ? 'Paid (Verified)'
+                ? (isAm ? "ተከፍሏል (ተረጋግጧል)" : "Paid (Verified)")
                 : route.params?.reviewPending
-                ? 'Receipt Submitted · Pending Review'
+                ? (isAm ? "ደረሰኝ ተልኳል · ማረጋገጫ በመጠባበቅ ላይ" : "Receipt Submitted · Pending Review")
                 : route.params?.paymentMethod && route.params?.paymentMethod !== 'pay_at_daycare'
-                ? 'Online Payment'
-                : 'Pay at Pickup'
+                ? (isAm ? "የመስመር ላይ ክፍያ" : "Online Payment")
+                : (isAm ? "ሲወስዱ ይክፈሉ" : "Pay at Pickup")
             }
             tone={
               totalAmount === 0 || route.params?.paymentVerified
@@ -140,36 +143,36 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
         </View>
         <Text size={14} weight="medium" color="#10263D" style={{ marginTop: 6 }}>
           {route.params?.paymentMethod === 'cbe'
-            ? 'Commercial Bank of Ethiopia (CBE)'
+            ? (isAm ? "የኢትዮጵያ ንግድ ባንክ (CBE)" : "Commercial Bank of Ethiopia (CBE)")
             : route.params?.paymentMethod === 'telebirr'
-            ? 'Telebirr'
+            ? (isAm ? "ቴሌብር (Telebirr)" : "Telebirr")
             : route.params?.paymentMethod === 'abyssinia'
-            ? 'Bank of Abyssinia'
+            ? (isAm ? "አቢሲኒያ ባንክ" : "Bank of Abyssinia")
             : totalAmount === 0
-            ? 'No charge'
-            : 'Pay at Daycare Front Desk'}
+            ? (isAm ? "ነጻ" : "No charge")
+            : (isAm ? "በዴይኬሩ መቀበያ ክፍል ይክፈሉ" : "Pay at Daycare Front Desk")}
         </Text>
         <Text size={13} color="#6C7380" style={{ marginTop: 4 }}>
           {totalAmount === 0
-            ? 'No payment is required for this zero-total order.'
+            ? (isAm ? "ለዚህ ባዶ ድምር ትዕዛዝ ምንም ክፍያ አያስፈልግም።" : "No payment is required for this zero-total order.")
             : route.params?.paymentVerified
-            ? 'Your payment was confirmed. The verified receipt is recorded in your daycare order history.'
+            ? (isAm ? "ክፍያዎ ተረጋግጧል። የተረጋገጠው ደረሰኝ በትዕዛዝ ታሪክዎ ውስጥ ተመዝግቧል።" : "Your payment was confirmed. The verified receipt is recorded in your daycare order history.")
             : route.params?.reviewPending
-            ? 'Your payment proof has been submitted. The daycare administration will review and confirm your order.'
+            ? (isAm ? "የክፍያ ማረጋገጫዎ ተልኳል። የዴይኬሩ አስተዳደር ትዕዛዝዎን አይቶ ያረጋግጣል።" : "Your payment proof has been submitted. The daycare administration will review and confirm your order.")
             : route.params?.statusMessage
             ? route.params.statusMessage
-            : 'Pay in person at daycare front desk upon collection.'}
+            : (isAm ? "እቃውን ሲወስዱ በዴይኬሩ መቀበያ ክፍል በአካል ይክፈሉ።" : "Pay in person at daycare front desk upon collection.")}
         </Text>
       </Card>
 
       <Button
-        title="View Order History"
+        title={isAm ? "የትዕዛዝ ታሪክ ይመልከቱ" : "View Order History"}
         icon={ArrowRight}
         onPress={() => navigation.navigate("Orders")}
         style={{ marginTop: 24 }}
       />
       <Button
-        title="Back to Daycare Home"
+        title={isAm ? "ወደ መነሻ ገጽ ተመለስ" : "Back to Daycare Home"}
         variant="outline"
         onPress={() => navigation.navigate("MainTabs", { screen: "Home" })}
         style={{ marginTop: 10, marginBottom: 20 }}

@@ -11,4 +11,9 @@ tmp/private-migration-backups/
 tmp/frontend-*.log
 dist/
 *.zip
+**/.env
+**/.env.*
+!**/.env.example
+.ethiodeploy/
+tmp/deployment/
 

@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const security = require('../auth/legacy-security');
 const { enqueue } = require('./outbox');
+const { getMessages, fillTemplate } = require('../../i18n/messages');
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const generic = 'If this account is eligible, a verification code will be emailed. Check your inbox and spam folder.';
 
@@ -45,10 +46,11 @@ function createEmailAuth({ pool, enabled = false, secret = process.env.JWT_SECRE
       const expires = new Date(now().getTime() + 10 * 60 * 1000);
       await c.query(`INSERT INTO email_challenges(id,user_id,platform_account_id,email,purpose,code_hash,auth_state,expires_at,created_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [id, userId, platformId, normalized, purpose, digest(id, code, secret), state(user, secret), expires, now()]);
+      const emailCopy = getMessages(user.preferred_language).email;
       await enqueue(c, { recipient: normalized, kind: purpose === 'reset' ? 'password_reset' : 'email_verification',
         userId, platformId, daycareId: user.daycare_id, challengeId: id, expiresAt: expires,
-        subject: purpose === 'reset' ? 'Your Ankelba password reset code' : 'Verify your Ankelba email',
-        text: `Your Ankelba verification code is: ${code}\n\nThis code expires in 10 minutes and can be used once.\nDo not share this code. If you did not request it, ignore this email.` }, secret);
+        subject: purpose === 'reset' ? emailCopy.resetSubject : emailCopy.verifySubject,
+        text: fillTemplate(emailCopy.codeText, { code }) }, secret);
       console.log(`[EMAIL_AUTH_CODE] Purpose: ${purpose} | Recipient: ${normalized} | Code: ${code} | Request ID: ${id}`);
     });
     return { message: generic, request_id: id, expires_in: 600, resend_after: 60 };
@@ -86,8 +88,9 @@ function createEmailAuth({ pool, enabled = false, secret = process.env.JWT_SECRE
           await c.query('UPDATE daycare_password_reset_tokens SET consumed_at=NOW() WHERE user_id=$1 AND consumed_at IS NULL', [user.id]);
         } else {
           await c.query('UPDATE platform_password_reset_tokens SET consumed_at=NOW() WHERE platform_account_id=$1 AND consumed_at IS NULL', [user.id]);
+          const emailCopy = getMessages(user.preferred_language).email;
           await enqueue(c, { recipient: user.email, kind: 'password_changed', platformId: user.id,
-            subject: 'Your Ankelba password changed', text: 'Your Ankelba password was changed. If this was not you, contact your platform administrator immediately.' }, secret);
+            subject: emailCopy.passwordChangedSubject, text: emailCopy.passwordChangedText }, secret);
         }
         for (const table of ['auth_sessions', 'auth_challenges']) {
           await c.query(`UPDATE ${table} SET revoked_at=NOW() WHERE ${type === 'platform' ? 'platform_account_id' : 'user_id'}=$1 AND revoked_at IS NULL`, [user.id]);

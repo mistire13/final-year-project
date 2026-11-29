@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import { getApiBaseUrl } from '../utils/host';
+import { getActiveLocale } from '../i18n';
 
 const TOKEN_KEY = 'ankelba_auth_token';
 const sessionExpiredListeners = new Set<() => void>();
@@ -57,12 +58,15 @@ export const tokenStorage = {
   },
 };
 
-// Request Interceptor: Attach Bearer Token
+// Request Interceptor: Attach Bearer Token & Active Locale
 apiClient.interceptors.request.use(
   async (config) => {
     const token = await tokenStorage.getToken();
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (config.headers) {
+      config.headers['Accept-Language'] = getActiveLocale();
     }
     return config;
   },

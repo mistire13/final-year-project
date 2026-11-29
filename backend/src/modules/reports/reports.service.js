@@ -119,13 +119,33 @@ const createReport = async (body, user) => {
     const meals = [];
     if (Array.isArray(body.meals) && body.meals.length > 0) {
       for (const m of body.meals) {
-        const mealRes = await client.query(
-          `INSERT INTO report_meals (report_id, meal_type, description, portion)
-           VALUES ($1, $2, $3, $4)
-           RETURNING id, meal_type, description, portion`,
-          [reportHeader.id, m.meal_type, m.description, m.portion || null]
-        );
-        meals.push(mealRes.rows[0]);
+        await client.query('SAVEPOINT insert_meal');
+        try {
+          const mealRes = await client.query(
+            `INSERT INTO report_meals (report_id, meal_type, description, portion, photo_url)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, meal_type, description, portion, photo_url`,
+            [reportHeader.id, m.meal_type, m.description || '', m.portion || null, m.photo_url || null]
+          );
+          meals.push(mealRes.rows[0]);
+          await client.query('RELEASE SAVEPOINT insert_meal');
+        } catch (mealErr) {
+          if (mealErr.code === '42703') {
+            if (m.photo_url) {
+              throw Object.assign(new Error('Meal photos require the latest database migration.'), { statusCode: 503 });
+            }
+            await client.query('ROLLBACK TO SAVEPOINT insert_meal');
+            const fbMeal = await client.query(
+              `INSERT INTO report_meals (report_id, meal_type, description, portion)
+               VALUES ($1, $2, $3, $4)
+               RETURNING id, meal_type, description, portion`,
+              [reportHeader.id, m.meal_type, m.description || '', m.portion || null]
+            );
+            meals.push({ ...fbMeal.rows[0], photo_url: null });
+          } else {
+            throw mealErr;
+          }
+        }
       }
     }
 
@@ -212,10 +232,22 @@ const getReport = async (reportIdParam, user) => {
   }
 
   // Query 2: Meals
-  const { rows: meals } = await db.query(
-    `SELECT id, meal_type, description, portion FROM report_meals WHERE report_id = $1 ORDER BY id ASC`,
-    [reportId]
-  );
+  let meals;
+  try {
+    meals = (await db.query(
+      `SELECT id, meal_type, description, portion, photo_url FROM report_meals WHERE report_id = $1 ORDER BY id ASC`,
+      [reportId]
+    )).rows;
+  } catch (mealErr) {
+    if (mealErr.code === '42703') {
+      meals = (await db.query(
+        `SELECT id, meal_type, description, portion FROM report_meals WHERE report_id = $1 ORDER BY id ASC`,
+        [reportId]
+      )).rows.map((m) => ({ ...m, photo_url: null }));
+    } else {
+      throw mealErr;
+    }
+  }
 
   // Query 3: Activities
   const { rows: activities } = await db.query(
@@ -272,7 +304,9 @@ const getChildReports = async (childIdParam, query = {}, user) => {
   let rows;
   try {
     const res = await db.query(
-      `SELECT dr.id, dr.child_id, dr.report_date, dr.session, dr.photo_url, dr.mood, dr.sleep_duration_min, dr.submitted_at, dr.daycare_id,
+      `SELECT dr.id, dr.child_id, dr.report_date, dr.session, dr.photo_url,
+              (COALESCE(dr.photo_url, '') <> '' OR EXISTS (SELECT 1 FROM report_meals rm WHERE rm.report_id = dr.id AND COALESCE(rm.photo_url, '') <> '')) AS has_photos,
+              dr.mood, dr.sleep_duration_min, dr.submitted_at, dr.daycare_id,
               CASE
                 WHEN ur.name = 'caregiver' THEN u.name
                 WHEN cg.name IS NOT NULL THEN cg.name
@@ -310,7 +344,7 @@ const getChildReports = async (childIdParam, query = {}, user) => {
          ORDER BY dr.report_date DESC`,
         [childId, startDate, endDate]
       );
-      rows = res.rows.map(r => ({ ...r, session: 'end_of_day', photo_url: null }));
+      rows = res.rows.map(r => ({ ...r, session: 'end_of_day', photo_url: null, has_photos: false }));
     } else {
       throw err;
     }

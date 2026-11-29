@@ -2,21 +2,26 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { BellSimple } from "phosphor-react-native/src/icons/BellSimple";
 import { Sparkle } from "phosphor-react-native/src/icons/Sparkle";
-import { colors, radii, shadows } from '../theme/tokens';
+import { colors, getFontFamily, radii, shadows } from '../theme/tokens';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 export interface TopBarProps {
   onPressNotifications?: () => void;
   onPressProfile?: () => void;
   unreadNotifications?: boolean;
+  showLanguageSwitcher?: boolean;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   onPressNotifications,
   onPressProfile,
   unreadNotifications = true,
+  showLanguageSwitcher = false,
 }) => {
   const { user } = useAuth();
+  const { dict, locale } = useLanguage();
 
   const getInitials = (name?: string) => {
     if (!name) return 'AN';
@@ -35,13 +40,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Sparkle size={18} color={colors.accentGold} weight="fill" />
         </View>
         <View>
-          <Text style={styles.brandTitle}>Ankelba</Text>
-          <Text style={styles.brandSubtitle}>PARENT PORTAL</Text>
+          <Text style={[styles.brandTitle, { fontFamily: getFontFamily('bold', locale) }]}>{dict.common.appName}</Text>
+          <Text style={[styles.brandSubtitle, { fontFamily: getFontFamily('semibold', locale), letterSpacing: locale === 'am' ? 0 : 0.8 }]}>{dict.portal.brandSubtitle}</Text>
         </View>
       </View>
 
       {/* Action Controls */}
       <View style={styles.actionsContainer}>
+        {showLanguageSwitcher && <LanguageSwitcher variant="compact" />}
         {/* Notification Bell */}
         <TouchableOpacity
           activeOpacity={0.7}

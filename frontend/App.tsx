@@ -14,6 +14,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "./src/context/AuthContext";
 import { ChildProvider } from "./src/context/ChildContext";
+import { LanguageProvider } from "./src/context/LanguageContext";
 import {RootNavigator} from "./src/navigation/RootNavigator";
 
 export default function App() {
@@ -22,6 +23,10 @@ export default function App() {
     Quicksand_500Medium,
     Quicksand_600SemiBold,
     Quicksand_700Bold,
+    Menbere_400Regular: require("./assets/fonts/Menbere-Regular.ttf"),
+    Menbere_500Medium: require("./assets/fonts/Menbere-Medium.ttf"),
+    Menbere_600SemiBold: require("./assets/fonts/Menbere-SemiBold.ttf"),
+    Menbere_700Bold: require("./assets/fonts/Menbere-Bold.ttf"),
   });
   if (!fontsLoaded && !fontError)
     return (
@@ -38,30 +43,32 @@ export default function App() {
     );
   return (
     <SafeAreaProvider>
-      <PortalGate>
-        <View
-          style={{ flex: 1, backgroundColor: "#F0EEE6", alignItems: "center" }}
-        >
+      <LanguageProvider>
+        <PortalGate>
           <View
-            style={{
-              flex: 1,
-              width: "100%",
-              maxWidth: Platform.OS === "web" ? 480 : undefined,
-            }}
+            style={{ flex: 1, backgroundColor: "#F0EEE6", alignItems: "center" }}
           >
-            <AuthProvider>
-              <ChildProvider>
-                <StatusBar style="dark" />
-                <DesignProvider>
-                  <MotionProvider>
-                    <RootNavigator />
-                  </MotionProvider>
-                </DesignProvider>
-              </ChildProvider>
-            </AuthProvider>
+            <View
+              style={{
+                flex: 1,
+                width: "100%",
+                maxWidth: Platform.OS === "web" ? 480 : undefined,
+              }}
+            >
+              <AuthProvider>
+                <ChildProvider>
+                  <StatusBar style="dark" />
+                  <DesignProvider>
+                    <MotionProvider>
+                      <RootNavigator />
+                    </MotionProvider>
+                  </DesignProvider>
+                </ChildProvider>
+              </AuthProvider>
+            </View>
           </View>
-        </View>
-      </PortalGate>
+        </PortalGate>
+      </LanguageProvider>
     </SafeAreaProvider>
   );
 }

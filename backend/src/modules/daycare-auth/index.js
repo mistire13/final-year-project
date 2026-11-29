@@ -53,6 +53,20 @@ function createDaycareAuth({ pool, config = {}, mfa, security, recovery }) {
   };
   router.post('/mfa/setup', validate(setup), controller.mfaSetup);
   router.post('/mfa/verify', validate(verify), controller.mfaVerify);
+  const langSchema = Joi.object({ preferred_language: Joi.string().valid('en', 'am').required() }).unknown(false).required();
+  router.patch('/language', authenticate, validate(langSchema), async (req, res, next) => {
+    try {
+      const lang = req.body.preferred_language;
+      if (req.user?.platform_account_id) {
+        await pool.query('UPDATE platform_accounts SET preferred_language = $1 WHERE id = $2', [lang, req.user.platform_account_id]);
+      } else if (req.user?.id) {
+        await pool.query('UPDATE users SET preferred_language = $1, updated_at = clock_timestamp() WHERE id = $2', [lang, req.user.id]);
+      }
+      res.json({ preferred_language: lang });
+    } catch (err) {
+      next(err);
+    }
+  });
   router.patch('/change-password', authenticate, controller.changePassword);
   router.post('/change-password', authenticate, controller.changePassword);
   return { router, authenticate, service, disabledProvisioning, mfa, recovery, security };

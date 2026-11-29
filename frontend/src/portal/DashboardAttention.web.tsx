@@ -2,11 +2,7 @@ import React, { useEffect, useState } from "react";
 import { portalClient } from "./api";
 import { metrics, type Dataset } from "./model";
 import { Button, Card, Icon } from "./ui.web";
-
-const receiptQueues = [
-  { status: "review_pending", title: "Bank receipts to review", action: "Review receipts" },
-  { status: "verified_unapplied", title: "Confirmed payments to reconcile", action: "Reconcile payments" },
-] as const;
+import { useLanguage } from "../context/LanguageContext";
 
 type AttentionItem = {
   title: string;
@@ -23,6 +19,11 @@ export default function DashboardAttention({ data, date, preview, go }: {
   preview: boolean;
   go: (page: string, fragment?: string) => void;
 }) {
+  const { dict, locale } = useLanguage();
+  const receiptQueues = [
+    { status: "review_pending", title: locale === "am" ? "መታየት ያለባቸው የባንክ ደረሰኞች" : "Bank receipts to review", action: dict.common.viewAll },
+    { status: "verified_unapplied", title: locale === "am" ? "ያልተያያዙ የተረጋገጡ ክፍያዎች" : "Confirmed payments to reconcile", action: dict.common.viewAll },
+  ] as const;
   const [receipts, setReceipts] = useState<number[] | null>(null);
   const [receiptError, setReceiptError] = useState(false);
 
@@ -44,15 +45,15 @@ export default function DashboardAttention({ data, date, preview, go }: {
   }, [preview]);
 
   const items: AttentionItem[] = [
-    { title: "Pickup requests", count: (data.guardianRequests || []).filter(request => request.status === "pending").length, icon: "shield", action: "Review pickup requests", page: "children" },
-    { title: "Health updates to send", count: data.health.filter(record => !record.parent_notified).length, icon: "heart", action: "Open health records", page: "health" },
+    { title: dict.portal.pendingPickupApprovals, count: (data.guardianRequests || []).filter(request => request.status === "pending").length, icon: "shield", action: dict.common.viewDetails, page: "children" },
+    { title: dict.portal.healthUpdatesToSend, count: data.health.filter(record => !record.parent_notified).length, icon: "heart", action: dict.portal.nav.health, page: "health" },
     ...receiptQueues.map(({ status, title, action }, index) => ({
       title, action, count: receipts?.[index] ?? 0, icon: "file", page: "bank-receipts", fragment: status,
     })),
-    { title: "Daily reports remaining", count: metrics(data, date).missing, icon: "file", action: "Open daily reports", page: "reports" },
+    { title: dict.portal.nav.reports, count: metrics(data, date).missing, icon: "file", action: dict.portal.nav.reports, page: "reports" },
   ];
   if (data.daycare?.features?.shop) {
-    items.push({ title: "Products low in stock", count: data.products.filter(product => product.stock_qty <= 5).length, icon: "store", action: "Check stock", page: "store" });
+    items.push({ title: dict.portal.nav.store, count: data.products.filter(product => product.stock_qty <= 5).length, icon: "store", action: dict.portal.nav.store, page: "store" });
   }
   const pending = items.filter(item => item.count > 0);
   const checkingReceipts = !preview && !receiptError && receipts === null;
@@ -61,7 +62,7 @@ export default function DashboardAttention({ data, date, preview, go }: {
     <Card className="p-dashboard-attention">
       <div className="p-card-head">
         <div>
-          <h2>Needs attention</h2>
+          <h2>{dict.portal.needsAttentionTitle}</h2>
         </div>
         <span className="p-icon-tile"><Icon name="bell" /></span>
       </div>
@@ -81,12 +82,12 @@ export default function DashboardAttention({ data, date, preview, go }: {
           ))}
         </ul>
       )}
-      {checkingReceipts && <p role="status">Checking for bank receipts that need review…</p>}
+      {checkingReceipts && <p role="status">{locale === "am" ? "ግምገማ የሚያስፈልጋቸውን የባንክ ደረሰኞች በመፈተሽ ላይ…" : "Checking for bank receipts that need review…"}</p>}
       {receiptError && <div className="p-attention-fallback">
-        <p role="status">Bank receipt counts are unavailable.</p>
-        <Button variant="secondary" onClick={() => go("bank-receipts")}>Open bank receipts</Button>
+        <p role="status">{locale === "am" ? "የባንክ ደረሰኝ ቆጠራዎች አይገኙም።" : "Bank receipt counts are unavailable."}</p>
+        <Button variant="secondary" onClick={() => go("bank-receipts")}>{locale === "am" ? "የባንክ ደረሰኞችን ክፈት" : "Open bank receipts"}</Button>
       </div>}
-      {!pending.length && !checkingReceipts && !receiptError && <p>No items need attention for this view.</p>}
+      {!pending.length && !checkingReceipts && !receiptError && <p>{locale === "am" ? "በዚህ እይታ ትኩረት የሚፈልግ ነገር የለም።" : "No items need attention for this view."}</p>}
     </Card>
   );
 }

@@ -1,3 +1,5 @@
+import { getActiveLocale } from "../i18n";
+
 export type ChatContact = { id: number; name: string; role?: string; title?: string; child_names?: string[] };
 export type ChatMessage = {
   id: number;
@@ -22,7 +24,7 @@ export function buildChatConversations(actorId:number,contacts:ChatContact[],mes
     const incoming = message.sender_id === otherId;
     people.set(otherId, {
       id: otherId,
-      name: (incoming ? message.sender_name : message.recipient_name) || "Daycare contact",
+      name: (incoming ? message.sender_name : message.recipient_name) || (getActiveLocale() === "am" ? "የዴይኬር ተገናኝ" : "Daycare contact"),
       role: incoming ? message.sender_role : message.recipient_role,
     });
   });

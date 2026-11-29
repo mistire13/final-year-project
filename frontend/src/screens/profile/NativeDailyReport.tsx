@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { View, ActivityIndicator } from "react-native";
+import { View, ActivityIndicator, Image } from "react-native";
+import { launchImageLibraryAsync } from "expo-image-picker";
 import {
   Page,
   Text,
@@ -10,6 +11,8 @@ import {
 } from "../../components/design/System";
 import { apiClient } from "../../api/client";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
+import { useLanguage } from "../../context/LanguageContext";
+import { translateMealType, translateMood, translatePortion } from "../../i18n";
 import {
   mealTypes,
   activityTypes,
@@ -21,16 +24,38 @@ import {
   reportPayload,
 } from "./reportDraft";
 const label = (s: string) => s.replace(/_/g, " ");
-const emptyMeal = (): MealDraft => ({
-  meal_type: "breakfast",
+const emptyMeal = (meal_type: MealDraft["meal_type"] = "breakfast"): MealDraft => ({
+  meal_type,
   description: "",
   portion: "good",
+  photo_url: "",
 });
+const defaultMeals = (): MealDraft[] => [
+  emptyMeal("breakfast"),
+  emptyMeal("lunch"),
+  emptyMeal("afternoon_snack"),
+];
 const emptyActivity = (): ActivityDraft => ({
   activity_type: "learning",
   description: "",
   location: "indoor",
 });
+async function pickReportImage(isAm: boolean): Promise<{ uri?: string; error?: string }> {
+  try {
+    const result = await launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.7 });
+    if (result.canceled || !result.assets?.[0]) return {};
+    const asset = result.assets[0];
+    if (!asset.base64) return { error: isAm ? "ፎቶውን ማንበብ አልተቻለም፤ ሌላ ይምረጡ።" : "Could not read selected image." };
+    const mime = asset.mimeType && /image\/(jpeg|png|webp)/i.test(asset.mimeType) ? asset.mimeType.toLowerCase() : "image/jpeg";
+    const dataUri = `data:${mime};base64,${asset.base64}`;
+    if (dataUri.length > 2 * 1024 * 1024) {
+      return { error: isAm ? "ምስሉ ከ2 MB ያልበለጠ መሆን አለበት።" : "Choose a picture under 2 MB." };
+    }
+    return { uri: dataUri };
+  } catch {
+    return { error: isAm ? "የስልክ ፎቶዎችን መክፈት አልተቻለም።" : "Could not open image library." };
+  }
+}
 function Choices({
   title,
   values,
@@ -60,6 +85,8 @@ function Choices({
   );
 }
 export function NativeDailyReportScreen({ route, navigation }: any) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const assigned = useRemoteResource<any[]>(
     "report-assigned-children",
     async () =>
@@ -74,7 +101,8 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
   const [mood, setMood] = useState("happy"),
     [behavior, setBehavior] = useState(""),
     [notes, setNotes] = useState("");
-  const [meals, setMeals] = useState<MealDraft[]>([emptyMeal()]),
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [meals, setMeals] = useState<MealDraft[]>(defaultMeals),
     [activities, setActivities] = useState<ActivityDraft[]>([emptyActivity()]);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
@@ -89,7 +117,8 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
     setMood("happy");
     setBehavior("");
     setNotes("");
-    setMeals([emptyMeal()]);
+    setPhotoUrl("");
+    setMeals(defaultMeals());
     setActivities([emptyActivity()]);
     setSaved(undefined);
     setMessage("");
@@ -98,29 +127,32 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
   const save = async () => {
     if (locked) return;
     if (!selected) {
-      setMessage("Choose an active child assigned to you.");
+      setMessage(dict.staffMobile.chooseChild);
       return;
     }
     if (
       sleep.trim() &&
       (!/^\d+$/.test(sleep.trim()) || Number(sleep) > 1440 || Number(sleep) < 0)
     ) {
-      setMessage("Rest must be a whole number from 0 to 1440 minutes.");
+      setMessage(isAm ? "የእንቅልፍ ደቂቃ ከ 0 እስከ 1440 ብቻ መሆን አለበት።" : "Rest must be a whole number from 0 to 1440 minutes.");
       return;
     }
     let payload;
     try {
-      payload = reportPayload({
-        childId: selected.id,
-        date,
-        sleep,
-        sleepNotes,
-        mood,
-        behavior,
-        notes,
-        meals,
-        activities,
-      });
+      payload = {
+        ...reportPayload({
+          childId: selected.id,
+          date,
+          sleep,
+          sleepNotes,
+          mood,
+          behavior,
+          notes,
+          meals,
+          activities,
+        }, locale),
+        ...(photoUrl ? { photo_url: photoUrl } : {}),
+      };
     } catch (error: any) {
       setMessage(error.message);
       return;
@@ -130,16 +162,17 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
     try {
       const { data } = await apiClient.post("/reports/daily", payload);
       setSaved(data.id);
-      setMessage("Daily report saved. It is available to the linked parents.");
+      setMessage(isAm ? "የዕለት ሪፖርቱ ተቀምጧል። ወላጆች መተግበሪያቸው ላይ ማየት ይችላሉ።" : "Daily report saved. It is available to the linked parents.");
     } catch (error: any) {
       if (error.response?.status === 409) {
         setMessage(
-          `A daily report for ${selected.full_name} on ${date} already exists. You can view the existing report or choose a different date.`
+          isAm
+            ? `ለ${selected.full_name} በ ${date} የተጻፈ ሪፖርት ቀድሞ አለ። ሌላ ቀን ይምረጡ ወይም ያለውን ይመልከቱ።`
+            : `A daily report for ${selected.full_name} on ${date} already exists. You can view the existing report or choose a different date.`
         );
       } else {
         setMessage(
-          error.response?.data?.error ||
-            "Could not save. Your entries are still here; retry when connected."
+          error.response?.data?.error || dict.errors.serverError
         );
       }
     } finally {
@@ -147,24 +180,25 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
     }
   };
   return (
-    <Page title="Write daily report" back>
+    <Page title={dict.staffMobile.writeDailyReport} back>
       <Notice>
-        Choose the child and date before recording care. Changing the child
-        starts a blank report. Blank meal or activity rows are omitted.
+        {isAm
+          ? "ሪፖርት ከመጻፍዎ በፊት ልጅ እና ቀን ይምረጡ። ባዶ የምግብ ወይም የጨዋታ መስመሮች አይመዘገቡም።"
+          : "Choose the child and date before recording care. Changing the child starts a blank report. Blank meal or activity rows are omitted."}
       </Notice>
       {assigned.loading ? (
         <ActivityIndicator />
       ) : assigned.error ? (
         <>
           <Notice>{assigned.error}</Notice>
-          <Button title="Retry assigned children" onPress={assigned.refresh} />
+          <Button title={dict.common.retry} onPress={assigned.refresh} />
         </>
       ) : (
         <>
-          <Text weight="bold">Assigned child</Text>
+          <Text weight="bold">{dict.staffMobile.chooseChild}</Text>
           <Field
-            label="Search student by name"
-            placeholder="Search students..."
+            label={isAm ? "ልጅን በስም ፈልግ" : "Search student by name"}
+            placeholder={dict.common.search}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
@@ -192,22 +226,22 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
               />
             ))}
           {!assigned.data.some((c) => c.enrollment_status === "active") && (
-            <Notice>No active children are assigned to you.</Notice>
+            <Notice>{dict.staffMobile.noAssignedChildren}</Notice>
           )}
           {selected && (
             <Text weight="bold" style={{ marginVertical: 12 }}>
-              Report for {selected.full_name}
+              {selected.full_name}
             </Text>
           )}
           <Field
-            label="Report date (YYYY-MM-DD)"
+            label={isAm ? "የሪፖርቱ ቀን (YYYY-MM-DD)" : "Report date (YYYY-MM-DD)"}
             value={date}
             editable={!locked}
             onChangeText={setDate}
             maxLength={10}
           />
           <Choices
-            title="Mood"
+            title={dict.reports.moodSection}
             values={["happy", "calm", "fussy", "tired", "excited"]}
             value={mood}
             disabled={locked}
@@ -215,12 +249,12 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
           />
           <Card>
             <Text size={18} weight="bold">
-              Meals & snacks
+              {isAm ? "1. ምግብ እና መክሰስ (ቁርስ፣ ምሳ እና መክሰስ)" : "1. Foods & Meals (Breakfast, Lunch & Snack)"}
             </Text>
             {meals.map((meal, index) => (
               <View key={index} style={{ marginTop: 16 }}>
                 <Choices
-                  title={`Meal ${index + 1} type`}
+                  title={isAm ? `ምግብ ${index + 1} አይነት` : `Meal ${index + 1} type`}
                   values={mealTypes}
                   value={meal.meal_type}
                   disabled={locked}
@@ -235,7 +269,7 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                   }
                 />
                 <Field
-                  label={`Meal ${index + 1} description`}
+                  label={isAm ? `ምግብ ${index + 1} ዝርዝር` : `Meal ${index + 1} description`}
                   value={meal.description}
                   editable={!locked}
                   maxLength={2000}
@@ -248,7 +282,7 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                   }
                 />
                 <Choices
-                  title={`Meal ${index + 1} portion`}
+                  title={isAm ? `ምግብ ${index + 1} መጠን` : `Meal ${index + 1} portion`}
                   values={portions}
                   value={meal.portion}
                   disabled={locked}
@@ -262,36 +296,72 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                     )
                   }
                 />
-                <Button
-                  title={`Remove meal ${index + 1}`}
-                  variant="danger"
-                  disabled={locked}
-                  onPress={() =>
-                    setMeals((rows) => rows.filter((_, i) => i !== index))
-                  }
-                />
+                {meal.photo_url ? (
+                  <View style={{ marginBottom: 10 }}>
+                    <Image
+                      source={{ uri: meal.photo_url }}
+                      style={{ width: "100%", height: 150, borderRadius: 12, marginBottom: 8 }}
+                      resizeMode="cover"
+                    />
+                    <Button
+                      title={isAm ? "የምግቡን ፎቶ አስወግድ" : "Remove meal photo"}
+                      variant="outline"
+                      disabled={locked}
+                      onPress={() =>
+                        setMeals((rows) =>
+                          rows.map((r, i) => (i === index ? { ...r, photo_url: "" } : r)),
+                        )
+                      }
+                    />
+                  </View>
+                ) : (
+                  <Button
+                    title={isAm ? `${translateMealType(meal.meal_type, dict) || "የምግብ"} ፎቶ ጨምር` : `Upload ${translateMealType(meal.meal_type, dict) || "meal"} photo`}
+                    variant="secondary"
+                    disabled={locked}
+                    onPress={async () => {
+                      const picked = await pickReportImage(isAm);
+                      if (picked.error) { setMessage(picked.error); return; }
+                      if (picked.uri) {
+                        setMeals((rows) =>
+                          rows.map((r, i) => (i === index ? { ...r, photo_url: picked.uri } : r)),
+                        );
+                      }
+                    }}
+                  />
+                )}
+                {meals.length > 1 && (
+                  <Button
+                    title={isAm ? `ምግብ ${index + 1} አጥፋ` : `Remove meal ${index + 1}`}
+                    variant="danger"
+                    disabled={locked}
+                    onPress={() =>
+                      setMeals((rows) => rows.filter((_, i) => i !== index))
+                    }
+                  />
+                )}
               </View>
             ))}
             <Button
-              title="Add another meal or snack"
+              title={isAm ? "ሌላ ምግብ ወይም መክሰስ ጨምር" : "Add another meal or snack"}
               variant="outline"
               disabled={locked || meals.length >= 10}
-              onPress={() => setMeals((rows) => [...rows, emptyMeal()])}
+              onPress={() => setMeals((rows) => [...rows, emptyMeal("morning_snack")])}
             />
           </Card>
           <Card>
             <Text size={18} weight="bold">
-              Sleep & rest
+              {dict.reports.sleepSection}
             </Text>
             <Field
-              label="Rest (minutes)"
+              label={isAm ? "የእረፍት / እንቅልፍ ጊዜ (በደቂቃ)" : "Rest (minutes)"}
               keyboardType="numeric"
               value={sleep}
               editable={!locked}
               onChangeText={setSleep}
             />
             <Field
-              label="Sleep notes"
+              label={isAm ? "የእንቅልፍ ማስታወሻ" : "Sleep notes"}
               multiline
               value={sleepNotes}
               editable={!locked}
@@ -301,12 +371,12 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
           </Card>
           <Card>
             <Text size={18} weight="bold">
-              Learning & play
+              {isAm ? "2. የትምህርት እና የጨዋታ እንቅስቃሴ" : "2. Activities & Play"}
             </Text>
             {activities.map((activity, index) => (
               <View key={index} style={{ marginTop: 16 }}>
                 <Choices
-                  title={`Activity ${index + 1} type`}
+                  title={isAm ? `ጨዋታ/ትምህርት ${index + 1}` : `Activity ${index + 1} type`}
                   values={activityTypes}
                   value={activity.activity_type}
                   disabled={locked}
@@ -325,7 +395,7 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                   }
                 />
                 <Field
-                  label={`Activity ${index + 1} description`}
+                  label={isAm ? `ዝርዝር ${index + 1}` : `Activity ${index + 1} description`}
                   value={activity.description}
                   editable={!locked}
                   maxLength={2000}
@@ -338,7 +408,7 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                   }
                 />
                 <Choices
-                  title={`Activity ${index + 1} location`}
+                  title={isAm ? `ቦታ ${index + 1}` : `Activity ${index + 1} location`}
                   values={locations}
                   value={activity.location}
                   disabled={locked}
@@ -356,7 +426,7 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                   }
                 />
                 <Button
-                  title={`Remove activity ${index + 1}`}
+                  title={isAm ? `ጨዋታ ${index + 1} አጥፋ` : `Remove activity ${index + 1}`}
                   variant="danger"
                   disabled={locked}
                   onPress={() =>
@@ -366,33 +436,65 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
               </View>
             ))}
             <Button
-              title="Add another activity"
+              title={isAm ? "ሌላ ጨዋታ ወይም ትምህርት ጨምር" : "Add another activity"}
               variant="outline"
               disabled={locked || activities.length >= 20}
               onPress={() =>
                 setActivities((rows) => [...rows, emptyActivity()])
               }
             />
+            {photoUrl ? (
+              <View style={{ marginTop: 12 }}>
+                <Image
+                  source={{ uri: photoUrl }}
+                  style={{ width: "100%", height: 170, borderRadius: 12, marginBottom: 8 }}
+                  resizeMode="cover"
+                />
+                <Button
+                  title={isAm ? "የእንቅስቃሴውን ፎቶ አስወግድ" : "Remove activity photo"}
+                  variant="outline"
+                  disabled={locked}
+                  onPress={() => setPhotoUrl("")}
+                />
+              </View>
+            ) : (
+              <Button
+                title={isAm ? "የእንቅስቃሴ ፎቶ ጨምር (አማራጭ)" : "Upload activity photo (optional)"}
+                variant="secondary"
+                disabled={locked}
+                onPress={async () => {
+                  const picked = await pickReportImage(isAm);
+                  if (picked.error) { setMessage(picked.error); return; }
+                  if (picked.uri) setPhotoUrl(picked.uri);
+                }}
+                style={{ marginTop: 10 }}
+              />
+            )}
           </Card>
-          <Field
-            label="Behavior observations"
-            multiline
-            value={behavior}
-            editable={!locked}
-            maxLength={4000}
-            onChangeText={setBehavior}
-          />
-          <Field
-            label="General care notes"
-            multiline
-            value={notes}
-            editable={!locked}
-            maxLength={4000}
-            onChangeText={setNotes}
-          />
+          <Card>
+            <Text size={18} weight="bold" style={{ marginBottom: 8 }}>
+              {isAm ? "3. የእንክብካቤ ማስታወሻዎች" : "3. Care Notes"}
+            </Text>
+            <Field
+              label={dict.staffMobile.behaviorNotes}
+              multiline
+              value={behavior}
+              editable={!locked}
+              maxLength={4000}
+              onChangeText={setBehavior}
+            />
+            <Field
+              label={dict.staffMobile.generalObservations}
+              multiline
+              value={notes}
+              editable={!locked}
+              maxLength={4000}
+              onChangeText={setNotes}
+            />
+          </Card>
           {!!message && <Notice>{message}</Notice>}
           <Button
-            title="Save daily report"
+            title={dict.staffMobile.saveRecord}
             loading={busy}
             disabled={!selected || locked}
             onPress={save}
@@ -400,13 +502,13 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
           {!!saved && (
             <>
               <Button
-                title="Read saved report"
+                title={dict.staffMobile.reportDetails}
                 onPress={() =>
                   navigation.navigate("StaffReportDetail", { reportId: saved })
                 }
               />
               <Button
-                title="Record another report"
+                title={dict.staffMobile.writeDailyReport}
                 variant="outline"
                 onPress={() => {
                   reset();
@@ -428,6 +530,8 @@ export function NativeReportHistory({
   childrenList: any[];
   navigation: any;
 }) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [child, setChild] = useState<number>();
   const history = useRemoteResource<any[]>(
     `staff-report-history:${child || "none"}`,
@@ -444,13 +548,13 @@ export function NativeReportHistory({
   return (
     <View style={{ marginTop: 24 }}>
       <Text size={18} weight="bold">
-        Report history
+        {dict.reports.historyTab}
       </Text>
-      <Button title={history.refreshing ? "Refreshing…" : "Refresh report history"} variant="outline" onPress={history.refresh} disabled={history.refreshing} />
+      <Button title={history.refreshing ? dict.common.loading : dict.common.refresh} variant="outline" onPress={history.refresh} disabled={history.refreshing} />
       {childrenList.map((c) => (
         <Button
           key={c.id}
-          title={`Reports for ${c.full_name}`}
+          title={c.full_name}
           variant={child === c.id ? "primary" : "outline"}
           onPress={() => setChild(c.id)}
         />
@@ -460,17 +564,17 @@ export function NativeReportHistory({
       ) : history.error ? (
         <>
           <Notice>{history.error}</Notice>
-          <Button title="Retry report history" onPress={history.refresh} />
+          <Button title={dict.common.retry} onPress={history.refresh} />
         </>
       ) : child && !history.data.length ? (
-        <Notice>No daily reports are saved for this child.</Notice>
+        <Notice>{dict.reports.emptyTitle}</Notice>
       ) : (
         history.data.map((report) => (
           <Card key={report.id}>
             <Text weight="bold">{String(report.report_date).slice(0, 10)}</Text>
             <Text>
-              Mood: {report.mood || "Not recorded"} · Rest:{" "}
-              {report.sleep_duration_min ?? "—"} minutes
+              {dict.reports.moodSection}: {report.mood ? translateMood(report.mood, dict) : dict.common.noData} ·{" "}
+              {report.sleep_duration_min ?? "—"} {isAm ? "ደቂቃ" : "minutes"}
             </Text>
             <Button
               title={`Read report for ${String(report.report_date).slice(0, 10)}`}
@@ -487,6 +591,8 @@ export function NativeReportHistory({
   );
 }
 export function StaffReportDetailScreen({ route }: any) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const id = route.params?.reportId;
   const report = useRemoteResource<any>(
     `staff-report:${id}`,
@@ -495,13 +601,13 @@ export function StaffReportDetailScreen({ route }: any) {
   );
   const row = report.data;
   return (
-    <Page title="Daily report details" back refreshing={report.refreshing} onRefresh={report.refresh}>
+    <Page title={dict.staffMobile.reportDetails} back refreshing={report.refreshing} onRefresh={report.refresh}>
       {report.loading ? (
         <ActivityIndicator />
       ) : report.error ? (
         <>
           <Notice>{report.error}</Notice>
-          <Button title="Retry report" onPress={report.refresh} />
+          <Button title={dict.common.retry} onPress={report.refresh} />
         </>
       ) : row ? (
         <>
@@ -512,36 +618,55 @@ export function StaffReportDetailScreen({ route }: any) {
             <Text>
               {String(row.report_date).slice(0, 10)} · {row.caregiver_name}
             </Text>
-            <Text>Mood: {row.mood || "Not recorded"}</Text>
+            <Text>{dict.reports.moodSection}: {row.mood ? translateMood(row.mood, dict) : dict.common.noData}</Text>
           </Card>
           <Card>
             <Text size={18} weight="bold">
-              Meals & snacks
+              {dict.reports.mealsSection}
             </Text>
             {row.meals?.length ? (
               row.meals.map((m: any) => (
-                <View key={m.id}>
+                <View key={m.id} style={{ marginTop: 8 }}>
                   <Text weight="bold">
-                    {label(m.meal_type)} · Portion:{" "}
-                    {m.portion || "Not recorded"}
+                    {translateMealType(m.meal_type, dict)} ·{" "}
+                    {m.portion ? translatePortion(m.portion, dict) : dict.common.noData}
                   </Text>
-                  <Text>{m.description}</Text>
+                  {!!m.description && <Text>{m.description}</Text>}
+                  {m.photo_url ? (
+                    <Image
+                      source={{ uri: m.photo_url }}
+                      style={{ width: "100%", height: 160, borderRadius: 12, marginTop: 6 }}
+                      resizeMode="cover"
+                    />
+                  ) : null}
                 </View>
               ))
             ) : (
-              <Text>No meals recorded.</Text>
+              <Text>{dict.common.noData}</Text>
             )}
           </Card>
+          {row.photo_url ? (
+            <Card>
+              <Text size={18} weight="bold" style={{ marginBottom: 8 }}>
+                {dict.reports.photosSection}
+              </Text>
+              <Image
+                source={{ uri: row.photo_url }}
+                style={{ width: "100%", height: 190, borderRadius: 12 }}
+                resizeMode="cover"
+              />
+            </Card>
+          ) : null}
           <Card>
             <Text size={18} weight="bold">
-              Sleep & rest
+              {dict.reports.sleepSection}
             </Text>
-            <Text>{row.sleep_duration_min ?? "Not recorded"} minutes</Text>
-            <Text>{row.sleep_notes || "No sleep notes."}</Text>
+            <Text>{row.sleep_duration_min ?? "—"} min</Text>
+            <Text>{row.sleep_notes || dict.common.noData}</Text>
           </Card>
           <Card>
             <Text size={18} weight="bold">
-              Learning & play
+              {isAm ? "2. የትምህርት እና የጨዋታ እንቅስቃሴ" : "2. Activities & Play"}
             </Text>
             {row.activities?.length ? (
               row.activities.map((a: any) => (
@@ -553,20 +678,20 @@ export function StaffReportDetailScreen({ route }: any) {
                 </View>
               ))
             ) : (
-              <Text>No activities recorded.</Text>
+              <Text>{dict.common.noData}</Text>
             )}
           </Card>
           <Card>
-            <Text weight="bold">Behavior observations</Text>
-            <Text>{row.behavior_notes || "No behavior notes."}</Text>
-            <Text weight="bold">General observations</Text>
+            <Text weight="bold">{dict.staffMobile.behaviorNotes}</Text>
+            <Text>{row.behavior_notes || dict.common.noData}</Text>
+            <Text weight="bold">{dict.staffMobile.generalObservations}</Text>
             <Text>
-              {row.general_observations || "No general observations."}
+              {row.general_observations || dict.common.noData}
             </Text>
           </Card>
         </>
       ) : (
-        <Notice>Report unavailable.</Notice>
+        <Notice>{dict.errors.notFound}</Notice>
       )}
     </Page>
   );

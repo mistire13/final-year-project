@@ -19,8 +19,12 @@ import ReceiptPaymentCard from '../payments/ReceiptPaymentCard';
 import {paymentProvenanceLabel} from '../../types/daycarePayments';
 import {invoiceIsOverdue} from '../../utils/billingDates';
 import {useRemoteResource} from '../../hooks/useRemoteResource';
+import { useLanguage } from "../../context/LanguageContext";
+import { translateStatus } from "../../i18n";
 
 export function ParentBillsScreen({ navigation }: any) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const {data:bills,loading,loaded,refreshing,error,refresh:loadBills} = useRemoteResource<ParentBill[]>('bills',getMyBills,[]);
   const [selectedReceipt, setSelectedReceipt] = useState<{
     receipt: ParentPaymentReceipt;
@@ -45,11 +49,11 @@ export function ParentBillsScreen({ navigation }: any) {
 
   const displayedBills = activeTab === "active" ? activeBills : paidBills;
 
-  if (loading) return <Page title="Care Fees & Receipts" back><ActivityIndicator accessibilityLabel="Loading care fees" /></Page>;
-  if (error && !loaded) return <Page title="Care Fees & Receipts" back refreshing={refreshing} onRefresh={loadBills}><Notice>{error}</Notice><Button title="Retry" onPress={loadBills} /></Page>;
+  if (loading) return <Page title={dict.finances.title} back><ActivityIndicator accessibilityLabel={dict.common.loading} /></Page>;
+  if (error && !loaded) return <Page title={dict.finances.title} back refreshing={refreshing} onRefresh={loadBills}><Notice>{error}</Notice><Button title={dict.common.retry} onPress={loadBills} /></Page>;
 
   return (
-    <Page title="Care Fees & Receipts" back tabs activeTab="Profile" refreshing={refreshing} onRefresh={loadBills}>
+    <Page title={dict.finances.title} back tabs activeTab="Profile" refreshing={refreshing} onRefresh={loadBills}>
       {!!error && <Notice tone="error">{error}</Notice>}
       {/* Overview Card */}
       <Card
@@ -80,7 +84,7 @@ export function ParentBillsScreen({ navigation }: any) {
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text size={13} color="#7E8490" weight="semibold">
-              Total due
+              {dict.finances.dueAmount}
             </Text>
             <Text size={24} weight="bold" color={totalOutstanding > 0 ? "#D96500" : "#2E7D32"}>
               {formatMoney(totalOutstanding)}
@@ -111,7 +115,7 @@ export function ParentBillsScreen({ navigation }: any) {
             weight="semibold"
             color={activeTab === "active" ? "#FFFFFF" : "#061224"}
           >
-            Due ({activeBills.length})
+            {dict.common.status.unpaid} ({activeBills.length})
           </Text>
         </Pressable>
 
@@ -134,13 +138,13 @@ export function ParentBillsScreen({ navigation }: any) {
             weight="semibold"
             color={activeTab === "paid" ? "#FFFFFF" : "#061224"}
           >
-            Paid ({paidBills.length})
+            {dict.common.status.paid} ({paidBills.length})
           </Text>
         </Pressable>
       </View>
 
       {displayedBills.length === 0 ? (
-        <Notice>{activeTab === "active" ? "No bills due." : "No paid bills yet."}</Notice>
+        <Notice>{dict.finances.noBillsTitle}</Notice>
       ) : (
         displayedBills.map((b) => {
           const bal = parseFloat(String(b.balance_remaining)) || 0;
@@ -160,7 +164,7 @@ export function ParentBillsScreen({ navigation }: any) {
                 </View>
 
                 <Badge
-                  title={b.status === "paid" ? "Paid" : isOverdue ? "Overdue" : b.status === "partially_paid" ? "Part paid" : "Due"}
+                  title={b.status === "paid" ? dict.common.status.paid : isOverdue ? dict.common.status.overdue : b.status === "partially_paid" ? dict.common.status.partial : dict.common.status.unpaid}
                   tone={b.status === "paid" ? "green" : isOverdue ? "red" : b.status === "partially_paid" ? "gold" : "neutral"}
                 />
               </View>
@@ -177,7 +181,7 @@ export function ParentBillsScreen({ navigation }: any) {
               >
                 <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
                   <Text size={13} color="#666">
-                    Total
+                    {dict.store.total}
                   </Text>
                   <Text size={13} weight="semibold">
                     {formatMoney(Number(b.amount) || 0)}
@@ -186,7 +190,7 @@ export function ParentBillsScreen({ navigation }: any) {
 
                 <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
                   <Text size={13} color="#666">
-                    Paid
+                    {dict.common.status.paid}
                   </Text>
                   <Text size={13} weight="semibold" color="#2E7D32">
                     {formatMoney(Number(b.amount_paid) || 0)}
@@ -195,7 +199,7 @@ export function ParentBillsScreen({ navigation }: any) {
 
                 <View style={[s.between, { borderTopWidth: 1, borderTopColor: "#EDEAE4", paddingTop: 6 }]}>
                   <Text size={13} weight="semibold" color="#061224">
-                    Balance due
+                    {dict.finances.dueAmount}
                   </Text>
                   <Text size={15} weight="bold" color={bal > 0 ? "#D96500" : "#2E7D32"}>
                     {formatMoney(bal)}
@@ -205,26 +209,26 @@ export function ParentBillsScreen({ navigation }: any) {
 
               <View style={[s.between, { flexWrap: "wrap", alignItems: "center" }]}>
                 <Text size={12} color={isOverdue ? "#C62828" : "#8A919B"}>
-                  Due by: {b.due_date?.slice(0, 10)}
+                  {dict.finances.dueDate}: {b.due_date?.slice(0, 10)}
                 </Text>
 
                 {b.payments && b.payments.length === 1 && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`View receipt ${b.payments[0].receipt_number}`}
+                    accessibilityLabel={locale === "am" ? `ደረሰኝ ${b.payments[0].receipt_number} ይመልከቱ` : `View receipt ${b.payments[0].receipt_number}`}
                     onPress={() => setSelectedReceipt({ receipt: b.payments[0], bill: b })}
                     style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
                   >
                     <Receipt size={16} color="#061224" />
                     <Text size={12} weight="semibold" color="#061224">
-                      Receipt #{b.payments[0].receipt_number.slice(-8)}
+                      {locale === "am" ? `ደረሰኝ #${b.payments[0].receipt_number.slice(-8)}` : `Receipt #${b.payments[0].receipt_number.slice(-8)}`}
                     </Text>
                   </Pressable>
                 )}
               </View>
 
               {/* If multiple receipts exist */}
-              {Number(b.balance_remaining)>0&&b.status!=='cancelled'&&<View style={{gap:12,marginVertical:12}}><Button title={bankBill===b.id?'Hide online payment':'Pay online'} variant="outline" onPress={()=>setBankBill(current=>current===b.id?null:b.id)}/>{bankBill===b.id&&<ReceiptPaymentCard purpose="invoice" targetId={b.id} onApplied={()=>{
+              {Number(b.balance_remaining)>0&&b.status!=='cancelled'&&<View style={{gap:12,marginVertical:12}}><Button title={bankBill===b.id ? (locale === "am" ? "የመስመር ላይ ክፍያን ደብቅ" : "Hide online payment") : (locale === "am" ? "በመስመር ላይ ይክፈሉ" : "Pay online")} variant="outline" onPress={()=>setBankBill(current=>current===b.id?null:b.id)}/>{bankBill===b.id&&<ReceiptPaymentCard purpose="invoice" targetId={b.id} onApplied={()=>{
                 setActiveTab("paid");
                 setBankBill(null);
                 void loadBills();
@@ -232,18 +236,18 @@ export function ParentBillsScreen({ navigation }: any) {
               {b.payments && b.payments.length > 1 && (
                 <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#F0EEE6" }}>
                   <Text size={11} color="#7E8490" weight="semibold" style={{ marginBottom: 6 }}>
-                    Receipts ({b.payments.length})
+                    {locale === "am" ? `ደረሰኞች (${b.payments.length})` : `Receipts (${b.payments.length})`}
                   </Text>
                   {b.payments.map((p) => (
                     <Pressable
                       key={p.id}
                       accessibilityRole="button"
-                      accessibilityLabel={`View receipt ${p.receipt_number}`}
+                      accessibilityLabel={locale === "am" ? `ደረሰኝ ${p.receipt_number} ይመልከቱ` : `View receipt ${p.receipt_number}`}
                       onPress={() => setSelectedReceipt({ receipt: p, bill: b })}
                       style={[s.between, { flexWrap: "wrap", minHeight: 44 }]}
                     >
                       <Text size={12} color="#061224">
-                        {p.receipt_number} ({p.payment_method?.replace(/_/g, " ")})
+                        {p.receipt_number} ({translateStatus(p.payment_method || "", dict)})
                       </Text>
                       <Text size={12} weight="semibold" color="#2E7D32">
                         {formatMoney(Number(p.amount_paid) || 0)} ➔
@@ -259,7 +263,7 @@ export function ParentBillsScreen({ navigation }: any) {
 
       {activeTab === "active" && activeBills.length > 0 && (
         <Text size={13} color="#64748B" style={{ marginBottom: 14 }}>
-          To pay in cash, visit the daycare front desk.
+          {isAm ? "በጥሬ ገንዘብ ለመክፈል ወደ ዴይኬሩ መግቢያ ቢሮ ይምጡ።" : "To pay in cash, visit the daycare front desk."}
         </Text>
       )}
       <BillingReminderPreferences />
@@ -295,7 +299,7 @@ export function ParentBillsScreen({ navigation }: any) {
                 shadowRadius: 12,
               }}
             >
-              <Text size={18} weight="bold">Receipt</Text>
+              <Text size={18} weight="bold">{isAm ? "ደረሰኝ" : "Receipt"}</Text>
 
               {/* Receipt Body */}
               <ScrollView style={{ maxHeight: 420, marginTop: 12 }}>
@@ -320,38 +324,38 @@ export function ParentBillsScreen({ navigation }: any) {
 
                 <View style={{ backgroundColor: "#FAF9F5", borderRadius: 10, padding: 14, marginVertical: 12 }}>
                   <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
-                    <Text size={12} color="#777">Child Name:</Text>
+                    <Text size={12} color="#777">{isAm ? "የልጅ ስም፦" : "Child Name:"}</Text>
                     <Text size={13} weight="bold" style={{ flexShrink: 1 }}>{selectedReceipt.bill.child_name}</Text>
                   </View>
 
                   <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
-                    <Text size={12} color="#777">Invoice Item:</Text>
+                    <Text size={12} color="#777">{isAm ? "የክፍያ ዝርዝር፦" : "Invoice Item:"}</Text>
                     <Text size={12} weight="semibold" style={{ flexShrink: 1 }}>{selectedReceipt.bill.title}</Text>
                   </View>
 
                   <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
-                    <Text size={12} color="#777">Payment Date:</Text>
+                    <Text size={12} color="#777">{isAm ? "የተከፈለበት ቀን፦" : "Payment Date:"}</Text>
                     <Text size={12}>{new Date(selectedReceipt.receipt.verified_at).toLocaleDateString()}</Text>
                   </View>
 
                   <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
-                    <Text size={12} color="#777">Method:</Text>
+                    <Text size={12} color="#777">{isAm ? "የክፍያ መንገድ፦" : "Method:"}</Text>
                     <Text size={12} weight="semibold" style={{ textTransform: "capitalize" }}>
                       {selectedReceipt.receipt.payment_method?.replace(/_/g, " ")}
                     </Text>
                   </View>
 
-                  <Text size={12}>{paymentProvenanceLabel(selectedReceipt.receipt.verification_source)}</Text>
+                  <Text size={12}>{paymentProvenanceLabel(selectedReceipt.receipt.verification_source, locale)}</Text>
 
                   <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
-                    <Text size={12} color="#777">Reference Code:</Text>
+                    <Text size={12} color="#777">{isAm ? "የደረሰኝ ቁጥር፦" : "Reference Code:"}</Text>
                     <Text size={12} weight="semibold" style={{ flexShrink: 1 }}>
                       {selectedReceipt.receipt.reference_code || "CASH-DESK"}
                     </Text>
                   </View>
 
                   <View style={[s.between, { borderTopWidth: 1, borderTopColor: "#EAE7E0", paddingTop: 8, marginTop: 4 }]}>
-                    <Text size={13} weight="bold" color="#2E7D32">Paid</Text>
+                    <Text size={13} weight="bold" color="#2E7D32">{dict.common.status.paid}</Text>
                     <Text size={16} weight="bold" color="#2E7D32">
                       {formatMoney(Number(selectedReceipt.receipt.amount_paid) || 0)}
                     </Text>
@@ -361,7 +365,7 @@ export function ParentBillsScreen({ navigation }: any) {
               </ScrollView>
 
               <Button
-                title="Close"
+                title={dict.common.close}
                 onPress={() => setSelectedReceipt(null)}
                 style={{ marginTop: 8 }}
               />

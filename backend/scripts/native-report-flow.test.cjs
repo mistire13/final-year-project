@@ -84,8 +84,9 @@ test("native report draft survives validation, database save and parent/admin re
       behavior: "Shared blocks",
       notes: "Enjoyed the afternoon",
       meals: [
-        { meal_type: "breakfast", description: " Porridge ", portion: "good" },
+        { meal_type: "breakfast", description: " Porridge ", portion: "good", photo_url: "data:image/png;base64,iVBORw0KGgo=" },
         { meal_type: "lunch", description: "Vegetables", portion: "fair" },
+        { meal_type: "afternoon_snack", description: "", portion: "good", photo_url: "data:image/webp;base64,UklGRh4=" },
         { meal_type: "dinner", description: " ", portion: "none" },
       ],
       activities: [
@@ -106,11 +107,15 @@ test("native report draft survives validation, database save and parent/admin re
     const saved = await service.createReport(payload, caregiver);
     for (const actor of [caregiver, parent, admin]) {
       const report = await service.getReport(saved.id, actor);
-      assert.equal(report.meals.length, 2);
+      assert.equal(report.meals.length, 3);
       assert.deepEqual(
         report.meals.map((m) => m.description),
-        ["Porridge", "Vegetables"],
+        ["Porridge", "Vegetables", ""],
       );
+      assert.equal(report.meals[0].photo_url, "data:image/png;base64,iVBORw0KGgo=");
+      assert.equal(report.meals[1].photo_url, null);
+      assert.equal(report.meals[2].meal_type, "afternoon_snack");
+      assert.equal(report.meals[2].photo_url, "data:image/webp;base64,UklGRh4=");
       assert.equal(report.activities.length, 2);
       assert.equal(report.activities[1].location, "outdoor");
       assert.equal(report.sleep_notes, draft.sleepNotes);

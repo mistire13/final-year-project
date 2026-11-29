@@ -9,6 +9,7 @@ const { withTenant } = require('../../db/tenant-pool');
 const logger = require('../../config/logger');
 const security = require('./legacy-security');
 const { inbox } = require('./legacy-inbox');
+const { getMessages, fillTemplate, normalizeLanguage } = require('../../i18n/messages');
 
 const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const RECOVERY_MESSAGE = 'If that email is registered and active, password reset instructions have been issued.';
@@ -39,6 +40,7 @@ async function publicProfile(user) {
     daycare_id: user.daycare_id, daycare_name: user.daycare_name, daycare_status: user.daycare_status,
     subscription_plan: user.subscription_plan, trial_ends_at: user.trial_ends_at,
     profile_complete: user.profile_complete,
+    preferred_language: normalizeLanguage(user.preferred_language),
   };
   if (user.role === 'parent') {
     result.linked_children = (await withTenant(user.daycare_id, () => db.query(
@@ -89,12 +91,15 @@ const forgotPassword = async email => {
       [user.id, hash(rawToken), expiresAt]);
     // Write encrypted mail before commit; delivery failure rolls back the token.
     // If commit fails, a leftover encrypted message cannot reset any account.
+    const msg = getMessages(user.preferred_language).email;
+    const resetSubject = msg.legacyResetSubject;
+    const resetText = fillTemplate(msg.legacyResetText, { token: rawToken });
     if (mailer) await require('../email/outbox').enqueue(client, {
       recipient: user.email, userId: user.id, daycareId: user.daycare_id, kind: 'legacy_password_reset', expiresAt,
-      subject: 'Reset your Ankelba password',
-      text: `Paste this recovery token into the password reset screen in your installed Ankelba app:\n\n${rawToken}\n\nIt expires in one hour and can be used once. If you did not request it, ignore this email.`,
+      subject: resetSubject,
+      text: resetText,
     });
-    else await inbox.enqueue({ to: user.email, subject: 'Reset your Ankelba password', token: rawToken, expires_at: expiresAt });
+    else await inbox.enqueue({ to: user.email, subject: resetSubject, token: rawToken, expires_at: expiresAt });
   });
   return { message: RECOVERY_MESSAGE };
 };
@@ -150,5 +155,11 @@ const logout = async userId => security.transaction(control, async client => {
   else await client.query('UPDATE users SET updated_at=clock_timestamp() WHERE id=$1',[userId]);
 });
 
-module.exports = { login, register, getCurrentUser, forgotPassword, resetPassword, changePassword, logout };
+const updatePreferredLanguage = async (userId, lang) => {
+  const normalized = normalizeLanguage(lang);
+  await control.query('UPDATE users SET preferred_language = $1, updated_at = clock_timestamp() WHERE id = $2', [normalized, userId]);
+  return { preferred_language: normalized };
+};
+
+module.exports = { login, register, getCurrentUser, forgotPassword, resetPassword, changePassword, logout, updatePreferredLanguage };
 

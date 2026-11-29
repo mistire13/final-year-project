@@ -38,6 +38,9 @@ import {
 } from "./model";
 import { portalApi, portalClient, portalTokenStorage, apiError } from "./api";
 import { subscribeRealtime } from "../services/realtime";
+import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
+import { getActiveLocale, Locale } from "../i18n";
 import {
   BiometricStatusBadge,
   BiometricPickupModal,
@@ -74,12 +77,13 @@ import {
 } from "./ui.web";
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
 
-export function calcAgeDetailed(dobString: string): { text: string; badge: string; isAppropriate: boolean } {
-  if (!dobString) return { text: "Date of birth required", badge: "", isAppropriate: false };
+export function calcAgeDetailed(dobString: string, locale: Locale = getActiveLocale()): { text: string; badge: string; isAppropriate: boolean } {
+  const isAm = locale === "am";
+  if (!dobString) return { text: isAm ? "የተወለደበት ቀን ያስፈልጋል" : "Date of birth required", badge: "", isAppropriate: false };
   const birth = new Date(dobString);
-  if (isNaN(birth.getTime())) return { text: "Invalid date", badge: "", isAppropriate: false };
+  if (isNaN(birth.getTime())) return { text: isAm ? "ልክ ያልሆነ ቀን" : "Invalid date", badge: "", isAppropriate: false };
   const now = new Date();
-  if (birth > now) return { text: "Date cannot be in the future", badge: "", isAppropriate: false };
+  if (birth > now) return { text: isAm ? "ቀኑ ወደፊት ሊሆን አይችልም" : "Date cannot be in the future", badge: "", isAppropriate: false };
 
   let years = now.getFullYear() - birth.getFullYear();
   let months = now.getMonth() - birth.getMonth();
@@ -94,21 +98,21 @@ export function calcAgeDetailed(dobString: string): { text: string; badge: strin
 
   let text = "";
   if (years === 0 && months === 0) {
-    text = "Newborn (< 1 month)";
+    text = isAm ? "አራስ (< 1 ወር)" : "Newborn (< 1 month)";
   } else if (years === 0) {
-    text = `${months} ${months === 1 ? "month" : "months"} old`;
+    text = isAm ? `${months} ወር` : `${months} ${months === 1 ? "month" : "months"} old`;
   } else if (months === 0) {
-    text = `${years} ${years === 1 ? "year" : "years"} old`;
+    text = isAm ? `${years} ዓመት` : `${years} ${years === 1 ? "year" : "years"} old`;
   } else {
-    text = `${years} ${years === 1 ? "year" : "years"}, ${months} ${months === 1 ? "month" : "months"} old`;
+    text = isAm ? `${years} ዓመት ከ${months} ወር` : `${years} ${years === 1 ? "year" : "years"}, ${months} ${months === 1 ? "month" : "months"} old`;
   }
 
-  let groupCategory = "Toddler";
-  if (years === 0) groupCategory = "Infant (0–12 mo)";
-  else if (years === 1) groupCategory = "Toddler (1–2 yr)";
-  else if (years === 2) groupCategory = "Early Preschool (2–3 yr)";
-  else if (years >= 3 && years <= 5) groupCategory = "Preschool / Pre-K (3–5 yr)";
-  else groupCategory = "School-age (> 5 yr)";
+  let groupCategory = isAm ? "ታዳጊ (1–2 ዓመት)" : "Toddler";
+  if (years === 0) groupCategory = isAm ? "ጨቅላ (0–12 ወር)" : "Infant (0–12 mo)";
+  else if (years === 1) groupCategory = isAm ? "ታዳጊ (1–2 ዓመት)" : "Toddler (1–2 yr)";
+  else if (years === 2) groupCategory = isAm ? "ቅድመ መዋዕለ ሕጻናት (2–3 ዓመት)" : "Early Preschool (2–3 yr)";
+  else if (years >= 3 && years <= 5) groupCategory = isAm ? "መዋዕለ ሕጻናት (3–5 ዓመት)" : "Preschool / Pre-K (3–5 yr)";
+  else groupCategory = isAm ? "የትምህርት ዕድሜ (> 5 ዓመት)" : "School-age (> 5 yr)";
 
   return {
     text,
@@ -118,56 +122,70 @@ export function calcAgeDetailed(dobString: string): { text: string; badge: strin
 }
 
 export function DaycareTermsModal({ close, onAccept }: { close: () => void; onAccept: () => void }) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   return (
-    <Modal title="Ankelba Daycare Terms, Policies & Safety Guidelines" onClose={close}>
+    <Modal title={isAm ? "የአንቀልባ ዴይኬር ደንቦች እና የደህንነት መመሪያዎች" : "Ankelba Daycare Terms, Policies & Safety Guidelines"} onClose={close}>
       <div style={{ display: "flex", flexDirection: "column", gap: 14, maxHeight: "68vh", overflowY: "auto", paddingRight: 6 }}>
         <div style={{ background: "#F0FDF4", padding: "12px 14px", borderRadius: 8, border: "1px solid #BBF7D0", fontSize: 14, color: "#166534" }}>
-          <strong>Parent Agreement &amp; Regulatory Compliance Baseline (FDRE Proclamation 1321/2024)</strong>
+          <strong>{isAm ? "የወላጅ ስምምነት እና የመረጃ ጥበቃ መመሪያ (አዋጅ 1321/2024)" : "Parent Agreement & Regulatory Compliance Baseline (FDRE Proclamation 1321/2024)"}</strong>
           <p style={{ margin: "4px 0 0", fontSize: 14 }}>
-            This agreement outlines child safety, daily drop-off/pickup authentication, emergency medical care consent, and operational responsibilities for all enrolled families.
+            {isAm
+              ? "ይህ ስምምነት የልጆችን ደህንነት፣ የጠዋትና የማታ መረከቢያ ማረጋገጫን፣ የድንገተኛ ህክምና ፍቃድን እና የሁለቱን ወገን ኃላፊነቶች ይገልጻል።"
+              : "This agreement outlines child safety, daily drop-off/pickup authentication, emergency medical care consent, and operational responsibilities for all enrolled families."}
           </p>
         </div>
 
         <section style={{ borderBottom: "1px solid #E5E7EB", paddingBottom: 10 }}>
-          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>1. Authorized Guardian Pickup &amp; Safety Verification</h4>
+          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>{isAm ? "1. የተፈቀደላቸው ተቀባዮች እና የማንነት ማረጋገጫ" : "1. Authorized Guardian Pickup & Safety Verification"}</h4>
           <p style={{ fontSize: 14, color: "#4B5563", margin: 0, lineHeight: 1.5 }}>
-            Children are released strictly to registered parents, legal guardians, and pre-authorized adult pickup contacts. All pickups require verified staff check-out, and adults may be verified using authorized biometric or photo credentials. Changes to pickup authorization must be registered in writing or via the verified parent app.
+            {isAm
+              ? "ልጆች የሚሰጡት ለተመዘገቡ ወላጆች፣ ህጋዊ አሳዳጊዎች እና አስቀድሞ ፈቃድ ለተሰጣቸው ሰዎች ብቻ ነው። በሚወሰዱበት ጊዜ ሰራተኞች ማንነትን በመታወቂያ ወይም በአሻራ ያረጋግጣሉ። ማንኛውም የተቀባይ ለውጥ በጽሑፍ ወይም በወላጅ መተግበሪያ መመዝገብ አለበት።"
+              : "Children are released strictly to registered parents, legal guardians, and pre-authorized adult pickup contacts. All pickups require verified staff check-out, and adults may be verified using authorized biometric or photo credentials. Changes to pickup authorization must be registered in writing or via the verified parent app."}
           </p>
         </section>
 
         <section style={{ borderBottom: "1px solid #E5E7EB", paddingBottom: 10 }}>
-          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>2. Emergency Medical Treatment Authorization</h4>
+          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>{isAm ? "2. የድንገተኛ ህክምና ፍቃድ" : "2. Emergency Medical Treatment Authorization"}</h4>
           <p style={{ fontSize: 14, color: "#4B5563", margin: 0, lineHeight: 1.5 }}>
-            In the event of an acute illness or medical emergency, daycare staff will immediately attempt to contact registered parents/guardians and emergency contacts. The parent authorizes the daycare to administer first aid and, if urgent hospital care is needed, transport the child to an accredited medical facility.
+            {isAm
+              ? "ድንገተኛ ህመም ወይም አደጋ ቢከሰት ሰራተኞች ወዲያውኑ ወላጆችንና የአደጋ ጊዜ ተጠሪዎችን ያሳውቃሉ። ወላጅ ዴይኬሩ የመጀመሪያ ህክምና እርዳታ እንዲሰጥ እና አስፈላጊ ከሆነ ልጁን ወደ ቅርብ ህክምና ተቋም እንዲወስድ ፈቃድ ሰጥቷል።"
+              : "In the event of an acute illness or medical emergency, daycare staff will immediately attempt to contact registered parents/guardians and emergency contacts. The parent authorizes the daycare to administer first aid and, if urgent hospital care is needed, transport the child to an accredited medical facility."}
           </p>
         </section>
 
         <section style={{ borderBottom: "1px solid #E5E7EB", paddingBottom: 10 }}>
-          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>3. Attendance, Check-in / Check-out &amp; Illness Policy</h4>
+          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>{isAm ? "3. የመገኘት፣ የመግቢያ/መውጫ እና የጤና ደንብ" : "3. Attendance, Check-in / Check-out & Illness Policy"}</h4>
           <p style={{ fontSize: 14, color: "#4B5563", margin: 0, lineHeight: 1.5 }}>
-            Parents agree to log child check-in and pickup during designated center operational hours. Children exhibiting communicable symptoms (fever exceeding 38°C, vomiting, contagious rash) must remain home until cleared by a physician or 24 hours symptom-free to protect classroom health.
+            {isAm
+              ? "ወላጆች በተወሰነው የዴይኬር የስራ ሰዓት ልጆቻቸውን ያመጣሉ እንዲሁም ይወስዳሉ። የሌሎች ልጆችን ጤና ለመጠበቅ ተላላፊ ምልክቶች (ትኩሳት >38°C፣ ማስመለስ፣ ተላላፊ ሽፍታ) ያለባቸው ልጆች ሙሉ በሙሉ እስኪድኑ ቤት መቆየት አለባቸው።"
+              : "Parents agree to log child check-in and pickup during designated center operational hours. Children exhibiting communicable symptoms (fever exceeding 38°C, vomiting, contagious rash) must remain home until cleared by a physician or 24 hours symptom-free to protect classroom health."}
           </p>
         </section>
 
         <section style={{ borderBottom: "1px solid #E5E7EB", paddingBottom: 10 }}>
-          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>4. Monthly Care Fees &amp; Payment Terms</h4>
+          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>{isAm ? "4. ወርሃዊ ክፍያ እና የክፍያ ደንቦች" : "4. Monthly Care Fees & Payment Terms"}</h4>
           <p style={{ fontSize: 14, color: "#4B5563", margin: 0, lineHeight: 1.5 }}>
-            Daycare stay and care fees are payable on a monthly recurring basis according to the agreed plan. Invoices and payment receipts are available in the Ankelba parent mobile app.
+            {isAm
+              ? "ወርሃዊ የዴይኬር ክፍያ በተስማሙበት እቅድ መሰረት በየወሩ ይከፈላል። ደረሰኞችና የክፍያ ማስረጃዎች በአንቀልባ የወላጅ መተግበሪያ ውስጥ ይገኛሉ።"
+              : "Daycare stay and care fees are payable on a monthly recurring basis according to the agreed plan. Invoices and payment receipts are available in the Ankelba parent mobile app."}
           </p>
         </section>
 
         <section style={{ paddingBottom: 10 }}>
-          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>5. Privacy, Records &amp; Data Protection</h4>
+          <h4 style={{ fontSize: 14, color: "var(--navy)", margin: "0 0 6px" }}>{isAm ? "5. የግላዊነት እና የመረጃ ጥበቃ" : "5. Privacy, Records & Data Protection"}</h4>
           <p style={{ fontSize: 14, color: "#4B5563", margin: 0, lineHeight: 1.5 }}>
-            Child developmental notes, daily activity reports, photos, and health records are held strictly private within the daycare tenant. Access is restricted exclusively to assigned educators and registered parents/guardians in accordance with the Ethiopian Data Protection Proclamation No. 1321/2024.
+            {isAm
+              ? "የልጁ የእለት ሪፖርቶች፣ ፎቶዎች እና የጤና መረጃዎች በዴይኬሩ ውስጥ በሚስጥር ይጠበቃሉ። መረጃውን የሚያዩት የተመደቡ አስተማሪዎችና የተመዘገቡ ወላጆች ብቻ ናቸው (አዋጅ ቁ. 1321/2024)።"
+              : "Child developmental notes, daily activity reports, photos, and health records are held strictly private within the daycare tenant. Access is restricted exclusively to assigned educators and registered parents/guardians in accordance with the Ethiopian Data Protection Proclamation No. 1321/2024."}
           </p>
         </section>
       </div>
 
       <div className="p-dialog-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 14 }}>
-        <Button variant="secondary" onClick={close}>Close</Button>
+        <Button variant="secondary" onClick={close}>{isAm ? "ዝጋ" : "Close"}</Button>
         <Button onClick={() => { onAccept(); close(); }}>
-          <Icon name="check" size={16} /> I Accept &amp; Confirm Terms
+          <Icon name="check" size={16} /> {isAm ? "ተስማምቻለሁ እና አረጋግጣለሁ" : "I Accept & Confirm Terms"}
         </Button>
       </div>
     </Modal>
@@ -251,6 +269,8 @@ function Brand({ daycareName, planName }: { daycareName?: string; planName?: str
   );
 }
 export default function Portal() {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const path = window.location.pathname;
   const preview = __DEV__ && isPortalPreviewPath(path);
   const startStaff = path.startsWith("/staff");
@@ -329,9 +349,34 @@ export default function Portal() {
     : staff
       ? "arrivals"
       : "dashboard";
-  const title = selected === 'email-settings' ? 'Email settings' :
-    navigation.flatMap((g) => g.items).find((i) => i[0] === selected)?.[1] ||
-    "Overview";
+  const localizedNavLabels: Record<string, string> = {
+    arrivals: dict.portal.navItems.arrivals,
+    pickups: dict.portal.navItems.pickups,
+    attendance: dict.portal.navItems.attendance,
+    biometric: dict.portal.navItems.biometric,
+    "front-desk": dict.portal.navItems.frontDesk,
+    reports: dict.portal.navItems.reports,
+    health: dict.portal.navItems.health,
+    children: dict.portal.navItems.children,
+    caregivers: dict.portal.navItems.caregivers,
+    groups: dict.portal.navItems.groups,
+    communication: dict.portal.navItems.communication,
+    events: dict.portal.navItems.events,
+    finances: dict.portal.navItems.finances,
+    "bank-receipts": dict.portal.navItems.bankReceipts,
+    "billing-automation": dict.portal.navItems.billingAutomation,
+    store: dict.portal.navItems.store,
+    orders: !preview && !portalFeatures.shop ? (isAm ? "የትዕዛዝ ታሪክ" : "Order history") : dict.portal.navItems.orders,
+    analytics: dict.portal.navItems.analytics,
+    business: dict.portal.navItems.business,
+    settings: dict.portal.navItems.settings,
+    subscription: dict.portal.navItems.subscription,
+    audit: dict.portal.navItems.audit,
+    "staff-scheduling": dict.portal.navItems.staffScheduling,
+  };
+  const title = selected === 'email-settings'
+    ? dict.portal.navItems.emailSettings
+    : localizedNavLabels[selected] || navigation.flatMap((g) => g.items).find((i) => i[0] === selected)?.[1] || dict.portal.nav.overview;
   const deskPage = ["arrivals", "pickups"].includes(selected);
   const effectiveDate = deskPage ? today() : date;
   const usesDate = ["dashboard", "analytics", "groups", "front-desk", "attendance", "reports", "workspace"].includes(selected);
@@ -366,8 +411,8 @@ export default function Portal() {
     }
   }, [base, page, staff]);
   useEffect(() => {
-    document.title = actor ? title + " · Ankelba" : "Staff sign in · Ankelba";
-  }, [actor, title]);
+    document.title = actor ? title + " · " + dict.common.appName : (isAm ? "የሰራተኞች መግቢያ · አንቀልባ" : "Staff sign in · Ankelba");
+  }, [actor, title, isAm, dict.common.appName]);
   useEffect(() => {
     if (preview) return;
     let active = true;
@@ -385,7 +430,7 @@ export default function Portal() {
           setActor(user);
         }
       } catch (err) {
-        if (active) setLoginError("Your session could not be checked. Check your connection and reload to retry.");
+        if (active) setLoginError(isAm ? "መግቢያዎን ማረጋገጥ አልተቻለም። ኢንተርኔትዎን አረጋግጠው ገጹን ያድሱ።" : "Your session could not be checked. Check your connection and reload to retry.");
       } finally {
         if (active) setChecking(false);
       }
@@ -407,7 +452,7 @@ export default function Portal() {
       if (error.response?.status === 401) {
         if (!preview) {
           setActor(null);
-          setLoginError("Your session has ended. Please sign in again.");
+          setLoginError(dict.errors.unauthorized);
         }
       } else setLoadError(apiError(error));
     } finally {
@@ -462,9 +507,7 @@ export default function Portal() {
     try {
       const user = await portalApi.login(email.trim(), pass);
       if (user.role === "parent") {
-        setLoginError(
-          "This workspace is for daycare staff. Open the parent app below.",
-        );
+        setLoginError(dict.portal.pages.parentAppLoginError);
         return;
       }
       if (user.role === "super_admin") {
@@ -542,12 +585,12 @@ export default function Portal() {
           ],
         };
       });
-      setToast("Saved in local preview.");
+      setToast(dict.portal.pages.savedInPreview);
       return;
     }
     await portalApi.save(path, body, method);
     await refresh(true);
-    setToast("Saved successfully.");
+    setToast(dict.portal.pages.savedSuccessfully);
   };
   const upsert = (key: Exclude<keyof Dataset, "daycare">, row: Row) => (d: Dataset) => ({
     ...d,
@@ -560,7 +603,7 @@ export default function Portal() {
   const save = async (values: Record<string, any>, target?: { kind: string; row: Row }) => {
     const operation = target || modal;
     if (!operation) return;
-    if (savePending.current) throw Error("Please wait for the current action to finish.");
+    if (savePending.current) throw Error(isAm ? "እባክዎ የአሁኑ ስራ እስኪጠናቀቅ ይጠብቁ።" : "Please wait for the current action to finish.");
     savePending.current = true;
     setSaving(true);
     setFormError("");
@@ -568,7 +611,7 @@ export default function Portal() {
     try {
       if (kind === "caregiver" || (kind === "user" && row.role === "caregiver")) {
         if (!values.name?.trim() || !values.email?.trim())
-          throw Error("Name and email are required.");
+          throw Error(isAm ? "ስም እና ኢሜይል መሞላት አለባቸው።" : "Name and email are required.");
         if (
           data.users.some(
             (u) =>
@@ -576,9 +619,9 @@ export default function Portal() {
               u.email.toLowerCase() === values.email.trim().toLowerCase(),
           )
         )
-          throw Error("This email is already registered.");
+          throw Error(isAm ? "ይህ ኢሜይል ቀድሞ ተመዝግቧል።" : "This email is already registered.");
         if (!preview && !row.id && String(values.password || "").length < 8)
-          throw Error("Use a temporary password of at least 8 characters.");
+          throw Error(isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር ያለው ጊዜያዊ የይለፍ ቃል ይጠቀሙ።" : "Use a temporary password of at least 8 characters.");
         const body: any = {
           name: values.name.trim(),
           email: values.email.trim().toLowerCase(),
@@ -621,13 +664,13 @@ export default function Portal() {
           upsert('users', { ...row, ...body, role: 'parent', status: row.status || 'active', password: undefined }), row.id ? 'patch' : 'post');
       } else if (kind === "family") {
         if (!values.parent_name?.trim() || !values.parent_email?.trim())
-          throw Error("Parent full name and email are required.");
+          throw Error(isAm ? "የወላጅ ሙሉ ስም እና ኢሜይል ያስፈልጋል።" : "Parent full name and email are required.");
         if (!values.child_full_name?.trim() || !values.child_dob)
-          throw Error("Child name and birth date are required.");
+          throw Error(isAm ? "የልጁ ስም እና የተወለደበት ቀን ያስፈልጋል።" : "Child name and birth date are required.");
         if (values.child_dob > today())
-          throw Error("Birth date cannot be in the future.");
+          throw Error(dict.portal.pages.dobInFutureError);
         if (!preview && String(values.parent_password || "").length < 8)
-          throw Error("Set a parent app password of at least 8 characters.");
+          throw Error(isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር ያለው የወላጅ መተግበሪያ የይለፍ ቃል ያዘጋጁ።" : "Set a parent app password of at least 8 characters.");
 
         let assignedGroupId = num(values.child_group_id);
         if (values.new_group_name?.trim()) {
@@ -732,7 +775,7 @@ export default function Portal() {
             children: [newChild, ...d.children],
             guardians: [newGuardian, ...d.guardians],
           }));
-          setToast("Enrolled new family in preview.");
+          setToast(dict.portal.pages.enrolledFamilyPreview);
           setModal(null);
           return;
         }
@@ -749,7 +792,7 @@ export default function Portal() {
           registration: true,
         } });
         await refresh();
-        setToast(`Family saved. Register ${payload.parent.name}’s fingerprint next.`);
+        setToast(isAm ? `ቤተሰቡ ተመዝግቧል። በመቀጠል የ${payload.parent.name}ን አሻራ ይመዝግቡ።` : `Family saved. Register ${payload.parent.name}’s fingerprint next.`);
         return;
       } else if (kind === "assign-caregiver") {
         const childIds = values.child_ids as number[];
@@ -764,7 +807,7 @@ export default function Portal() {
                 : c
             ),
           }));
-          setToast(`Assigned ${childIds.length} students to ${row.name} (preview).`);
+          setToast(isAm ? `${childIds.length} ልጆች ለ${row.name} ተመድበዋል (ሙከራ)።` : `Assigned ${childIds.length} students to ${row.name} (preview).`);
           setModal(null);
           return;
         }
@@ -776,7 +819,7 @@ export default function Portal() {
           child_versions: data.children.filter(c=>c.enrollment_status==='active' && (childIds.includes(c.id) || c.caregiver_id===row.id)).map(c=>({id:c.id,version:c.version})),
         });
         await refresh();
-        setToast(`Updated student assignments for ${row.name} successfully.`);
+        setToast(isAm ? `ለ${row.name} የተመደቡ ልጆች በተሳካ ሁኔታ ተቀምጠዋል።` : `Updated student assignments for ${row.name} successfully.`);
         setModal(null);
         return;
       } else if (kind === "assign-child-caregiver") {
@@ -787,7 +830,7 @@ export default function Portal() {
               c.id === row.id ? { ...c, caregiver_id: values.caregiver_id, group_id: values.group_id } : c
             ),
           }));
-          setToast(`Updated assignment for ${row.full_name} (preview).`);
+          setToast(isAm ? `የ${row.full_name} ምደባ ታድሷል (ሙከራ)።` : `Updated assignment for ${row.full_name} (preview).`);
           setModal(null);
           return;
         }
@@ -797,7 +840,7 @@ export default function Portal() {
           group_id: values.group_id,
         });
         await refresh();
-        setToast(`Updated assignment for ${row.full_name}.`);
+        setToast(isAm ? `የ${row.full_name} ምደባ ታድሷል።` : `Updated assignment for ${row.full_name}.`);
         setModal(null);
         return;
       } else if (kind === "assign-group-caregiver") {
@@ -809,7 +852,7 @@ export default function Portal() {
               ? d.children.map((c) => (c.group_id === row.id ? { ...c, caregiver_id: values.lead_caregiver_id } : c))
               : d.children,
           }));
-          setToast(`Assigned caregiver to group ${row.name} (preview).`);
+          setToast(isAm ? `ለ${row.name} ክፍል አስተማሪ ተመድቧል (ሙከራ)።` : `Assigned caregiver to group ${row.name} (preview).`);
           setModal(null);
           return;
         }
@@ -820,7 +863,7 @@ export default function Portal() {
           assign_children: values.assign_children,
         });
         await refresh();
-        setToast(`Assigned caregiver to group ${row.name}.`);
+        setToast(isAm ? `ለ${row.name} ክፍል አስተማሪ ተመድቧል።` : `Assigned caregiver to group ${row.name}.`);
         setModal(null);
         return;
       } else if (kind === "user-status") {
@@ -833,7 +876,7 @@ export default function Portal() {
         );
       } else if (kind === "child") {
         if (values.dob > today())
-          throw Error("Birth date cannot be in the future.");
+          throw Error(dict.portal.pages.dobInFutureError);
         const body = {
           ...(row.id ? {version:row.version} : {}),
           full_name: values.full_name.trim(),
@@ -857,7 +900,7 @@ export default function Portal() {
         const contact=kind==="contact";
         const child=data.children.find(c=>c.id===row.child_id)!;
         const body=contact ? {child_version:child.version,name:values.name.trim(),relationship:values.relationship.trim(),phone:values.phone.trim()} : {child_version:child.version,category:values.category,instruction_text:values.instruction_text.trim()};
-        if(contact&&!/^[+0-9() -]{7,30}$/.test(values.phone.trim()))throw Error("Enter a valid contact phone number.");
+        if(contact&&!/^[+0-9() -]{7,30}$/.test(values.phone.trim()))throw Error(isAm ? "ትክክለኛ የመገናኛ ስልክ ቁጥር ያስገቡ።" : "Enter a valid contact phone number.");
         const list=contact?"emergency_contacts":"care_instructions";
         const rows=child[list]||[];
         const saved={id:row.id||Date.now(),...body};
@@ -878,7 +921,7 @@ export default function Portal() {
             (g) => g.child_id === row.id && g.user_id === num(values.user_id),
           )
         )
-          throw Error("This guardian is already linked to this child.");
+          throw Error(isAm ? "ይህ ወላጅ/ተቀባይ ቀድሞ ከዚህ ልጅ ጋር ተገናኝቷል።" : "This guardian is already linked to this child.");
         const body = {
           user_id: num(values.user_id),
           relationship: values.relationship,
@@ -891,7 +934,7 @@ export default function Portal() {
         );
       } else if (kind === "group") {
         if (!values.lead_caregiver_id)
-          throw Error("Choose an active lead caregiver before creating the classroom.");
+          throw Error(isAm ? "ክፍሉን ከመፍጠርዎ በፊት ንቁ ዋና አስተማሪ ይምረጡ።" : "Choose an active lead caregiver before creating the classroom.");
         const body: any = {
           ...(row.id ? {version:row.version} : {}),
           child_versions: data.children.filter(c=>c.group_id===row.id && c.enrollment_status==='active').map(c=>({id:c.id,version:c.version})),
@@ -931,7 +974,7 @@ export default function Portal() {
         );
         if (error) throw Error(error);
         if (!body.can_attendance && !body.can_pickup)
-          throw Error("Choose at least one responsibility.");
+          throw Error(isAm ? "ቢያንስ አንድ ኃላፊነት ይምረጡ።" : "Choose at least one responsibility.");
         await mutate(
           "/portal/assignments",
           body,
@@ -947,13 +990,13 @@ export default function Portal() {
       } else if (kind === "checkin" || kind === "absent") {
         if (attendanceStatus(data, row.id, today()))
           throw Error(
-            "Attendance has already changed. Refresh and review this child.",
+            isAm ? "የልጁ መገኘት ሁኔታ ቀድሞ ተለውጧል። ገጹን አድሰው ይመልከቱ።" : "Attendance has already changed. Refresh and review this child.",
           );
         if (
           !allowedAttendance(data.duties, actor!, row)
         )
           throw Error(
-            "Attendance requires assignment to this child or an active attendance shift.",
+            isAm ? "መገኘት ለመመዝገብ ለዚህ ልጅ መመደብ ወይም ንቁ የበር ፈረቃ ሊኖርዎት ይገባል።" : "Attendance requires assignment to this child or an active attendance shift.",
           );
         const body = {
           child_id: row.id,
@@ -979,7 +1022,7 @@ export default function Portal() {
             values.reason.trim().length < 12
           )
             throw Error(
-              "Confirm the identity check and describe how identity was verified (at least 12 characters).",
+              isAm ? "ማንነቱ መረጋገጡን ምልክት ያድርጉ እና እንዴት እንዳረጋገጡ (ቢያንስ 12 ፊደል) ይግለጹ።" : "Confirm the identity check and describe how identity was verified (at least 12 characters).",
             );
         }
         const [adultType, adultId] = String(values.guardian_key || "").split(":");
@@ -992,14 +1035,14 @@ export default function Portal() {
               g.user_id === userId &&
               g.pickup_authorized,
           )))
-          throw Error("Choose an approved pickup guardian.");
+          throw Error(isAm ? "የተፈቀደለት ተቀባይ ይምረጡ።" : "Choose an approved pickup guardian.");
         if (attendanceStatus(data, row.id, today())?.event_type !== "checkin")
-          throw Error("This child is no longer checked in.");
+          throw Error(isAm ? "ይህ ልጅ ቀድሞ ወጥቷል ወይም ገና አልገባም።" : "This child is no longer checked in.");
         if (
           !allowedPickup(data.duties, actor!, row)
         )
           throw Error(
-            "Your current shift does not permit pickup for this child.",
+            isAm ? "የአሁኑ ፈረቃዎ ይህን ልጅ የመሸኘት ፈቃድ አይሰጥም።" : "Your current shift does not permit pickup for this child.",
           );
         const body = {
           child_id: row.id,
@@ -1103,7 +1146,7 @@ export default function Portal() {
           !Number.isFinite(body.price) ||
           body.price < 0
         )
-          throw Error("Enter a valid price and whole-number stock quantity.");
+          throw Error(isAm ? "ትክክለኛ ዋጋ እና ሙሉ ቁጥር ያለው የክምችት ብዛት ያስገቡ።" : "Enter a valid price and whole-number stock quantity.");
         await mutate(
           "/store/products" + (row.id ? "/" + row.id : ""),
           body,
@@ -1112,11 +1155,11 @@ export default function Portal() {
         );
       } else if (kind === "refund-order") {
         const returnedAt=String(values.refunded_at||'');
-        if(!returnedAt||values.refund_confirmed!==true)throw Error('Confirm that the cash was already returned and enter its return time.');
+        if(!returnedAt||values.refund_confirmed!==true)throw Error(isAm ? 'ጥሬ ገንዘቡ ቀድሞ መመለሱን ያረጋግጡና የተመለሰበትን ሰዓት ያስገቡ።' : 'Confirm that the cash was already returned and enter its return time.');
         const body={version:row.version,amount:Number(values.amount),original_payment_reference:String(values.original_payment_reference||'').trim(),refund_reference:String(values.refund_reference||'').trim(),refunded_at:new Date(returnedAt+(returnedAt.length===16?':00':'')+'+03:00').toISOString(),stock_disposition:values.stock_disposition,reason:String(values.reason||'').trim(),refund_confirmed:true,request_key:row.request_key};
-        if(preview)throw Error('Refund evidence requires a signed-in administrator and an actual cash receipt.');
+        if(preview)throw Error(isAm ? 'የተመላሽ ማስረጃ ለመመዝገብ በእውነተኛው የአስተዳዳሪ አካውንት መግባት እና የጥሬ ገንዘብ ደረሰኝ ያስፈልጋል።' : 'Refund evidence requires a signed-in administrator and an actual cash receipt.');
         await portalClient.post(`/store/orders/${row.id}/refund`,body);
-        await refresh();setToast('Cash return recorded. No money was transferred by Ankelba.');
+        await refresh();setToast(isAm ? 'የተመለሰው ጥሬ ገንዘብ ተመዝግቧል። በአንቀልባ በኩል ገንዘብ አልተላለፈም።' : 'Cash return recorded. No money was transferred by Ankelba.');
       } else if (kind === "order") {
         const body: any = { version: row.version, order_status: values.order_status };
         if (values.payment_status) body.payment_status = values.payment_status;
@@ -1138,13 +1181,13 @@ export default function Portal() {
         };
         const updated = await portalApi.updateDaycareSettings(body);
         setData((old) => ({ ...old, daycare: updated }));
-        setToast("Daycare settings updated successfully.");
+        setToast(isAm ? "የዴይኬር ቅንብሮች በተሳካ ሁኔታ ታድሰዋል።" : "Daycare settings updated successfully.");
 
       }
       setModal(null);
     } catch (error: any) {
       setFormError(
-        error.response ? apiError(error) : error.message || "Unable to save.",
+        error.response ? apiError(error) : error.message || (isAm ? "ማስቀመጥ አልተቻለም።" : "Unable to save."),
       );
       throw error;
     } finally {
@@ -1194,7 +1237,7 @@ export default function Portal() {
         className="ankelba-portal p-login-card"
         style={{ minHeight: "100vh" }}
       >
-        <p>Opening your workspace…</p>
+        <p>{dict.portal.topbar.openingWorkspace}</p>
       </div>
     );
   if (!actor || !["admin", "caregiver"].includes(actor.role))
@@ -1202,30 +1245,33 @@ export default function Portal() {
       <div className="ankelba-portal p-login">
         <div className="p-login-story">
           <Brand />
-          <h1>Daycare workspace</h1>
-          <p>Your children, families and caregivers. One calm place to keep everything together.</p>
+          <h1>{dict.portal.brandSubtitle}</h1>
+          <p>{dict.landing.heroSubtitle}</p>
         </div>
         <div className="p-login-card">
           <div>
-            <h1>Staff sign in</h1>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12 }}>
+              <h1 style={{ margin: 0 }}>{dict.landing.navPortal}</h1>
+              <LanguageSwitcher variant="web-pill" />
+            </div>
             <form onSubmit={login}>
               <label>
-                Email address
+                {dict.auth.emailLabel}
                 <input
                   name="email"
                   type="email"
                   autoComplete="username"
-                  placeholder="you@daycare.com"
+                  placeholder={dict.auth.emailPlaceholder}
                   required
                 />
               </label>
               <label>
-                Password
+                {dict.auth.passwordLabel}
                 <PasswordInput
                   name="password"
                   type="password"
                   autoComplete="current-password"
-                  placeholder="Your password"
+                  placeholder={dict.auth.passwordPlaceholder}
                   required
                 />
               </label>
@@ -1235,15 +1281,15 @@ export default function Portal() {
                 </div>
               )}
               <Button type="submit" disabled={loginBusy}>
-                {loginBusy ? "Signing in…" : "Sign in to your workspace"}
+                {loginBusy ? dict.auth.signingIn : dict.auth.signIn}
                 <Icon name="arrow" size={16} />
               </Button>
             </form>
             <footer>
-              <a href="/reset-password">Forgot password?</a>
-              <a href="/">Back to Ankelba</a>
-              <a href="/app">Parent sign in</a>
-              <a href="/application-status">Check application status</a>
+              <a href="/reset-password">{dict.auth.forgotPassword}</a>
+              <a href="/">{dict.common.appName}</a>
+              <a href="/app">{dict.landing.navDownload}</a>
+              <a href="/application-status">{dict.landing.navStatus}</a>
 
             </footer>
           </div>
@@ -1252,10 +1298,22 @@ export default function Portal() {
     );
   const plusPageFeature = plusNavigationFeatures;
   const plusFeatureMeta: Record<string, { name: string; detail: string }> = {
-    business_analytics: { name: 'Business reports & CSV/PDF exports', detail: 'Track multi-period attendance comparisons, care-fee collections, capacity utilization and occupancy trends.' },
-    billing_automation: { name: 'Scheduled billing automation', detail: 'Automatically generate monthly care-fee invoices and notify parents with upcoming and overdue reminders.' },
-    staff_scheduling: { name: 'Front-desk shift scheduling', detail: 'Manage recurring attendance and pickup shift templates, staff availability, leave reviews and substitute assignments.' },
-    shop: { name: 'Daycare shop & stock control', detail: 'Publish essential supplies, track stock movements, receive family orders and record cash returns.' },
+    business_analytics: {
+      name: isAm ? 'የስራ ሪፖርቶች እና CSV/PDF ማውረጃ' : 'Business reports & CSV/PDF exports',
+      detail: isAm ? 'የተለያዩ ወቅቶችን የመገኘት፣ የክፍያ እና የክፍል አጠቃቀም ንጽጽሮችን ይከታተሉ።' : 'Track multi-period attendance comparisons, care-fee collections, capacity utilization and occupancy trends.',
+    },
+    billing_automation: {
+      name: isAm ? 'ራስ-ሰር ወርሃዊ ክፍያ' : 'Scheduled billing automation',
+      detail: isAm ? 'ወርሃዊ ደረሰኞችን በራሱ ያዘጋጁ እና የክፍያ ቀን ሲደርስ ለወላጆች ማሳሰቢያ ይላኩ።' : 'Automatically generate monthly care-fee invoices and notify parents with upcoming and overdue reminders.',
+    },
+    staff_scheduling: {
+      name: isAm ? 'የበር ፈረቃ መርሐግብር' : 'Front-desk shift scheduling',
+      detail: isAm ? 'ተደጋጋሚ የመግቢያና መውጫ ፈረቃዎችን፣ የሰራተኛ ፈቃድ እና ምትክ ምደባን ያስተዳድሩ።' : 'Manage recurring attendance and pickup shift templates, staff availability, leave reviews and substitute assignments.',
+    },
+    shop: {
+      name: isAm ? 'የዴይኬር ሱቅ እና ክምችት' : 'Daycare shop & stock control',
+      detail: isAm ? 'ለልጆች አስፈላጊ እቃዎችን ያቅርቡ፣ ክምችትን ይከታተሉ እና የወላጆችን ትዕዛዝ ይቀበሉ።' : 'Publish essential supplies, track stock movements, receive family orders and record cash returns.',
+    },
   };
   const routeFailure=workspaceRouteFailure(window.location.pathname,String(actor.role),[...nav.flatMap(group=>group.items.map(item=>item[0])),'dashboard','workspace','users','email-settings'],available);
   const plusFeature=plusPageFeature[selected];
@@ -1264,26 +1322,28 @@ export default function Portal() {
   const isExpiredPlus = visibleData.daycare?.package_code === 'premium' && displayState === 'expired';
   const lockedMeta = plusFeature ? plusFeatureMeta[plusFeature] : null;
   const pageComponent = plusFeature&&(preview||!visibleData.daycare?.features?.[plusFeature]) ? (
-    <Card title={isExpiredPlus ? 'Plus subscription expired' : (lockedMeta?.name || 'Included with Ankelba Plus')}>
+    <Card title={isExpiredPlus ? (isAm ? 'የPlus አባልነት ጊዜው አብቅቷል' : 'Plus subscription expired') : (lockedMeta?.name || (isAm ? 'በAnkelba Plus የሚካተት' : 'Included with Ankelba Plus'))}>
       {preview ? (
-        <p>Open a live Plus daycare to manage {lockedMeta?.name?.toLowerCase() || 'these tools'}.</p>
+        <p>{isAm ? `ይህን አገልግሎት (${lockedMeta?.name || 'Plus'}) ለመጠቀም እውነተኛውን የPlus ዴይኬር ይክፈቱ።` : `Open a live Plus daycare to manage ${lockedMeta?.name?.toLowerCase() || 'these tools'}.`}</p>
       ) : isExpiredPlus ? (
-        <p>Your Plus subscription period has ended. Essential child attendance, authorized pickup, health alerts, and existing invoice/order settlements stay available while Plus tools wait for renewal.</p>
+        <p>{isAm ? 'የPlus አባልነት ጊዜዎ አብቅቷል። የPlus አገልግሎቶች እድሳት እስኪጠናቀቅ ቢቆዩም፣ የልጆች መግቢያ/መውጫ፣ ወሳጅ ማረጋገጫ፣ የጤና ማስታወቂያ እና ነባር ደረሰኞች አሁንም ይሰራሉ።' : 'Your Plus subscription period has ended. Essential child attendance, authorized pickup, health alerts, and existing invoice/order settlements stay available while Plus tools wait for renewal.'}</p>
       ) : isTrial ? (
-        <p>This tool is not included in your current access. Review your subscription details for the available plans.</p>
+        <p>{isAm ? 'ይህ አገልግሎት አሁን ባለዎት የነጻ ሙከራ ውስጥ አልተካተተም። ያሉትን እቅዶች ለማየት የአባልነት ገጽዎን ይመልከቱ።' : 'This tool is not included in your current access. Review your subscription details for the available plans.'}</p>
       ) : visibleData.daycare?.package_code === 'premium' ? (
-        <p>This tool is not currently available to your center. Review your subscription details or contact platform support.</p>
+        <p>{isAm ? 'ይህ አገልግሎት አሁን ለዴይኬርዎ አይገኝም። የአባልነት ዝርዝርዎን ይመልከቱ ወይም የድጋፍ ቡድኑን ያነጋግሩ።' : 'This tool is not currently available to your center. Review your subscription details or contact platform support.'}</p>
       ) : (
         <>
-          <p>{lockedMeta?.detail || 'Your current plan does not include this tool.'}</p>
+          <p>{lockedMeta?.detail || (isAm ? 'አሁን ያለዎት እቅድ ይህን መሳሪያ አያካትትም።' : 'Your current plan does not include this tool.')}</p>
           <p style={{ color: 'var(--muted)', fontSize: 14 }}>
-            Your center is on the <strong>{visibleData.daycare?.package_name || 'Standard'}</strong> plan (up to {visibleData.daycare?.max_children ?? 50} active children). Upgrade to <strong>Ankelba Plus</strong> for up to 150 active children alongside Daycare Shop, Business Reports, Billing Automation and Shift Scheduling.
+            {isAm
+              ? <>ዴይኬርዎ በ<strong>{visibleData.daycare?.package_name || 'Standard'}</strong> እቅድ (እስከ {visibleData.daycare?.max_children ?? 50} ንቁ ልጆች) ላይ ነው። እስከ 150 ልጆች እንዲሁም ሱቅ፣ የስራ ሪፖርቶች፣ ራስ-ሰር ክፍያ እና የፈረቃ መርሐግብር ለማግኘት ወደ <strong>Ankelba Plus</strong> ያሳድጉ።</>
+              : <>Your center is on the <strong>{visibleData.daycare?.package_name || 'Standard'}</strong> plan (up to {visibleData.daycare?.max_children ?? 50} active children). Upgrade to <strong>Ankelba Plus</strong> for up to 150 active children alongside Daycare Shop, Business Reports, Billing Automation and Shift Scheduling.</>}
           </p>
         </>
       )}
-      {!staff&&!preview&&<Button onClick={()=>go('subscription')}>{isExpiredPlus ? 'Renew subscription' : 'Review subscription & plans'}</Button>}
+      {!staff&&!preview&&<Button onClick={()=>go('subscription')}>{isExpiredPlus ? (isAm ? 'አባልነት አድስ' : 'Renew subscription') : (isAm ? 'አባልነት እና እቅዶችን እይ' : 'Review subscription & plans')}</Button>}
     </Card>
-  ) : selected === 'email-settings' ? (preview ? <Card title="Email settings"><p>Sign in to manage your email.</p></Card> : <EmailSettings />) : selected==='business' ? <PlusAnalytics/> : selected==='billing-automation' ? <PlusBillingAutomation/> : selected==='staff-scheduling' ? <PlusStaffScheduling/> :
+  ) : selected === 'email-settings' ? (preview ? <Card title={dict.portal.navItems.emailSettings}><p>{isAm ? 'ኢሜይልዎን ለማስተካከል በአካውንትዎ ይግቡ።' : 'Sign in to manage your email.'}</p></Card> : <EmailSettings />) : selected==='business' ? <PlusAnalytics/> : selected==='billing-automation' ? <PlusBillingAutomation/> : selected==='staff-scheduling' ? <PlusStaffScheduling/> :
     staff && ["reports","health","communication","events"].includes(selected) ? <CaregiverPage ctx={ctx} page={selected}/> : selected === "dashboard" ? (
       <>
         <DashboardAttention data={visibleData} date={date} preview={preview} go={go} />
@@ -1297,7 +1357,7 @@ export default function Portal() {
     ) : selected === "orders" && !preview && !portalFeatures.shop ? (
       <OrderHistory daycareId={data.daycare?.id} refreshKey={data} query={query} />
     ) : selected === "bank-receipts" ? (
-      preview ? <Card title="Bank receipts"><p>Sign in to review your daycare’s bank receipts.</p></Card> :
+      preview ? <Card title={dict.portal.navItems.bankReceipts}><p>{isAm ? 'የዴይኬርዎን የባንክ ደረሰኞች ለማየት በአካውንትዎ ይግቡ።' : 'Sign in to review your daycare’s bank receipts.'}</p></Card> :
         <DaycarePaymentManagement key={fragment} initialStatus={fragment} />
     ) : selected === "subscription" ? (
       <DaycareSubscription />
@@ -1324,18 +1384,18 @@ export default function Portal() {
     );
   return (
     <div className="ankelba-portal">
-      {menu && <button type="button" className="p-nav-scrim" aria-label="Close navigation" onClick={() => setMenu(false)} />}
+      {menu && <button type="button" className="p-nav-scrim" aria-label={isAm ? "ማውጫውን ዝጋ" : "Close navigation"} onClick={() => setMenu(false)} />}
       <aside
         className={"p-sidebar " + (menu ? "open" : "")}
-        aria-label="Workspace navigation"
+        aria-label={isAm ? "የስራ ቦታ ማውጫ" : "Workspace navigation"}
         onKeyDown={event => { if (event.key === "Escape") setMenu(false); }}
       >
-        <button type="button" className="p-icon-button p-sidebar-close" aria-label="Close workspace navigation" onClick={() => setMenu(false)}>
+        <button type="button" className="p-icon-button p-sidebar-close" aria-label={isAm ? "የስራ ቦታ ማውጫውን ዝጋ" : "Close workspace navigation"} onClick={() => setMenu(false)}>
           <Icon name="close" />
         </button>
         <Brand
           daycareName={actor?.daycare_name}
-          planName={preview ? 'Preview' : (visibleData.daycare?.package_name || (visibleData.daycare?.subscription_plan === 'premium' ? 'Plus' : visibleData.daycare?.subscription_plan === 'standard' ? 'Standard' : undefined))}
+          planName={preview ? (isAm ? 'ሙከራ' : 'Preview') : (visibleData.daycare?.package_name || (visibleData.daycare?.subscription_plan === 'premium' ? 'Plus' : visibleData.daycare?.subscription_plan === 'standard' ? dict.portal.pages.standardPlan : undefined))}
         />
         {!staff && (
           <a href={base + "/dashboard"} className={"p-nav-link p-nav-overview " + (selected === "dashboard" ? "active" : "")}
@@ -1345,46 +1405,84 @@ export default function Portal() {
               event.preventDefault();
               go("dashboard");
             }}>
-            <Icon name="home" size={18} /> Overview
+            <Icon name="home" size={18} /> {dict.portal.nav.overview}
           </a>
         )}
-        {navigation.map((group, index) => {
-          const expanded = staff || expandedGroup === group.group;
-          const groupId = "workspace-nav-" + index;
-          return (
-          <div className="p-nav-section" key={group.group}>
-            {staff ? <div className="p-nav-group">{group.group}</div> :
-              <button type="button" className="p-nav-section-toggle" aria-expanded={expanded}
-                aria-controls={groupId} onClick={() => setOpenGroup(expanded ? null : group.group)}>
-                {group.group}
-                <span className="p-nav-chevron" aria-hidden="true" />
-              </button>}
-            <nav id={groupId} aria-label={group.group} hidden={!expanded}>
-              {group.items.map(([key, name, icon]) => (
-                <a
-                  href={base + "/" + key}
-                  key={key}
-                  className={"p-nav-link " + (selected === key ? "active" : "")}
-                  aria-current={selected === key ? "page" : undefined}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                    e.preventDefault();
-                    go(key);
-                  }}
-                >
-                  <Icon name={icon} size={18} />
-                  {name}
-                </a>
-              ))}
-            </nav>
-          </div>
-          );
-        })}
+        {(() => {
+          const groupLabels: Record<string, string> = {
+            "Daily operations": dict.portal.navGroups.dailyOps,
+            "People & classrooms": dict.portal.navGroups.peopleRooms,
+            "Communications": dict.portal.navGroups.communications,
+            "Finance": dict.portal.navGroups.finance,
+            "Shop": dict.portal.navGroups.shop,
+            "Analytics & reports": dict.portal.navGroups.analytics,
+            "Settings": dict.portal.navGroups.settings,
+            "Your shift": dict.portal.navGroups.yourShift,
+          };
+          const itemLabels: Record<string, string> = {
+            arrivals: dict.portal.navItems.arrivals,
+            pickups: dict.portal.navItems.pickups,
+            attendance: dict.portal.navItems.attendance,
+            biometric: dict.portal.navItems.biometric,
+            "front-desk": dict.portal.navItems.frontDesk,
+            reports: dict.portal.navItems.reports,
+            health: dict.portal.navItems.health,
+            children: dict.portal.navItems.children,
+            caregivers: dict.portal.navItems.caregivers,
+            groups: dict.portal.navItems.groups,
+            communication: dict.portal.navItems.communication,
+            events: dict.portal.navItems.events,
+            finances: dict.portal.navItems.finances,
+            "bank-receipts": dict.portal.navItems.bankReceipts,
+            "billing-automation": dict.portal.navItems.billingAutomation,
+            store: dict.portal.navItems.store,
+            orders: !preview && !portalFeatures.shop ? (isAm ? "የትዕዛዝ ታሪክ" : "Order history") : dict.portal.navItems.orders,
+            analytics: dict.portal.navItems.analytics,
+            business: dict.portal.navItems.business,
+            settings: dict.portal.navItems.settings,
+            subscription: dict.portal.navItems.subscription,
+            audit: dict.portal.navItems.audit,
+            "staff-scheduling": dict.portal.navItems.staffScheduling,
+          };
+          return navigation.map((group, index) => {
+            const expanded = staff || expandedGroup === group.group;
+            const groupId = "workspace-nav-" + index;
+            const groupLabel = groupLabels[group.group] || group.group;
+            return (
+            <div className="p-nav-section" key={group.group}>
+              {staff ? <div className="p-nav-group">{groupLabel}</div> :
+                <button type="button" className="p-nav-section-toggle" aria-expanded={expanded}
+                  aria-controls={groupId} onClick={() => setOpenGroup(expanded ? null : group.group)}>
+                  {groupLabel}
+                  <span className="p-nav-chevron" aria-hidden="true" />
+                </button>}
+              <nav id={groupId} aria-label={groupLabel} hidden={!expanded}>
+                {group.items.map(([key, name, icon]) => (
+                  <a
+                    href={base + "/" + key}
+                    key={key}
+                    className={"p-nav-link " + (selected === key ? "active" : "")}
+                    aria-current={selected === key ? "page" : undefined}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      go(key);
+                    }}
+                  >
+                    <Icon name={icon} size={18} />
+                    {itemLabels[key] || name}
+                  </a>
+                ))}
+              </nav>
+            </div>
+            );
+          });
+        })()}
         <div className="p-sidebar-foot">
-          {!preview && <a className="p-nav-link" href={base + '/email-settings'}><Icon name="bell" size={17} /> Email settings</a>}
-          <nav className="p-mobile-surface-links" aria-label="Other Ankelba pages">
-            <a className="p-nav-link" href="/"><Icon name="globe" size={17} /> Ankelba website</a>
-            <a className="p-nav-link" href="/app"><Icon name="smartphone" size={17} /> Parent app</a>
+          {!preview && <a className="p-nav-link" href={base + '/email-settings'}><Icon name="bell" size={17} /> {dict.portal.navItems.emailSettings}</a>}
+          <nav className="p-mobile-surface-links" aria-label={isAm ? "ሌሎች የአንቀልባ ገጾች" : "Other Ankelba pages"}>
+            <a className="p-nav-link" href="/"><Icon name="globe" size={17} /> {dict.portal.topbar.website}</a>
+            <a className="p-nav-link" href="/app"><Icon name="smartphone" size={17} /> {dict.portal.topbar.parentApp}</a>
           </nav>
           <button
             className="p-nav-link"
@@ -1392,7 +1490,7 @@ export default function Portal() {
             onClick={signOut}
           >
             <Icon name="logout" size={17} />
-            {preview ? "Leave preview" : "Sign out"}
+            {preview ? dict.portal.topbar.leavePreview : dict.portal.topbar.signOut}
           </button>
         </div>
       </aside>
@@ -1400,7 +1498,7 @@ export default function Portal() {
         <header className="p-topbar">
           <button
             className="p-icon-button p-menu-toggle"
-            aria-label="Toggle navigation"
+            aria-label={isAm ? "ማውጫ ክፈት/ዝጋ" : "Toggle navigation"}
             aria-expanded={menu}
             onClick={() => setMenu(!menu)}
           >
@@ -1408,7 +1506,7 @@ export default function Portal() {
           </button>
           <div className="p-breadcrumb">
             Ankelba <span>/</span>{" "}
-            <strong>{staff ? "Staff workspace" : "Administration"}</strong>
+            <strong>{staff ? dict.portal.topbar.staffWorkspace : dict.portal.topbar.administration}</strong>
           </div>
           <div className="p-top-links">
             <a
@@ -1420,7 +1518,7 @@ export default function Portal() {
               }}
               style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", padding: "5px 12px", borderRadius: 8, background: "#f0ece1", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
             >
-              <Icon name="globe" size={13} /> Ankelba website
+              <Icon name="globe" size={13} /> {dict.portal.topbar.website}
             </a>
             <a
               href="/app"
@@ -1431,23 +1529,24 @@ export default function Portal() {
               }}
               style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", padding: "5px 12px", borderRadius: 8, background: "#f0ece1", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
             >
-              <Icon name="smartphone" size={13} /> Parent App
+              <Icon name="smartphone" size={13} /> {dict.portal.topbar.parentApp}
             </a>
           </div>
           <div className="p-top-actions">
+            <LanguageSwitcher variant="web-pill" />
             {!deskPage && <BiometricStatusBadge />}
             {usesPageSearch && <label className="p-search">
               <Icon name="search" size={17} />
               <input
-                aria-label="Search this page"
-                placeholder="Search this page…"
+                aria-label={dict.portal.topbar.searchPlaceholder}
+                placeholder={dict.portal.topbar.searchPlaceholder}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>}
             <button
               className="p-icon-button"
-              aria-label="Refresh data"
+              aria-label={dict.portal.topbar.refreshData}
               onClick={() =>
                 preview ? setToast("Preview is up to date.") : refresh()
               }
@@ -1457,7 +1556,7 @@ export default function Portal() {
             <div className="p-admin-person">
               <Person
                 name={actor.name}
-                sub={staff ? "Caregiver" : "Daycare administrator"}
+                sub={staff ? dict.portal.topbar.caregiverRole : dict.portal.topbar.adminRole}
               />
             </div>
           </div>
@@ -1466,7 +1565,7 @@ export default function Portal() {
           {preview && (
             <div className="p-preview">
               <span>
-                <strong>Sample preview</strong> · Changes stay in this preview and reset when you leave.
+                <strong>{isAm ? "የሙከራ እይታ" : "Sample preview"}</strong> · {isAm ? "ለውጦች የሚቆዩት በዚህ ሙከራ ውስጥ ብቻ ነው፤ ሲወጡ ይመለሳሉ።" : "Changes stay in this preview and reset when you leave."}
               </span>
               <a
                 href={
@@ -1475,7 +1574,7 @@ export default function Portal() {
                     : "/admin/dashboard"
                 }
               >
-                {staff ? "Staff workspace" : "Production route"} ↗
+                {staff ? dict.portal.topbar.staffWorkspace : (isAm ? "ወደ ዋናው ገጽ" : "Production route")} ↗
               </a>
             </div>
           )}
@@ -1497,10 +1596,10 @@ export default function Portal() {
               <div style={{ flex: 1 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
                   <strong style={{ fontSize: 14, textTransform: "uppercase", letterSpacing: 0.6, color: "#92400E" }}>
-                    Daycare Bulletin & Directive
+                    {isAm ? "የዴይኬር ማስታወቂያ እና መመሪያ" : "Daycare Bulletin & Directive"}
                   </strong>
                   <span style={{ background: "#BD4264", color: "#fff", fontSize: 14, fontWeight: 700, padding: "1px 6px", borderRadius: 8 }}>
-                    NEW
+                    {isAm ? "አዲስ" : "NEW"}
                   </span>
                 </div>
                 <strong style={{ display: "block", fontSize: 14, color: "#1E293B", marginBottom: 2 }}>
@@ -1522,7 +1621,7 @@ export default function Portal() {
                   whiteSpace: "nowrap",
                 }}
               >
-                All Announcements →
+                {isAm ? "ሁሉንም ማስታወቂያዎች እይ →" : "All Announcements →"}
               </button>
             </div>
           )}
@@ -1532,7 +1631,7 @@ export default function Portal() {
             </div>
             <div className="p-head-actions">
               {usesDate && <input
-                aria-label="Selected date"
+                aria-label={isAm ? "የተመረጠ ቀን" : "Selected date"}
                 type="date"
                 value={date}
                 disabled={staff}
@@ -1543,12 +1642,12 @@ export default function Portal() {
               />}
               {selected === "dashboard" && (
                 <Button variant="secondary" icon="download" onClick={download}>
-                  Export summary
+                  {isAm ? "ማጠቃለያ አውርድ" : "Export summary"}
                 </Button>
               )}
               {selected === "dashboard" && (
                 <Button icon="plus" onClick={() => open("family")}>
-                  Enroll Family
+                  {dict.portal.pages.enrollFamilyBtn}
                 </Button>
               )}
             </div>
@@ -1559,17 +1658,17 @@ export default function Portal() {
               <div role="alert" className="p-error">
                 {loadError}
               </div>
-              <Button onClick={refresh}>Retry loading</Button>
+              <Button onClick={refresh}>{dict.common.retry}</Button>
             </Card>
           ) : loading ? (
             <Card>
-              <p role="status">Loading your daycare records…</p>
+              <p role="status">{isAm ? "የዴይኬር መረጃዎችን በመጫን ላይ…" : "Loading your daycare records…"}</p>
             </Card>
           ) : (
             <PageTransition page={routeFailure||selected}>{routeFailure?<SurfaceRecovery kind={routeFailure} embedded workspaceHref={staff?'/staff/workspace':'/admin/dashboard'}/>:pageComponent}</PageTransition>
           )}
           <p className="p-kpi-note">
-            <span style={{ float: "right" }}>Times in Africa/Addis_Ababa</span>
+            <span style={{ float: "right" }}>{isAm ? "ሰዓታት በአዲስ አበባ (Africa/Addis_Ababa) ናቸው" : "Times in Africa/Addis_Ababa"}</span>
           </p>
         </div>
       </main>
@@ -1610,12 +1709,14 @@ function PortalModal({
   save: (v: Record<string, any>) => void;
   close: () => void;
 }) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const { kind, row } = modal;
   const { data, date, preview } = ctx;
   let fields: FieldSpec[] = [];
   let initial: Record<string, any> = { ...row };
-  let title = "Review record";
-  let submit = preview ? "Save in preview" : "Save changes";
+  let title = isAm ? "መረጃን ይመልከቱ" : "Review record";
+  let submit = preview ? (isAm ? "በሙከራ አስቀምጥ" : "Save in preview") : dict.portal.ui.saveChanges;
   let detail: React.ReactNode = null;
   const field = (
     key: string,
@@ -1685,58 +1786,58 @@ function PortalModal({
       />
     );
   } else if (kind === "caregiver" || (kind === "user" && row.role === "caregiver")) {
-    title = row.id ? "Edit Caregiver Profile" : "Register Caregiver";
+    title = row.id ? (isAm ? "የአስተማሪ መገለጫ አስተካክል" : "Edit Caregiver Profile") : (isAm ? "አዲስ አስተማሪ መዝግብ" : "Register Caregiver");
     initial = {
       role: "caregiver",
       ...row,
     };
     fields = [
-      field("name", "Full name"),
-      field("email", "Email address", "email"),
-      field("phone", "Phone number", "tel", false, {
-        hint: "Primary contact phone number for staff communication",
+      field("name", isAm ? "ሙሉ ስም" : "Full name"),
+      field("email", isAm ? "ኢሜይል አድራሻ" : "Email address", "email"),
+      field("phone", isAm ? "ስልክ ቁጥር" : "Phone number", "tel", false, {
+        hint: isAm ? "ከሰራተኛው ጋር ለመገናኘት የሚያገለግል ስልክ ቁጥር" : "Primary contact phone number for staff communication",
       }),
-      field("photo_url", "Caregiver profile photo", "image", false, { wide: true }),
-      field("title", "Job title / Designation", "text", false, {
-        hint: "e.g., Lead Infant Teacher, Preschool Caregiver, Assistant Teacher, Nurse",
+      field("photo_url", isAm ? "የአስተማሪ ፎቶ" : "Caregiver profile photo", "image", false, { wide: true }),
+      field("title", isAm ? "የስራ መደብ / ማዕረግ" : "Job title / Designation", "text", false, {
+        hint: isAm ? "ለምሳሌ፦ ዋና የጨቅላ አስተማሪ፣ ሞግዚት፣ ነርስ" : "e.g., Lead Infant Teacher, Preschool Caregiver, Assistant Teacher, Nurse",
       }),
-      field("shift", "Working hours / Shift", "text", false, {
+      field("shift", isAm ? "የስራ ሰዓት / ፈረቃ" : "Working hours / Shift", "text", false, {
         wide: true,
-        hint: "e.g., Morning Shift (07:30 – 15:30) or Full Day (08:00 – 17:00)",
+        hint: isAm ? "ለምሳሌ፦ የጠዋት ፈረቃ (07:30 – 15:30) ወይም ሙሉ ቀን (08:00 – 17:00)" : "e.g., Morning Shift (07:30 – 15:30) or Full Day (08:00 – 17:00)",
       }),
-      field("qualifications", "CV, Resume & Certification Documents (PDF or Image)", "document", false, {
+      field("qualifications", isAm ? "CV፣ ሬዙሜ እና የምስክር ወረቀት (PDF ወይም ፎቶ)" : "CV, Resume & Certification Documents (PDF or Image)", "document", false, {
         wide: true,
-        hint: "Upload the caregiver's CV/resume, teaching diploma, or certification PDF/image (up to 8 MB).",
+        hint: isAm ? "የአስተማሪውን CV፣ የትምህርት ማስረጃ ወይም ሰርተፊኬት (PDF ወይም ፎቶ፣ እስከ 8 MB) ይጫኑ።" : "Upload the caregiver's CV/resume, teaching diploma, or certification PDF/image (up to 8 MB).",
       }),
-      field("emergency_contact", "Staff emergency contact", "text", false, {
+      field("emergency_contact", isAm ? "የሰራተኛው የአደጋ ጊዜ ተጠሪ" : "Staff emergency contact", "text", false, {
         wide: true,
-        hint: "Name and phone number of person to call in an emergency",
+        hint: isAm ? "በአደጋ ጊዜ የሚደወልለት ሰው ስምና ስልክ" : "Name and phone number of person to call in an emergency",
       }),
     ];
     if (!row.id && !preview)
       fields.push(
-        field("password", "Temporary account password", "password", true, {
+        field("password", isAm ? "ጊዜያዊ የይለፍ ቃል" : "Temporary account password", "password", true, {
           wide: true,
-          hint: "At least 8 characters. Share securely with the caregiver.",
+          hint: isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር። ለአስተማሪው በጥንቃቄ ያጋሩ።" : "At least 8 characters. Share securely with the caregiver.",
         }),
       );
   } else if (kind === "user") {
-    title = (row.id ? "Edit " : "Register ") + "parent / guardian";
+    title = row.id ? (isAm ? "የወላጅ/ተቀባይ መረጃ አስተካክል" : "Edit parent / guardian") : (isAm ? "ወላጅ/ተቀባይ መዝግብ" : "Register parent / guardian");
     fields = [
-      field("name", "Full name"),
-      field("email", "Email address", "email"),
-      field("phone", "Phone number", "tel", false),
-      field("photo_url", "Parent / guardian photo", "image", false, { wide: true }),
+      field("name", isAm ? "ሙሉ ስም" : "Full name"),
+      field("email", isAm ? "ኢሜይል አድራሻ" : "Email address", "email"),
+      field("phone", isAm ? "ስልክ ቁጥር" : "Phone number", "tel", false),
+      field("photo_url", isAm ? "የወላጅ / ተቀባይ ፎቶ" : "Parent / guardian photo", "image", false, { wide: true }),
     ];
     if (!row.id && !preview)
       fields.push(
-        field("password", "Temporary password", "password", true, {
+        field("password", isAm ? "ጊዜያዊ የይለፍ ቃል" : "Temporary password", "password", true, {
           wide: true,
-          hint: "At least 8 characters. Share securely with the account owner.",
+          hint: isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር። ለባለቤቱ በጥንቃቄ ይስጡ።" : "At least 8 characters. Share securely with the account owner.",
         }),
       );
   } else if (kind === "child") {
-    title = row.id ? "Edit child profile" : "Register a child";
+    title = row.id ? (isAm ? "የልጁን መረጃ አስተካክል" : "Edit child profile") : (isAm ? "ልጅ መዝግብ" : "Register a child");
     initial = {
       gender: "female",
       enrollment_status: "active",
@@ -1744,164 +1845,165 @@ function PortalModal({
       dob: dayOf(row.dob),
     };
     fields = [
-      field("full_name", "Child’s full name"),
-      field("dob", "Date of birth", "date", true, { max: today() }),
-      field("gender", "Gender", "select", true, {
+      field("full_name", isAm ? "የልጁ ሙሉ ስም" : "Child’s full name"),
+      field("dob", isAm ? "የተወለደበት ቀን" : "Date of birth", "date", true, { max: today() }),
+      field("gender", isAm ? "ጾታ" : "Gender", "select", true, {
         options: ["female", "male"].map((v) => ({
           value: v,
-          label: label(v),
+          label: isAm ? (v === "female" ? "ሴት" : "ወንድ") : label(v),
         })),
       }),
-      field("enrollment_status", "Enrollment", "select", true, {
+      field("enrollment_status", isAm ? "የምዝገባ ሁኔታ" : "Enrollment", "select", true, {
         options: ["active", "waitlist", "inactive"].map((v) => ({
           value: v,
           label: label(v),
         })),
       }),
-      field("group_id", "Group", "select", false, {
+      field("group_id", isAm ? "ክፍል / ቡድን" : "Group", "select", false, {
         options: options(data.groups),
       }),
-      field("caregiver_id", "Assigned caregiver", "select", false, {
+      field("caregiver_id", isAm ? "የተመደበ አስተማሪ" : "Assigned caregiver", "select", false, {
         options: options(
           data.users.filter(
             (u) => u.role === "caregiver" && u.status === "active",
           ),
         ),
       }),
-      field("agreement_signed", "Signed Daycare Agreement Form on File", "checkbox", false),
-      field("terms_accepted", "Daycare Terms of Service & Policies Accepted", "checkbox", false),
-      field("birth_certificate_url", "Official Birth Certificate (PDF or Image File)", "document", false, { wide: true }),
+      field("agreement_signed", isAm ? "የተፈረመ የዴይኬር ስምምነት ቅጽ አለ" : "Signed Daycare Agreement Form on File", "checkbox", false),
+      field("terms_accepted", isAm ? "የዴይኬሩን ደንቦችና መመሪያዎች ተቀብሏል" : "Daycare Terms of Service & Policies Accepted", "checkbox", false),
+      field("birth_certificate_url", isAm ? "የልደት የምስክር ወረቀት (PDF ወይም ፎቶ)" : "Official Birth Certificate (PDF or Image File)", "document", false, { wide: true }),
     ];
     detail = (
       <div className="p-notice">
-        Register the child first, then link their parents and approved pickup
-        guardians from the children list.
+        {isAm
+          ? "መጀመሪያ ልጁን ይመዝግቡ፣ ከዚያ ወላጆችን እና ፈቃድ የተሰጣቸውን ተቀባዮች ከልጆች ዝርዝር ያገናኙ።"
+          : "Register the child first, then link their parents and approved pickup guardians from the children list."}
       </div>
     );
   } else if (kind === "checkin" || kind === "absent") {
-    title = `${kind === "checkin" ? "Check in" : "Record absence"} · ${row.full_name}`;
-    submit = kind === "checkin" ? "Confirm check-in" : "Confirm absence";
-    fields = [field("notes", "Attendance notes", "textarea", false, {wide:true})];
-    detail = <p>Confirm attendance for {row.full_name}. The server checks your current assignment and the child's attendance state.</p>;
+    title = `${kind === "checkin" ? dict.overview.checkIn : (isAm ? "መቅረት መዝግብ" : "Record absence")} · ${row.full_name}`;
+    submit = kind === "checkin" ? (isAm ? "መግባቱን አረጋግጥ" : "Confirm check-in") : (isAm ? "መቅረቱን አረጋግጥ" : "Confirm absence");
+    fields = [field("notes", isAm ? "የመገኘት ማስታወሻ" : "Attendance notes", "textarea", false, {wide:true})];
+    detail = <p>{isAm ? `ለ${row.full_name} መገኘትን ያረጋግጡ። ሰርቨሩ ምደባዎንና የልጁን ሁኔታ ያጣራል።` : `Confirm attendance for ${row.full_name}. The server checks your current assignment and the child's attendance state.`}</p>;
   } else if (kind === "pickup") {
-    title = `Verify pickup · ${row.full_name}`;
-    submit = "Verify guardian and check out";
+    title = `${dict.portal.pages.verifyPickupBtn} · ${row.full_name}`;
+    submit = isAm ? "ተቀባይን አረጋግጥና አስወጣ" : "Verify guardian and check out";
     initial = {guardian_key:"",identity_confirmed:false,reason:""};
     const adults = [
       ...data.guardians.filter(g=>g.child_id===row.id && g.pickup_authorized && data.users.some(u=>u.id===g.user_id && u.status==='active'))
-        .map(g=>({value:`user:${g.user_id}`,label:`${userName(data,g.user_id)} · ${g.relationship || 'Guardian'}`})),
+        .map(g=>({value:`user:${g.user_id}`,label:`${userName(data,g.user_id)} · ${g.relationship || dict.common.relationships.guardian}`})),
       ...(data.guardianRequests || []).filter(g=>g.child_id===row.id && g.status==='approved')
         .map(g=>({value:`pickup:${g.id}`,label:`${g.name} · ${g.relationship}`})),
     ];
-    fields = [field("guardian_key","Approved adult collecting this child","select",true,{options:adults,wide:true}),
-      field("identity_confirmed","I checked this adult's identity against the approved guardian record","checkbox",true,{wide:true}),
-      field("reason","How was identity verified? (at least 12 characters)","textarea",true,{wide:true})];
-    detail = <p>Child: {row.full_name}. Use the approved manual identity check. Biometric devices are unavailable. Selecting an adult alone does not confirm their identity.</p>;
+    fields = [field("guardian_key",isAm?"ልጁን የሚወስድ የተፈቀደለት ሰው":"Approved adult collecting this child","select",true,{options:adults,wide:true}),
+      field("identity_confirmed",isAm?"የዚህን ሰው ማንነት ከተመዘገበው መረጃ ጋር አረጋግጫለሁ":"I checked this adult's identity against the approved guardian record","checkbox",true,{wide:true}),
+      field("reason",isAm?"ማንነቱ እንዴት ተረጋገጠ? (ቢያንስ 12 ፊደል)":"How was identity verified? (at least 12 characters)","textarea",true,{wide:true})];
+    detail = <p>{isAm ? `ልጅ፦ ${row.full_name}። የተፈቀደውን የመታወቂያ ማረጋገጫ ይጠቀሙ። የአሻራ መሳሪያው ገና አልተገናኘም። ስም መምረጥ ብቻውን ማንነትን አያረጋግጥም።` : `Child: ${row.full_name}. Use the approved manual identity check. Biometric devices are unavailable. Selecting an adult alone does not confirm their identity.`}</p>;
   } else if (kind === "group") {
-    title = row.id ? "Edit classroom" : "Create classroom";
-    fields = [field("name", "Classroom name"), field("description", "Description", "textarea", false),
-      field("lead_caregiver_id", "Lead caregiver", "select", true, {options: options(data.users.filter(u => u.role === "caregiver" && u.status === "active"))}),
-      field("assign_children", "Assign this caregiver to children in the classroom", "checkbox", false)];
+    title = row.id ? dict.portal.pages.editClassroomBtn : dict.portal.pages.createClassroomBtn;
+    fields = [field("name", isAm ? "የክፍል ስም" : "Classroom name"), field("description", isAm ? "መግለጫ" : "Description", "textarea", false),
+      field("lead_caregiver_id", dict.portal.pages.leadCaregiverLabel, "select", true, {options: options(data.users.filter(u => u.role === "caregiver" && u.status === "active"))}),
+      field("assign_children", isAm ? "ይህን አስተማሪ በክፍሉ ውስጥ ላሉ ልጆች መድብ" : "Assign this caregiver to children in the classroom", "checkbox", false)];
   } else if (kind === "duty") {
-    title = "Assign front desk duty";
+    title = dict.portal.pages.assignDutyBtn;
     initial = {date, start: "07:00", end: "18:00", can_attendance: true, can_pickup: false, ...row};
-    fields = [field("staff_id", "Staff member", "select", true, {options: options(data.users.filter(u => ["admin", "caregiver"].includes(u.role) && u.status === "active"))}),
-      field("group_id", "Classroom (leave blank for the whole daycare)", "select", false, {options: options(data.groups), hint: "All classrooms means this daycare only. Each permission applies only during the active shift."}),
-      field("date", "Duty date", "date"), field("start", "Start time (Addis Ababa)", "time"), field("end", "End time (Addis Ababa)", "time"),
-      field("can_attendance", "Manage attendance", "checkbox", false), field("can_pickup", "Verify pickups", "checkbox", false)];
+    fields = [field("staff_id", dict.portal.pages.staffMemberCol, "select", true, {options: options(data.users.filter(u => ["admin", "caregiver"].includes(u.role) && u.status === "active"))}),
+      field("group_id", isAm ? "ክፍል (ለመላው ዴይኬር ባዶ ይተዉት)" : "Classroom (leave blank for the whole daycare)", "select", false, {options: options(data.groups), hint: isAm ? "ሁሉም ክፍሎች ማለት በዚህ ዴይኬር ውስጥ ብቻ ነው። እያንዳንዱ ፈቃድ የሚሰራው በፈረቃው ሰዓት ብቻ ነው።" : "All classrooms means this daycare only. Each permission applies only during the active shift."}),
+      field("date", isAm ? "የፈረቃ ቀን" : "Duty date", "date"), field("start", isAm ? "መጀመሪያ ሰዓት (አዲስ አበባ)" : "Start time (Addis Ababa)", "time"), field("end", isAm ? "ማለቂያ ሰዓት (አዲስ አበባ)" : "End time (Addis Ababa)", "time"),
+      field("can_attendance", isAm ? "መገኘት መመዝገብ" : "Manage attendance", "checkbox", false), field("can_pickup", isAm ? "መውሰጃ ማረጋገጥ" : "Verify pickups", "checkbox", false)];
   } else if (["revoke-duty", "cancel-event", "user-status"].includes(kind)) {
-    title = kind === "revoke-duty" ? "Revoke duty" : kind === "cancel-event" ? "Cancel event" : `${row.status === "active" ? "Deactivate" : "Activate"} account`;
-    submit = "Confirm";
-    detail = <p>Confirm this change for {row.name || row.title || "the selected duty"}. Historical records will remain available.</p>;
+    title = kind === "revoke-duty" ? (isAm ? "ፈረቃ አንሳ" : "Revoke duty") : kind === "cancel-event" ? dict.portal.pages.cancelEventBtn : `${row.status === "active" ? dict.portal.pages.deactivate : dict.portal.pages.activate}`;
+    submit = dict.common.confirm;
+    detail = <p>{isAm ? `ለ${row.name || row.title || "የተመረጠው ፈረቃ"} ይህን ለውጥ ያረጋግጡ። የቀድሞ መዝገቦች ተጠብቀው ይቆያሉ።` : `Confirm this change for ${row.name || row.title || "the selected duty"}. Historical records will remain available.`}</p>;
   } else if (kind === "contact") {
-    title = row.id ? "Edit emergency contact" : "Add emergency contact";
-    fields = [field("name", "Contact name"), field("relationship", "Relationship"), field("phone", "Phone number", "tel")];
+    title = row.id ? (isAm ? "የአደጋ ጊዜ ተጠሪ አስተካክል" : "Edit emergency contact") : (isAm ? "የአደጋ ጊዜ ተጠሪ ጨምር" : "Add emergency contact");
+    fields = [field("name", isAm ? "የተጠሪ ስም" : "Contact name"), field("relationship", isAm ? "ዝምድና" : "Relationship"), field("phone", isAm ? "ስልክ ቁጥር" : "Phone number", "tel")];
   } else if (kind === "instruction") {
-    title = row.id ? "Edit care instruction" : "Add care instruction";
+    title = row.id ? (isAm ? "የእንክብካቤ መመሪያ አስተካክል" : "Edit care instruction") : (isAm ? "የእንክብካቤ መመሪያ ጨምር" : "Add care instruction");
     initial = {category: "general", ...row};
-    fields = [field("category", "Category", "select", true, {options: ["allergy", "dietary", "medical_note", "general"].map(value => ({value,label:label(value)}))}), field("instruction_text", "Care instruction", "textarea", true, {wide:true})];
+    fields = [field("category", isAm ? "ምድብ" : "Category", "select", true, {options: ["allergy", "dietary", "medical_note", "general"].map(value => ({value,label:label(value)}))}), field("instruction_text", isAm ? "የእንክብካቤ መመሪያ" : "Care instruction", "textarea", true, {wide:true})];
   } else if (kind === "guardian") {
-    title = `Link guardian · ${row.full_name}`;
+    title = `${dict.portal.pages.linkGuardianBtn} · ${row.full_name}`;
     initial = {relationship:"parent", pickup_authorized:false};
-    fields = [field("user_id", "Parent account", "select", true, {options:options(data.users.filter(u => u.role === "parent" && u.status === "active" && !data.guardians.some(g => g.child_id === row.id && g.user_id === u.id)))}), field("relationship", "Relationship"), field("pickup_authorized", "Authorize pickup", "checkbox", false)];
+    fields = [field("user_id", isAm ? "የወላጅ አካውንት" : "Parent account", "select", true, {options:options(data.users.filter(u => u.role === "parent" && u.status === "active" && !data.guardians.some(g => g.child_id === row.id && g.user_id === u.id)))}), field("relationship", isAm ? "ዝምድና" : "Relationship"), field("pickup_authorized", isAm ? "ልጅ እንዲወስድ ፍቀድ" : "Authorize pickup", "checkbox", false)];
   } else if (kind === "guardian-request-create") {
-    title = "Request pickup guardian approval";
-    fields = [field("child_id", "Child", "select", true, {options:options(data.children, "full_name")}), field("name", "Guardian name"), field("relationship", "Relationship"), field("phone", "Phone number", "tel"), field("email", "Email address", "email", false)];
-    detail = <p>This request must be reviewed before the guardian can collect a child.</p>;
+    title = isAm ? "ልጅ የሚወስድ ሰው ማጽደቂያ ጠይቅ" : "Request pickup guardian approval";
+    fields = [field("child_id", dict.overview.childColTitle, "select", true, {options:options(data.children, "full_name")}), field("name", isAm ? "የተቀባይ ስም" : "Guardian name"), field("relationship", isAm ? "ዝምድና" : "Relationship"), field("phone", isAm ? "ስልክ ቁጥር" : "Phone number", "tel"), field("email", isAm ? "ኢሜይል አድራሻ" : "Email address", "email", false)];
+    detail = <p>{isAm ? "ተቀባዩ ልጁን ከመውሰዱ በፊት ይህ ጥያቄ መጽደቅ አለበት።" : "This request must be reviewed before the guardian can collect a child."}</p>;
   } else if (kind === "guardian-request-review") {
-    title = `Review pickup guardian · ${row.name}`;
+    title = `${dict.portal.pages.reviewRequestBtn} · ${row.name}`;
     initial = {...row, decision:row.status === "approved" ? "revoked" : "approved", review_note:""};
-    fields = [field("decision", "Decision", "select", true, {options:(row.status === "approved" ? ["revoked"] : ["approved","rejected"]).map(value=>({value,label:label(value)}))}), field("review_note", "Verification notes (at least 12 characters)", "textarea", true, {wide:true})];
-    detail = <p>{row.relationship} · {row.phone}. Verify the guardian's identity and authorization before approving.</p>;
+    fields = [field("decision", dict.portal.pages.decisionCol, "select", true, {options:(row.status === "approved" ? ["revoked"] : ["approved","rejected"]).map(value=>({value,label:label(value)}))}), field("review_note", isAm ? "የማረጋገጫ ማስታወሻ (ቢያንስ 12 ፊደል)" : "Verification notes (at least 12 characters)", "textarea", true, {wide:true})];
+    detail = <p>{row.relationship} · {row.phone}. {isAm ? "ከማጽደቅዎ በፊት የተቀባዩን ማንነትና ፈቃድ ያረጋግጡ።" : "Verify the guardian's identity and authorization before approving."}</p>;
   } else if (kind === "event") {
-    title = row.id ? "Edit event" : "Create event";
+    title = row.id ? (isAm ? "ዝግጅት አስተካክል" : "Edit event") : dict.portal.pages.createEventBtn;
     initial = {event_type:"activity_day", event_date:date, ...row, ...(row.event_date ? {event_date:dayOf(row.event_date)} : {})};
-    fields = [field("title", "Event title"), field("event_date", "Event date", "date"), field("event_time", "Event time", "time", false), field("event_type", "Event type", "select", true, {options:["holiday","meeting","activity_day","special_program","closing_date"].map(value=>({value,label:label(value)}))}), field("description", "Description", "textarea", false, {wide:true})];
+    fields = [field("title", isAm ? "የዝግጅት ርዕስ" : "Event title"), field("event_date", dict.portal.pages.eventDateCol, "date"), field("event_time", dict.overview.timeCol, "time", false), field("event_type", dict.portal.pages.typeCol, "select", true, {options:["holiday","meeting","activity_day","special_program","closing_date"].map(value=>({value,label:label(value)}))}), field("description", isAm ? "መግለጫ" : "Description", "textarea", false, {wide:true})];
   } else if (kind === "announcement") {
-    title = "Publish announcement";
+    title = isAm ? "ማስታወቂያ አውጣ" : "Publish announcement";
     initial = {announcement_type:"general", ...row};
-    fields = [field("title", "Announcement title"), field("announcement_type", "Type", "select", true, {options:["general","alert","meal_plan"].map(value=>({value,label:label(value)}))}), field("target_group_id", "Classroom (blank for everyone)", "select", false, {options:options(data.groups)}), field("body", "Announcement", "textarea", true, {wide:true})];
+    fields = [field("title", isAm ? "የማስታወቂያ ርዕስ" : "Announcement title"), field("announcement_type", dict.portal.pages.typeCol, "select", true, {options:["general","alert","meal_plan"].map(value=>({value,label:label(value)}))}), field("target_group_id", isAm ? "ክፍል (ለሁሉም ባዶ ይተዉት)" : "Classroom (blank for everyone)", "select", false, {options:options(data.groups)}), field("body", isAm ? "ማስታወቂያ" : "Announcement", "textarea", true, {wide:true})];
   } else if (kind === "message") {
-    title = "Send message";
-    fields = [field("recipient_id", "Recipient", "select", true, {options:options(data.users.filter(u=>u.id !== ctx.actor?.id && u.status === "active"))}), field("subject", "Subject", "text", false), field("body", "Message", "textarea", true, {wide:true})];
+    title = isAm ? "መልዕክት ላክ" : "Send message";
+    fields = [field("recipient_id", isAm ? "ተቀባይ" : "Recipient", "select", true, {options:options(data.users.filter(u=>u.id !== ctx.actor?.id && u.status === "active"))}), field("subject", isAm ? "ርዕስ" : "Subject", "text", false), field("body", isAm ? "መልዕክት" : "Message", "textarea", true, {wide:true})];
   } else if (kind === "product") {
-    title = row.id ? "Edit product" : "Add product";
+    title = row.id ? (isAm ? "ዕቃ አስተካክል" : "Edit product") : dict.portal.pages.addProductBtn;
     initial = {price:0, stock_qty:0, available:true, ...row};
     fields = [
-      field("name", "Product name"),
-      field("price", "Price (ETB)", "number", true, {min:"0"}),
-      field("stock_qty", "Stock quantity", "number", true, {min:"0"}),
-      field("available", "Available for purchase", "checkbox", false),
-      field("description", "Description", "textarea", false),
-      field("image_url", "Product picture", "image", false, {
+      field("name", isAm ? "የዕቃው ስም" : "Product name"),
+      field("price", isAm ? "ዋጋ (ብር)" : "Price (ETB)", "number", true, {min:"0"}),
+      field("stock_qty", isAm ? "የክምችት ብዛት" : "Stock quantity", "number", true, {min:"0"}),
+      field("available", isAm ? "ለሽያጭ ዝግጁ ነው" : "Available for purchase", "checkbox", false),
+      field("description", isAm ? "መግለጫ" : "Description", "textarea", false),
+      field("image_url", isAm ? "የዕቃው ፎቶ" : "Product picture", "image", false, {
         wide: true,
         allowUrl: false,
-        hint: "Upload a picture from your device. You can preview, replace or remove it before saving."
+        hint: isAm ? "ከስልክዎ ወይም ከኮምፒውተርዎ ፎቶ ይጫኑ። ከማስቀመጥዎ በፊት ማየት፣ መቀየር ወይም ማጥፋት ይችላሉ።" : "Upload a picture from your device. You can preview, replace or remove it before saving."
       })
     ];
   } else if (kind === "refund-order") {
-    title=`Record cash returned · order #${row.id}`;submit='Record completed cash return';
+    title=`${dict.portal.pages.recordCashReturnedBtn} · #${row.id}`;submit=isAm?'የተመለሰውን ጥሬ ገንዘብ መዝግብ':'Record completed cash return';
     initial={amount:row.total,original_payment_reference:row.payment_reference,refund_reference:'',refunded_at:new Date(Date.now()+3*3600000).toISOString().slice(0,19),stock_disposition:'',reason:'',refund_confirmed:false};
-    detail=<p>Use this after independently returning the full cash payment to the parent. Ankelba records the evidence and closes the order; it does not transfer money. The original payment receipt remains available.</p>;
-    fields=[field('amount','Full cash amount returned (ETB)','number',true,{step:'0.01',min:'0.01'}),field('original_payment_reference','Original cash receipt reference'),field('refund_reference','Return receipt or external refund evidence reference'),field('refunded_at','Cash returned at · Addis Ababa','datetime-local',true,{step:'1'}),field('stock_disposition','What happened to the goods?','select',true,{options:[{value:'',label:'Choose inventory outcome'},...(row.order_status==='collected'?[{value:'returned_to_stock',label:'Returned in saleable condition — restore stock'}]:[{value:'not_handed_over',label:'Never handed over — release reserved stock'}]),{value:'not_restocked',label:'Cannot be restocked — explain in the reason'}]}),field('reason','Reason and independent refund evidence','textarea'),field('refund_confirmed','I have independently confirmed that the full cash amount was returned','checkbox')];
+    detail=<p>{isAm?'ሙሉውን ጥሬ ገንዘብ ለወላጁ ከመለሱ በኋላ ይህን ይጠቀሙ። አንቀልባ ማስረጃውን መዝግቦ ትዕዛዙን ይዘጋል እንጂ ገንዘብ አያስተላልፍም። የመጀመሪያው ደረሰኝ ተጠብቆ ይቆያል።':'Use this after independently returning the full cash payment to the parent. Ankelba records the evidence and closes the order; it does not transfer money. The original payment receipt remains available.'}</p>;
+    fields=[field('amount',isAm?'የተመለሰው ሙሉ ገንዘብ (ብር)':'Full cash amount returned (ETB)','number',true,{step:'0.01',min:'0.01'}),field('original_payment_reference',isAm?'የመጀመሪያው የጥሬ ገንዘብ ደረሰኝ መለያ':'Original cash receipt reference'),field('refund_reference',isAm?'የመመለሻ ደረሰኝ ወይም ማስረጃ መለያ':'Return receipt or external refund evidence reference'),field('refunded_at',isAm?'ገንዘብ የተመለሰበት ሰዓት · አዲስ አበባ':'Cash returned at · Addis Ababa','datetime-local',true,{step:'1'}),field('stock_disposition',isAm?'ዕቃው ምን ሆነ?':'What happened to the goods?','select',true,{options:[{value:'',label:isAm?'የክምችት ሁኔታ ይምረጡ':'Choose inventory outcome'},...(row.order_status==='collected'?[{value:'returned_to_stock',label:isAm?'በጥሩ ሁኔታ ተመልሷል — ወደ ክምችት መልስ':'Returned in saleable condition — restore stock'}]:[{value:'not_handed_over',label:isAm?'ገና አልተሰጠም — የተያዘውን ክምችት ልቀቅ':'Never handed over — release reserved stock'}]),{value:'not_restocked',label:isAm?'ወደ ክምችት አይመለስም — ምክንያቱን ይግለጹ':'Cannot be restocked — explain in the reason'}]}),field('reason',isAm?'ምክንያት እና የተመላሽ ማስረጃ':'Reason and independent refund evidence','textarea'),field('refund_confirmed',isAm?'ሙሉው ጥሬ ገንዘብ መመለሱን በግል አረጋግጫለሁ':'I have independently confirmed that the full cash amount was returned','checkbox')];
   } else if (kind === "order") {
-    title = `Update order #${row.id}`;
-    fields = [field("order_status", "Order status", "select", true, {options:["placed","confirmed","ready_for_pickup","collected","cancelled"].map(value=>({value,label:label(value)}))}), field("payment_status", "Payment status", "select", false, {options:["unpaid","pending","paid","failed"].map(value=>({value,label:label(value)}))})];
-    if(row.payment_status!=='paid')fields.push(field("amount_received","Cash amount received (must equal the order total)","number",false),field("payment_reason","Cash payment record / reason","textarea",false),field("payment_confirmed","I have received and checked this cash payment","checkbox",false));
+    title = isAm ? `ትዕዛዝ #${row.id}ን አስተካክል` : `Update order #${row.id}`;
+    fields = [field("order_status", isAm ? "የትዕዛዝ ሁኔታ" : "Order status", "select", true, {options:["placed","confirmed","ready_for_pickup","collected","cancelled"].map(value=>({value,label:label(value)}))}), field("payment_status", isAm ? "የክፍያ ሁኔታ" : "Payment status", "select", false, {options:["unpaid","pending","paid","failed"].map(value=>({value,label:label(value)}))})];
+    if(row.payment_status!=='paid')fields.push(field("amount_received",isAm?"የተቀበሉት ጥሬ ገንዘብ መጠን (ከትዕዛዙ ድምር ጋር እኩል መሆን አለበት)":"Cash amount received (must equal the order total)","number",false),field("payment_reason",isAm?"የጥሬ ገንዘብ ክፍያ መዝገብ / ምክንያት":"Cash payment record / reason","textarea",false),field("payment_confirmed",isAm?"ይህን ጥሬ ገንዘብ ተቀብዬ አረጋግጫለሁ":"I have received and checked this cash payment","checkbox",false));
   } else if (kind === "edit-settings") {
-    title = "Edit daycare settings";
-    fields = [field("name", "Daycare name"), field("license_number", "License number", "text", false), field("contact_email", "Contact email", "email", false), field("contact_phone", "Contact phone", "tel", false), field("address", "Address", "textarea", false, {wide:true})];
+    title = dict.portal.pages.editCenterProfileBtn;
+    fields = [field("name", isAm ? "የዴይኬር ስም" : "Daycare name"), field("license_number", dict.portal.pages.licenseLabel, "text", false), field("contact_email", dict.portal.pages.contactEmailLabel, "email", false), field("contact_phone", dict.portal.pages.contactPhoneLabel, "tel", false), field("address", dict.portal.pages.physicalAddressLabel, "textarea", false, {wide:true})];
   } else if (kind === "child-profile") {
     const guardian = (data.guardians || []).find((g) => g.child_id === row.id);
     const parentUser = guardian ? (data.users || []).find((u) => u.id === guardian.user_id) : null;
-    const parentName = row.parent_name || parentUser?.name || "Unlinked";
+    const parentName = row.parent_name || parentUser?.name || dict.portal.pages.unlinked;
     const parentEmail = row.parent_email || parentUser?.email || "—";
-    const parentRel = row.parent_relationship || guardian?.relationship || "Parent / Guardian";
+    const parentRel = row.parent_relationship || guardian?.relationship || dict.portal.pages.parentGuardianCol;
     const parentPhone = row.parent_phone || parentUser?.phone || "—";
-    const group = (data.groups || []).find((g) => g.id === row.group_id)?.name || "Unassigned Group";
+    const group = (data.groups || []).find((g) => g.id === row.group_id)?.name || dict.portal.pages.unassigned;
     const caregiverUser = (data.users || []).find((u) => u.id === row.caregiver_id);
-    const caregiverName = caregiverUser?.name || userName(data, row.caregiver_id) || "Unassigned";
+    const caregiverName = caregiverUser?.name || userName(data, row.caregiver_id) || dict.portal.pages.unassigned;
     const allergies = (row.care_instructions || []).filter((ci: any) => ci.category === "allergy");
     const dietary = (row.care_instructions || []).filter((ci: any) => ci.category === "dietary");
     const generalInstructions = (row.care_instructions || []).filter((ci: any) => !["allergy", "dietary"].includes(ci.category));
     const emergencyContacts = row.emergency_contacts || [];
-    const ageInfo = calcAgeDetailed(row.dob);
+    const ageInfo = calcAgeDetailed(row.dob, locale);
 
     const hasBirthCert = !!row.birth_certificate_url;
 
     return (
-      <Modal title={`${row.full_name} · Child Profile & Verification`} onClose={close}>
+      <Modal title={`${row.full_name} · ${isAm ? "የልጅ መረጃ እና ማረጋገጫ" : "Child Profile & Verification"}`} onClose={close}>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {!ctx.staff && row.registration_details && <div className="p-card" style={{padding: 16}}>
-            <strong>Registration details</strong>
-            <p>Preferred name: {row.registration_details.preferred_name || '—'} · Address: {row.registration_details.address || '—'} · Marital status: {row.registration_details.marital_status || '—'}</p>
-            <p>Registration date: {row.registration_details.registration_date || '—'} · Start date: {row.registration_details.start_date || '—'}</p>
-            <p>Office note: {row.registration_details.office_note || '—'}</p>
+            <strong>{isAm ? "የምዝገባ ዝርዝር" : "Registration details"}</strong>
+            <p>{isAm ? "ተመራጭ ስም፦" : "Preferred name:"} {row.registration_details.preferred_name || '—'} · {isAm ? "አድራሻ፦" : "Address:"} {row.registration_details.address || '—'} · {isAm ? "የጋብቻ ሁኔታ፦" : "Marital status:"} {row.registration_details.marital_status || '—'}</p>
+            <p>{isAm ? "የምዝገባ ቀን፦" : "Registration date:"} {row.registration_details.registration_date || '—'} · {isAm ? "የመጀመሪያ ቀን፦" : "Start date:"} {row.registration_details.start_date || '—'}</p>
+            <p>{isAm ? "የቢሮ ማስታወሻ፦" : "Office note:"} {row.registration_details.office_note || '—'}</p>
             {row.registration_details.second_parent?.name && <div>
-              {row.registration_details.second_parent.photo_url && <img src={row.registration_details.second_parent.photo_url} alt="Second parent or guardian" style={{width: 64, height: 64, objectFit:'cover'}} />}
-              <p>Second parent / guardian: {row.registration_details.second_parent.name} · {row.registration_details.second_parent.relationship || '—'} · {row.registration_details.second_parent.phone || '—'} · {row.registration_details.second_parent.email || '—'}</p>
+              {row.registration_details.second_parent.photo_url && <img src={row.registration_details.second_parent.photo_url} alt={isAm ? "ሁለተኛ ወላጅ ወይም አሳዳጊ" : "Second parent or guardian"} style={{width: 64, height: 64, objectFit:'cover'}} />}
+              <p>{isAm ? "ሁለተኛ ወላጅ / አሳዳጊ፦" : "Second parent / guardian:"} {row.registration_details.second_parent.name} · {row.registration_details.second_parent.relationship || '—'} · {row.registration_details.second_parent.phone || '—'} · {row.registration_details.second_parent.email || '—'}</p>
             </div>}
-            <p>Pickup contacts (not automatically authorized): {(row.registration_details.pickup_contacts || []).map((c: any) => `${c.name} · ${c.phone}`).join('; ') || '—'}</p>
+            <p>{isAm ? "ተጨማሪ ተቀባዮች (በራሱ ፈቃድ የሌላቸው)፦" : "Pickup contacts (not automatically authorized):"} {(row.registration_details.pickup_contacts || []).map((c: any) => `${c.name} · ${c.phone}`).join('; ') || '—'}</p>
           </div>}
           {/* Header Card with Photo and Identity */}
           <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "14px 16px", background: "#f8fafc", borderRadius: 12, border: "1px solid #e2e8f0" }}>
@@ -1927,7 +2029,7 @@ function PortalModal({
                   boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
                 }}
               >
-                {initials(row.full_name || "Child")}
+                {initials(row.full_name || "C")}
               </div>
             )}
             <div style={{ flex: 1 }}>
@@ -1936,15 +2038,15 @@ function PortalModal({
                 <Badge value={row.enrollment_status || "active"} tone="green" />
               </div>
               <div style={{ fontSize: 14, color: "#64748b", marginTop: 4, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span>Born {dayOf(row.dob)}</span>
+                <span>{dict.portal.pages.bornPrefix} {dayOf(row.dob)}</span>
                 <span>•</span>
                 <span style={{ fontWeight: 600, color: "var(--navy)" }}>{ageInfo.text}</span>
-                {row.gender && <><span>•</span><span style={{ textTransform: "capitalize" }}>{row.gender}</span></>}
+                {row.gender && <><span>•</span><span style={{ textTransform: "capitalize" }}>{isAm ? (row.gender === "female" ? "ሴት" : row.gender === "male" ? "ወንድ" : row.gender) : row.gender}</span></>}
               </div>
             </div>
             {!ctx.staff && (
               <Button variant="secondary small" onClick={() => ctx.open("child", row)}>
-                Edit Profile
+                {dict.portal.pages.editProfile}
               </Button>
             )}
           </div>
@@ -1953,21 +2055,21 @@ function PortalModal({
           <div style={{ background: "#ffffff", padding: "12px 14px", borderRadius: 10, border: "1px solid #e2e8f0" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <span style={{ fontSize: 14, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                Classroom &amp; Primary Educator
+                {isAm ? "ክፍል እና ዋና አስተማሪ" : "Classroom & Primary Educator"}
               </span>
               {!ctx.staff && (
                 <Button variant="quiet small" onClick={() => ctx.open("assign-child-caregiver", row)}>
-                  Change Assignment
+                  {isAm ? "ምደባ ቀይር" : "Change Assignment"}
                 </Button>
               )}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div>
-                <small style={{ color: "#64748b", display: "block" }}>Classroom Group</small>
+                <small style={{ color: "#64748b", display: "block" }}>{dict.portal.pages.classroomGroupsLabel}</small>
                 <strong style={{ fontSize: 14, color: "var(--navy)" }}>{group}</strong>
               </div>
               <div>
-                <small style={{ color: "#64748b", display: "block" }}>Primary Caregiver</small>
+                <small style={{ color: "#64748b", display: "block" }}>{isAm ? "ዋና አስተማሪ" : "Primary Caregiver"}</small>
                 <strong style={{ fontSize: 14, color: "var(--navy)" }}>{caregiverName} {caregiverUser?.title ? `(${caregiverUser.title})` : ""}</strong>
               </div>
             </div>
@@ -1976,7 +2078,7 @@ function PortalModal({
           {/* Section: Documents & Compliance Verification */}
           <div style={{ background: "#ffffff", padding: "12px 14px", borderRadius: 10, border: "1px solid #e2e8f0" }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.5px", display: "block", marginBottom: 8 }}>
-              Documents &amp; Enrollment Compliance
+              {isAm ? "ሰነዶች እና የምዝገባ ማረጋገጫ" : "Documents & Enrollment Compliance"}
             </span>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <div style={{ padding: "8px 12px", background: hasBirthCert ? "#f0fdf4" : "#fef2f2", borderRadius: 8, border: `1px solid ${hasBirthCert ? "#bbf7d0" : "#fecaca"}` }}>
@@ -1984,7 +2086,7 @@ function PortalModal({
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <Icon name="file" size={16} />
                     <strong style={{ fontSize: 14, color: hasBirthCert ? "#166534" : "#991b1b" }}>
-                      {hasBirthCert ? "Birth Certificate Attached" : "No Birth Certificate"}
+                      {hasBirthCert ? (isAm ? "የልደት የምስክር ወረቀት ተያይዟል" : "Birth Certificate Attached") : (isAm ? "የልደት የምስክር ወረቀት የለም" : "No Birth Certificate")}
                     </strong>
                   </div>
                   {hasBirthCert && (
@@ -1993,7 +2095,7 @@ function PortalModal({
                       style={{ background: "none", border: "none", color: "#008794", fontSize: 14, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
                       onClick={() => openDataUrlSafe(row.birth_certificate_url, (row.full_name || "child") + "_birth_certificate")}
                     >
-                      View
+                      {isAm ? "እይ" : "View"}
                     </button>
                   )}
                 </div>
@@ -2003,7 +2105,7 @@ function PortalModal({
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <Icon name="shield" size={16} />
                   <strong style={{ fontSize: 14, color: row.agreement_signed ? "#166534" : "#92400e" }}>
-                    {row.agreement_signed ? "Agreement Signed & On File" : "Agreement Form Pending"}
+                    {row.agreement_signed ? (isAm ? "ስምምነቱ ተፈርሞ ተቀምጧል" : "Agreement Signed & On File") : (isAm ? "የስምምነት ቅጽ ይቀራል" : "Agreement Form Pending")}
                   </strong>
                 </div>
               </div>
@@ -2012,7 +2114,7 @@ function PortalModal({
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <Icon name="checkCircle" size={16} />
                   <strong style={{ fontSize: 14, color: row.terms_accepted ? "#166534" : "#64748b" }}>
-                    {row.terms_accepted ? "Daycare Terms of Service & Child Safety Policies Accepted" : "Policies Pending Acceptance"}
+                    {row.terms_accepted ? (isAm ? "የዴይኬር ደንቦችና የደህንነት መመሪያዎች ተቀብለዋል" : "Daycare Terms of Service & Child Safety Policies Accepted") : (isAm ? "ደንቦችን መቀበል ይቀራል" : "Policies Pending Acceptance")}
                   </strong>
                 </div>
               </div>
@@ -2022,19 +2124,19 @@ function PortalModal({
           {/* Section: Parents & Pickup */}
           <div style={{ background: "#ffffff", padding: "12px 14px", borderRadius: 10, border: "1px solid #e2e8f0" }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.5px", display: "block", marginBottom: 8 }}>
-              Registered Parents &amp; Authorized Pickup
+              {isAm ? "የተመዘገቡ ወላጆች እና የመውሰድ ፈቃድ" : "Registered Parents & Authorized Pickup"}
             </span>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {data.guardians.filter((g) => g.child_id === row.id).map((g) => (
                 <div key={g.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, padding: "6px 0", borderBottom: "1px solid #f1f5f9" }}>
-                  <Person name={userName(data, g.user_id)} photo={data.users.find((u) => u.id === g.user_id)?.photo_url} sub={`${g.relationship} · ${data.users.find((u) => u.id === g.user_id)?.phone || "No phone on record"}`} />
+                  <Person name={userName(data, g.user_id)} photo={data.users.find((u) => u.id === g.user_id)?.photo_url} sub={`${g.relationship} · ${data.users.find((u) => u.id === g.user_id)?.phone || (isAm ? "ስልክ አልተመዘገበም" : "No phone on record")}`} />
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    {!ctx.staff && <Button variant="quiet small" onClick={() => ctx.open('user', data.users.find(u => u.id === g.user_id))}>Edit parent</Button>}
-                    <Badge value={g.pickup_authorized ? "Approved for Pickup" : "Not authorized"} tone={g.pickup_authorized ? "green" : "quiet"} />
+                    {!ctx.staff && <Button variant="quiet small" onClick={() => ctx.open('user', data.users.find(u => u.id === g.user_id))}>{isAm ? "ወላጅ አስተካክል" : "Edit parent"}</Button>}
+                    <Badge value={g.pickup_authorized ? (isAm ? "ልጅ እንዲወስድ ተፈቅዷል" : "Approved for Pickup") : (isAm ? "ፈቃድ የለውም" : "Not authorized")} tone={g.pickup_authorized ? "green" : "quiet"} />
                     {g.pickup_authorized && !ctx.staff && (
                       g.enrolled ? (
                         <>
-                          <Badge value="Enrolled Fingerprint" tone="green" />
+                          <Badge value={dict.portal.pages.enrolledFingerprintBadge} tone="green" />
                           <Button
                             variant="secondary small"
                             onClick={() =>
@@ -2049,7 +2151,7 @@ function PortalModal({
                               } as any)
                             }
                           >
-                            Re-enroll
+                            {dict.portal.pages.reEnrollBtn}
                           </Button>
                         </>
                       ) : (
@@ -2066,7 +2168,7 @@ function PortalModal({
                             } as any)
                           }
                         >
-                          Enroll Fingerprint
+                          {dict.portal.pages.enrollFingerprintBtn}
                         </Button>
                       )
                     )}
@@ -2074,7 +2176,7 @@ function PortalModal({
                 </div>
               ))}
               {!data.guardians.some((g) => g.child_id === row.id) && (
-                <p style={{ fontSize: 14, color: "#9ca3af", margin: 0 }}>No linked parent accounts.</p>
+                <p style={{ fontSize: 14, color: "#9ca3af", margin: 0 }}>{isAm ? "ምንም የተገናኘ የወላጅ አካውንት የለም።" : "No linked parent accounts."}</p>
               )}
             </div>
 
@@ -2082,12 +2184,12 @@ function PortalModal({
             {(data.guardianRequests || []).filter((g) => g.child_id === row.id).length > 0 && (
               <div style={{ marginTop: 10 }}>
                 <small style={{ fontSize: 14, color: "#64748b", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 4 }}>
-                  Additional Pickup Contacts
+                  {isAm ? "ተጨማሪ ልጅ የሚወስዱ ሰዎች" : "Additional Pickup Contacts"}
                 </small>
                 {(data.guardianRequests || []).filter((g) => g.child_id === row.id).map((g) => (
                   <div key={'req-' + g.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0" }}>
                     <Person name={g.name} sub={`${g.relationship} · ${g.phone}`} />
-                    <Badge value={g.status === 'approved' ? 'Approved' : g.status === 'pending' ? 'Pending review' : 'Rejected'} tone={g.status === 'approved' ? 'green' : 'gold'} />
+                    <Badge value={g.status === 'approved' ? dict.common.status.approved : g.status === 'pending' ? dict.portal.pages.pendingReviewBadge : dict.common.status.rejected} tone={g.status === 'approved' ? 'green' : 'gold'} />
                   </div>
                 ))}
               </div>
@@ -2095,8 +2197,8 @@ function PortalModal({
 
             {!ctx.staff && (
               <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                <Button variant="secondary small" onClick={() => ctx.open("guardian", row)}>Link Parent Account</Button>
-                <Button variant="secondary small" onClick={() => ctx.open("guardian-request-create", { id: 0, child_id: row.id })}>Add Pickup Contact</Button>
+                <Button variant="secondary small" onClick={() => ctx.open("guardian", row)}>{isAm ? "የወላጅ አካውንት አገናኝ" : "Link Parent Account"}</Button>
+                <Button variant="secondary small" onClick={() => ctx.open("guardian-request-create", { id: 0, child_id: row.id })}>{dict.portal.pages.addPickupContactBtn}</Button>
               </div>
             )}
           </div>
@@ -2105,11 +2207,11 @@ function PortalModal({
           <div style={{ background: "#ffffff", padding: "12px 14px", borderRadius: 10, border: "1px solid #e2e8f0" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <span style={{ fontSize: 14, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                Emergency Contacts
+                {isAm ? "የአደጋ ጊዜ ተጠሪዎች" : "Emergency Contacts"}
               </span>
               {!ctx.staff && (
                 <Button variant="quiet small" onClick={() => ctx.open("contact", { id: 0, child_id: row.id })}>
-                  + Add Contact
+                  {isAm ? "+ ተጠሪ ጨምር" : "+ Add Contact"}
                 </Button>
               )}
             </div>
@@ -2123,7 +2225,7 @@ function PortalModal({
                 </div>
               ))
             ) : (
-              <p style={{ fontSize: 14, color: "#9ca3af", margin: 0 }}>No emergency contacts recorded.</p>
+              <p style={{ fontSize: 14, color: "#9ca3af", margin: 0 }}>{isAm ? "ምንም የአደጋ ጊዜ ተጠሪ አልተመዘገበም።" : "No emergency contacts recorded."}</p>
             )}
           </div>
 
@@ -2131,11 +2233,11 @@ function PortalModal({
           <div style={{ background: "#ffffff", padding: "12px 14px", borderRadius: 10, border: "1px solid #e2e8f0" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <span style={{ fontSize: 14, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                Allergies &amp; Care Instructions
+                {isAm ? "አለርጂ እና የእንክብካቤ መመሪያዎች" : "Allergies & Care Instructions"}
               </span>
               {!ctx.staff && (
                 <Button variant="quiet small" onClick={() => ctx.open("instruction", { id: 0, child_id: row.id })}>
-                  + Add Care Note
+                  {isAm ? "+ ማስታወሻ ጨምር" : "+ Add Care Note"}
                 </Button>
               )}
             </div>
@@ -2143,17 +2245,17 @@ function PortalModal({
               <div className="p-care-list" style={{ maxWidth: "100%", flexDirection: "column", gap: 6 }}>
                 {allergies.map((a: any, i: number) => (
                   <div key={a.id ?? i} className="p-care-item is-allergy">
-                    <span className="p-care-item-kind">Allergy:</span>
+                    <span className="p-care-item-kind">{label(a.category)}:</span>
                     <span>{a.instruction_text}</span>
                   </div>
                 ))}
               </div>
             ) : (
-              <p style={{ fontSize: 14, color: "#166534", margin: "0 0 6px", fontWeight: 500 }}>✓ No known allergies recorded.</p>
+              <p style={{ fontSize: 14, color: "#166534", margin: "0 0 6px", fontWeight: 500 }}>✓ {isAm ? "ምንም የታወቀ አለርጂ አልተመዘገበም።" : "No known allergies recorded."}</p>
             )}
             {dietary.map((item: any) => (
               <div key={item.id} className="p-care-item is-dietary" style={{ marginTop: 6 }}>
-                <span className="p-care-item-kind">Dietary:</span>
+                <span className="p-care-item-kind">{label(item.category)}:</span>
                 <span>{item.instruction_text}</span>
               </div>
             ))}
@@ -2166,7 +2268,7 @@ function PortalModal({
           </div>
 
           <div className="p-dialog-footer">
-            <Button onClick={close}>Done</Button>
+            <Button onClick={close}>{dict.common.done}</Button>
           </div>
         </div>
       </Modal>
@@ -2174,49 +2276,49 @@ function PortalModal({
   } else {
     title =
       kind === "report-detail"
-        ? "Daily report"
+        ? (isAm ? "የዕለት ሪፖርት" : "Daily report")
         : kind === "health-detail"
-          ? "Health / incident record"
+          ? (isAm ? "የጤና / አደጋ መዝገብ" : "Health / incident record")
           : kind === "message-detail"
-            ? "Message"
-            : "Attendance history";
+            ? (isAm ? "መልዕክት" : "Message")
+            : (isAm ? "የመገኘት ታሪክ" : "Attendance history");
     const lines =
       kind === "report-detail"
         ? {
-            Child: childName(data, row.child_id),
-            Caregiver: userName(data, row.caregiver_id),
-            Date: dayOf(row.report_date),
-            Mood: label(row.mood),
-            "Sleep (minutes)": row.sleep_duration_min ?? "—",
-            "Sleep notes": row.sleep_notes || "No sleep notes recorded",
-            "Behavior notes": row.behavior_notes || "No behavior notes recorded",
-            Observations:
-              row.general_observations || "No observations recorded",
-            Meals: (row.meals && row.meals.length > 0)
-              ? row.meals.map((m: any) => `${label(m.meal_type)}: ${m.description || ""}${m.portion ? ` (${m.portion})` : ""}`).join("\n")
-              : "No meals recorded",
-            Activities: (row.activities && row.activities.length > 0)
+            [dict.overview.childColTitle]: childName(data, row.child_id),
+            [dict.portal.pages.caregiverCol]: userName(data, row.caregiver_id),
+            [dict.portal.pages.eventDateCol]: dayOf(row.report_date),
+            [isAm ? "ስሜት" : "Mood"]: label(row.mood),
+            [isAm ? "እንቅልፍ (ደቂቃ)" : "Sleep (minutes)"]: row.sleep_duration_min ?? "—",
+            [isAm ? "የእንቅልፍ ማስታወሻ" : "Sleep notes"]: row.sleep_notes || (isAm ? "ምንም የእንቅልፍ ማስታወሻ አልተጻፈም" : "No sleep notes recorded"),
+            [isAm ? "የባህሪ ማስታወሻ" : "Behavior notes"]: row.behavior_notes || (isAm ? "ምንም የባህሪ ማስታወሻ አልተጻፈም" : "No behavior notes recorded"),
+            [isAm ? "አጠቃላይ ምልከታ" : "Observations"]:
+              row.general_observations || (isAm ? "ምንም ምልከታ አልተጻፈም" : "No observations recorded"),
+            [isAm ? "ምግቦች" : "Meals"]: (row.meals && row.meals.length > 0)
+              ? row.meals.map((m: any) => `${label(m.meal_type)}: ${m.description || ""}${m.portion ? ` (${label(m.portion)})` : ""}`).join("\n")
+              : (isAm ? "ምንም ምግብ አልተመዘገበም" : "No meals recorded"),
+            [isAm ? "ተግባራት" : "Activities"]: (row.activities && row.activities.length > 0)
               ? row.activities.map((a: any) => `${label(a.activity_type)}: ${a.description || ""}${a.location ? ` (${a.location})` : ""}`).join("\n")
-              : "No activities recorded",
+              : (isAm ? "ምንም ተግባር አልተመዘገበም" : "No activities recorded"),
           }
         : kind === "health-detail"
           ? {
-              Child: childName(data, row.child_id),
-              Type: row.record_type,
-              Severity: row.severity,
-              Description: row.description,
-              "Parent informed": row.parent_notified ? "Yes" : "Pending",
+              [dict.overview.childColTitle]: childName(data, row.child_id),
+              [dict.portal.pages.typeCol]: label(row.record_type),
+              [dict.portal.pages.severityCol]: label(row.severity),
+              [isAm ? "መግለጫ" : "Description"]: row.description,
+              [dict.portal.pages.parentInformedCol]: row.parent_notified ? dict.common.yes : dict.common.status.pending,
             }
           : kind === "message-detail"
             ? {
-                From: userName(data, row.sender_id),
-                To: userName(data, row.recipient_id),
-                Subject: row.subject || "No subject",
-                Message: row.body,
+                [isAm ? "ከ" : "From"]: userName(data, row.sender_id),
+                [isAm ? "ለ" : "To"]: userName(data, row.recipient_id),
+                [isAm ? "ርዕስ" : "Subject"]: row.subject || (isAm ? "ርዕስ የለውም" : "No subject"),
+                [isAm ? "መልዕክት" : "Message"]: row.body,
               }
             : {
-                Child: row.full_name,
-                History: data.attendance
+                [dict.overview.childColTitle]: row.full_name,
+                [dict.portal.pages.historyBtn]: data.attendance
                   .filter((a) => a.child_id === row.id)
                   .map(
                     (a) => localDay(a.event_time) + " · " + label(a.event_type),
@@ -2235,7 +2337,7 @@ function PortalModal({
           ))}
         </div>
         <div className="p-dialog-footer">
-          <Button onClick={close}>Done</Button>
+          <Button onClick={close}>{dict.common.done}</Button>
         </div>
       </Modal>
     );
@@ -2269,6 +2371,8 @@ function FamilyEnrollmentModal({
   save: (values: Record<string, any>) => void;
   close: () => void;
 }) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const { data, preview } = ctx;
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [validationError, setValidationError] = useState("");
@@ -2314,7 +2418,7 @@ function FamilyEnrollmentModal({
     terms_accepted: false,
   });
 
-  const ageInfo = useMemo(() => calcAgeDetailed(formData.child_dob), [formData.child_dob]);
+  const ageInfo = useMemo(() => calcAgeDetailed(formData.child_dob, locale), [formData.child_dob, locale]);
 
   const handleChange = (key: string, val: any) => {
     setFormData((prev) => ({ ...prev, [key]: val }));
@@ -2342,15 +2446,15 @@ function FamilyEnrollmentModal({
     const submitted = new FormData(e.currentTarget as HTMLFormElement);
     const values = {...formData, ...Object.fromEntries(submitted.entries()), terms_accepted:submitted.has("terms_accepted"), agreement_signed:submitted.has("agreement_signed")};
     if ([1, 2].some(i => Boolean(values[`pickup_${i}_name` as keyof typeof values]) !== Boolean(values[`pickup_${i}_phone` as keyof typeof values]))) {
-      setValidationError('Enter both the name and phone for each pickup contact.');
+      setValidationError(isAm ? 'ለእያንዳንዱ ልጅ የሚወስድ ሰው ስምም ሆነ ስልክ ቁጥር ያስገቡ።' : 'Enter both the name and phone for each pickup contact.');
       return;
     }
     if (!values.terms_accepted) {
-      setValidationError("Please review and confirm that the parent/guardian accepts the Daycare Terms & Policies before proceeding.");
+      setValidationError(isAm ? "ከመቀጠልዎ በፊት ወላጅ/አሳዳጊ የዴይኬር ደንቦችንና መመሪያዎችን መቀበሉን ያረጋግጡ።" : "Please review and confirm that the parent/guardian accepts the Daycare Terms & Policies before proceeding.");
       return;
     }
     if (!values.child_group_id || !values.child_caregiver_id) {
-      setValidationError("Choose a configured classroom and caregiver before enrolling this child.");
+      setValidationError(isAm ? "ይህን ልጅ ከመመዝገብዎ በፊት የተዘጋጀ ክፍል እና አስተማሪ ይምረጡ።" : "Choose a configured classroom and caregiver before enrolling this child.");
       return;
     }
     setValidationError("");
@@ -2366,24 +2470,24 @@ function FamilyEnrollmentModal({
         />
       )}
 
-      <Modal title="Register family" onClose={close} closeDisabled={busy}>
+      <Modal title={isAm ? "አዲስ ቤተሰብ መዝግብ" : "Register family"} onClose={close} closeDisabled={busy}>
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <p style={{ margin: "0 0 4px", fontSize: "14px", color: "var(--muted)" }}>
-            {preview ? 'Enter family details.' : 'Step 1 of 2 · Family details. Parent fingerprint enrollment follows.'}
+            {preview ? (isAm ? 'የቤተሰብ መረጃ ያስገቡ።' : 'Enter family details.') : (isAm ? 'ደረጃ 1 ከ 2 · የቤተሰብ መረጃ። በመቀጠል የወላጅ አሻራ ይመዘገባል።' : 'Step 1 of 2 · Family details. Parent fingerprint enrollment follows.')}
           </p>
 
           {/* Section 1: Parent Information */}
           <div style={{ background: "#F9FAFB", border: "1px solid #E5E7EB", borderRadius: 12, padding: "16px 18px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <span style={{ color: "var(--navy)", display: "flex", alignItems: "center" }}><Icon name="user" size={17} /></span>
-              <strong style={{ fontSize: "15px", color: "var(--navy)" }}>Parent / Guardian Account</strong>
+              <strong style={{ fontSize: "15px", color: "var(--navy)" }}>{isAm ? "የወላጅ / አሳዳጊ አካውንት" : "Parent / Guardian Account"}</strong>
             </div>
             <div className="p-form-grid" style={{ gap: 14 }}>
               <label>
-                Full name *
+                {isAm ? "ሙሉ ስም *" : "Full name *"}
                 <input
                   required
-                  placeholder="e.g., Sara Mengistu"
+                  placeholder={isAm ? "ለምሳሌ፦ ሳራ መንግስቱ" : "e.g., Sara Mengistu"}
                   value={formData.parent_name}
                   name="parent_name"
                   onInput={(e) => handleChange("parent_name", e.currentTarget.value)}
@@ -2391,7 +2495,7 @@ function FamilyEnrollmentModal({
                 />
               </label>
               <label>
-                Email address (login username) *
+                {isAm ? "ኢሜይል አድራሻ (መግቢያ) *" : "Email address (login username) *"}
                 <input
                   type="email"
                   required
@@ -2403,7 +2507,7 @@ function FamilyEnrollmentModal({
                 />
               </label>
               <label>
-                Phone number *
+                {isAm ? "ስልክ ቁጥር *" : "Phone number *"}
                 <input
                   type="tel"
                   required
@@ -2415,86 +2519,90 @@ function FamilyEnrollmentModal({
                 />
               </label>
               <label>
-                Relationship to child
+                {isAm ? "ከልጁ ጋር ያለው ዝምድና" : "Relationship to child"}
                 <select
                   value={formData.parent_relationship}
                   name="parent_relationship"
                   onInput={(e) => handleChange("parent_relationship", e.currentTarget.value)}
                   onChange={(e) => handleChange("parent_relationship", e.target.value)}
                 >
-                  <option value="Mother">Mother</option>
-                  <option value="Father">Father</option>
-                  <option value="Legal Guardian">Legal Guardian</option>
-                  <option value="Grandmother">Grandmother</option>
-                  <option value="Grandfather">Grandfather</option>
-                  <option value="Aunt">Aunt</option>
-                  <option value="Uncle">Uncle</option>
-                  <option value="Other">Other</option>
+                  {[
+                    ["Mother", dict.common.relationships.mother],
+                    ["Father", dict.common.relationships.father],
+                    ["Legal Guardian", dict.common.relationships.guardian],
+                    ["Grandmother", dict.common.relationships.grandmother],
+                    ["Grandfather", dict.common.relationships.grandfather],
+                    ["Aunt", dict.common.relationships.aunt],
+                    ["Uncle", dict.common.relationships.uncle],
+                    ["Other", dict.common.relationships.other],
+                  ].map(([val, lbl]) => (
+                    <option key={val} value={val}>{lbl}</option>
+                  ))}
                 </select>
               </label>
               <label style={{ gridColumn: "1 / -1" }}>
-                Parent app temporary password *
+                {isAm ? "የወላጅ መተግበሪያ ጊዜያዊ የይለፍ ቃል *" : "Parent app temporary password *"}
                 <PasswordInput
                   type="password"
                   required={!preview}
                   minLength={8}
-                  placeholder="At least 8 characters (e.g., Welcome123!)"
+                  placeholder={isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር (ለምሳሌ Welcome123!)" : "At least 8 characters (e.g., Welcome123!)"}
                   value={formData.parent_password}
                   name="parent_password"
                   onInput={(e) => handleChange("parent_password", e.currentTarget.value)}
                   onChange={(e) => handleChange("parent_password", e.target.value)}
                 />
                 <small style={{ color: "#6B7280", marginTop: 4, display: "block" }}>
-                  The parent will sign in to the Ankelba Parent mobile app with this password.
+                  {isAm ? "ወላጁ ወደ አንቀልባ የወላጅ መተግበሪያ የሚገባው በዚህ የይለፍ ቃል ነው።" : "The parent will sign in to the Ankelba Parent mobile app with this password."}
                 </small>
               </label>
             </div>
           </div>
 
-          <ImageDropzone label="Parent / guardian photo" value={formData.parent_photo_url}
+          <ImageDropzone label={isAm ? "የወላጅ / አሳዳጊ ፎቶ" : "Parent / guardian photo"} value={formData.parent_photo_url}
             onChange={url => handleChange('parent_photo_url', url)} disabled={busy}
             onProcessingChange={pending => trackUpload('parent', pending)}
-            promptTitle="Choose parent photo" promptSubtitle="Clear face photo · JPG, PNG or WebP"
+            promptTitle={isAm ? "የወላጅ ፎቶ ይምረጡ" : "Choose parent photo"} promptSubtitle={isAm ? "ግልጽ የፊት ፎቶ · JPG, PNG ወይም WebP" : "Clear face photo · JPG, PNG or WebP"}
             icon="user" circlePreview />
 
           <div className="p-form-grid">
             {([
-              ['address', 'Home address', 'text'], ['marital_status', 'Marital status', 'text'],
-              ['second_parent_name', 'Second parent / guardian name', 'text'], ['second_parent_relationship', 'Relationship to child', 'text'],
-              ['second_parent_phone', 'Second parent phone', 'tel'], ['second_parent_email', 'Second parent email', 'email'],
-            ] as const).map(([key, label, type]) => <label key={key}>{label}<input type={type} value={formData[key]} onChange={e => handleChange(key, e.target.value)} /></label>)}
+              ['address', isAm ? 'የቤት አድራሻ' : 'Home address', 'text'], ['marital_status', isAm ? 'የጋብቻ ሁኔታ' : 'Marital status', 'text'],
+              ['second_parent_name', isAm ? 'የሁለተኛ ወላጅ / አሳዳጊ ስም' : 'Second parent / guardian name', 'text'], ['second_parent_relationship', isAm ? 'ከልጁ ጋር ያለው ዝምድና' : 'Relationship to child', 'text'],
+              ['second_parent_phone', isAm ? 'የሁለተኛ ወላጅ ስልክ' : 'Second parent phone', 'tel'], ['second_parent_email', isAm ? 'የሁለተኛ ወላጅ ኢሜይል' : 'Second parent email', 'email'],
+            ] as const).map(([key, lbl, type]) => <label key={key}>{lbl}<input type={type} value={formData[key]} onChange={e => handleChange(key, e.target.value)} /></label>)}
           </div>
-          <ImageDropzone label="Second parent / guardian photo (optional)" value={formData.second_parent_photo_url}
+          <ImageDropzone label={isAm ? "የሁለተኛ ወላጅ / አሳዳጊ ፎቶ (አማራጭ)" : "Second parent / guardian photo (optional)"} value={formData.second_parent_photo_url}
             onChange={url => handleChange('second_parent_photo_url', url)} disabled={busy}
             onProcessingChange={pending => trackUpload('second_parent', pending)} circlePreview />
-          <p>Second parent details are for registration; an account and pickup authorization are managed separately.</p>
+          <p>{isAm ? "የሁለተኛ ወላጅ መረጃ ለምዝገባ ነው፤ የመተግበሪያ መግቢያ እና ልጅ የመውሰድ ፈቃድ ለብቻ ይስተካከላሉ።" : "Second parent details are for registration; an account and pickup authorization are managed separately."}</p>
 
           {/* Section 2: Child Profile & Documents */}
           <div style={{ background: "#F9FAFB", border: "1px solid #E5E7EB", borderRadius: 12, padding: "16px 18px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <span style={{ color: "var(--navy)", display: "flex", alignItems: "center" }}><Icon name="child" size={17} /></span>
               <div>
-                <strong style={{ fontSize: "15px", color: "var(--navy)" }}>Child Information &amp; Official Documents</strong>
+                <strong style={{ fontSize: "15px", color: "var(--navy)" }}>{isAm ? "የልጁ መረጃ እና ሰነዶች" : "Child Information & Official Documents"}</strong>
                 <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-                  Age is automatically calculated from date of birth. Attach photo and birth certificate for official file.
+                  {isAm ? "ዕድሜ ከትውልድ ቀን በራሱ ይሰላል። ለፋይል ፎቶ እና የልደት ሰርተፊኬት ያያይዙ።" : "Age is automatically calculated from date of birth. Attach photo and birth certificate for official file."}
                 </p>
               </div>
             </div>
             <div className="p-form-grid" style={{ gap: 14 }}>
               <label>
-                Child’s full name *
+                {isAm ? "የልጁ ሙሉ ስም *" : "Child’s full name *"}
                 <input
                   required
-                  placeholder="e.g., Nathaniel Dawit"
+                  placeholder={isAm ? "ለምሳሌ፦ ናትናኤል ዳዊት" : "e.g., Nathaniel Dawit"}
                   value={formData.child_full_name}
                   name="child_full_name"
                   onInput={(e) => handleChange("child_full_name", e.currentTarget.value)}
                   onChange={(e) => handleChange("child_full_name", e.target.value)}
                 />
               </label>
-              <label>Preferred name<input value={formData.preferred_name} onChange={e => handleChange('preferred_name', e.target.value)} /></label>
+              <label>{isAm ? "ተመራጭ ስም / ቅጽል ስም" : "Preferred name"}<input value={formData.preferred_name} onChange={e => handleChange('preferred_name', e.target.value)} /></label>
               <label>
-                Date of birth *
+                {isAm ? "የተወለደበት ቀን *" : "Date of birth *"}
                 <input
                   type="date"
                   required
@@ -2507,33 +2615,33 @@ function FamilyEnrollmentModal({
                 {formData.child_dob && (
                   <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 8px", background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 6, color: "#1E40AF", fontSize: 14, fontWeight: 600, marginTop: 4 }}>
                     <Icon name="clock" size={12} />
-                    <span>Calculated Age: <strong>{ageInfo.text}</strong></span>
+                    <span>{isAm ? "የተሰላ ዕድሜ፦" : "Calculated Age:"} <strong>{ageInfo.text}</strong></span>
                   </div>
                 )}
               </label>
               <label style={{ gridColumn: "1 / -1" }}>
-                Gender
+                {isAm ? "ጾታ" : "Gender"}
                 <select
                   value={formData.child_gender}
                   name="child_gender"
                   onInput={(e) => handleChange("child_gender", e.currentTarget.value)}
                   onChange={(e) => handleChange("child_gender", e.target.value)}
                 >
-                  <option value="female">Female</option>
-                  <option value="male">Male</option>
+                  <option value="female">{isAm ? "ሴት" : "Female"}</option>
+                  <option value="male">{isAm ? "ወንድ" : "Male"}</option>
                 </select>
               </label>
 
               {/* Child Photo Dropzone */}
               <div style={{ gridColumn: "1 / -1", marginTop: 4 }}>
                 <ImageDropzone
-                  label="Child Portrait Photo (Attendance & Identification)"
+                  label={isAm ? "የልጁ ፎቶ (ለመገኘት መዝገብ እና መለያ)" : "Child Portrait Photo (Attendance & Identification)"}
                   value={formData.child_photo_url}
                   onChange={(url) => handleChange("child_photo_url", url)}
                   disabled={busy}
                   onProcessingChange={pending => trackUpload('child', pending)}
-                  promptTitle="Drop child photo here, or browse files"
-                  promptSubtitle="Clear front face portrait · PNG, JPG · Displayed on classroom attendance roster"
+                  promptTitle={isAm ? "የልጁን ፎቶ እዚህ ያድርጉ ወይም ፋይል ይምረጡ" : "Drop child photo here, or browse files"}
+                  promptSubtitle={isAm ? "ግልጽ የፊት ፎቶ · PNG, JPG · በክፍል መገኘት ዝርዝር ላይ ይታያል" : "Clear front face portrait · PNG, JPG · Displayed on classroom attendance roster"}
                   icon="child"
                   circlePreview={true}
                 />
@@ -2542,13 +2650,13 @@ function FamilyEnrollmentModal({
               {/* Birth Certificate Document Dropzone */}
               <div style={{ gridColumn: "1 / -1", marginTop: 4 }}>
                 <ImageDropzone
-                  label="Official Birth Certificate (Upload Photo or PDF File)"
+                  label={isAm ? "የልደት የምስክር ወረቀት (ፎቶ ወይም PDF)" : "Official Birth Certificate (Upload Photo or PDF File)"}
                   value={formData.child_birth_certificate_url}
                   onChange={(url) => handleChange("child_birth_certificate_url", url)}
                   disabled={busy}
                   onProcessingChange={pending => trackUpload('certificate', pending)}
-                  promptTitle="Choose or drag birth certificate file here (Photo or PDF)"
-                  promptSubtitle="Supports PDF, PNG, JPG from your device · Uploaded and stored directly"
+                  promptTitle={isAm ? "የልደት ሰርተፊኬት ፋይል እዚህ ይምረጡ (ፎቶ ወይም PDF)" : "Choose or drag birth certificate file here (Photo or PDF)"}
+                  promptSubtitle={isAm ? "ከስልክዎ ወይም ኮምፒውተርዎ PDF, PNG, JPG ይደግፋል" : "Supports PDF, PNG, JPG from your device · Uploaded and stored directly"}
                   icon="file"
                   allowPdf={true}
                   allowUrl={false}
@@ -2562,24 +2670,24 @@ function FamilyEnrollmentModal({
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <span style={{ color: "var(--navy)", display: "flex", alignItems: "center" }}><Icon name="leaf" size={17} /></span>
               <div>
-                <strong style={{ fontSize: "15px", color: "var(--navy)" }}>Classroom &amp; Primary Caregiver Assignment</strong>
+                <strong style={{ fontSize: "15px", color: "var(--navy)" }}>{isAm ? "የክፍል እና የዋና አስተማሪ ምደባ" : "Classroom & Primary Caregiver Assignment"}</strong>
                 <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-                  Assigning right here directly enrolls the child onto the classroom educator's daily attendance and care roster.
+                  {isAm ? "እዚህ መመደብ ልጁን በቀጥታ ወደ አስተማሪው የዕለት መዝገብ ያስገባዋል።" : "Assigning right here directly enrolls the child onto the classroom educator's daily attendance and care roster."}
                 </p>
               </div>
             </div>
             <div className="p-form-grid" style={{ gap: 14 }}>
               <div>
                 <label>
-                  Classroom group *
+                  {isAm ? "ክፍል / ቡድን *" : "Classroom group *"}
                   <select
                     required
-                    aria-label="Classroom group"
+                    aria-label={isAm ? "ክፍል / ቡድን" : "Classroom group"}
                     value={formData.child_group_id}
-                  name="child_group_id"
+                    name="child_group_id"
                     onChange={(e) => handleGroupSelect(e.target.value)}
                   >
-                    <option value="">Select classroom group</option>
+                    <option value="">{isAm ? "ክፍል ይምረጡ" : "Select classroom group"}</option>
                     {configuredGroups.map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.name}
@@ -2589,13 +2697,13 @@ function FamilyEnrollmentModal({
                 </label>
                 {selectedGroupObj && groupLeadName && (
                   <small style={{ color: "#008794", marginTop: 4, display: "flex", alignItems: "center", gap: 4, fontSize: 14, fontWeight: 600 }}>
-                    <Icon name="checkCircle" size={13} /> Group Lead Teacher: {groupLeadName}
+                    <Icon name="checkCircle" size={13} /> {dict.portal.pages.leadCaregiverLabel}: {groupLeadName}
                   </small>
                 )}
               </div>
 
               <label>
-                Assigned primary caregiver (Lead Teacher)
+                {isAm ? "የተመደበ ዋና አስተማሪ" : "Assigned primary caregiver (Lead Teacher)"}
                 <select
                   required
                   value={formData.child_caregiver_id}
@@ -2603,7 +2711,7 @@ function FamilyEnrollmentModal({
                   onInput={(e) => handleChange("child_caregiver_id", e.currentTarget.value)}
                   onChange={(e) => handleChange("child_caregiver_id", e.target.value)}
                 >
-                  <option value="">Unassigned (Select educator)</option>
+                  <option value="">{isAm ? "አልተመደበም (አስተማሪ ይምረጡ)" : "Unassigned (Select educator)"}</option>
                   {data.users
                     .filter((u) => u.role === "caregiver" && u.status === "active")
                     .map((u) => (
@@ -2613,12 +2721,12 @@ function FamilyEnrollmentModal({
                     ))}
                 </select>
                 <small style={{ color: "#6B7280", marginTop: 4, display: "block", fontSize: 14 }}>
-                  This educator records daily activities, meals, napping, and check-ins for the child.
+                  {isAm ? "ይህ አስተማሪ የልጁን የዕለት ምግብ፣ እንቅልፍ፣ ጨዋታ እና መገኘት ይመዘግባል።" : "This educator records daily activities, meals, napping, and check-ins for the child."}
                 </small>
               </label>
 
               <label style={{ gridColumn: "1 / -1" }}>
-                Monthly care fee (ETB) *
+                {isAm ? "ወርሃዊ ክፍያ (ብር) *" : "Monthly care fee (ETB) *"}
                 <input
                   type="number"
                   step="0.01"
@@ -2631,7 +2739,7 @@ function FamilyEnrollmentModal({
                   onChange={(e) => handleChange("monthly_care_fee", e.target.value)}
                 />
                 <small style={{ color: "#6B7280", marginTop: 4, display: "block" }}>
-                  Agreed baseline monthly care fee for this child
+                  {isAm ? "ለዚህ ልጅ የተስማሙበት መደበኛ ወርሃዊ ክፍያ" : "Agreed baseline monthly care fee for this child"}
                 </small>
               </label>
             </div>
@@ -2641,13 +2749,13 @@ function FamilyEnrollmentModal({
           <div style={{ background: "#F9FAFB", border: "1px solid #E5E7EB", borderRadius: 12, padding: "16px 18px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <span style={{ color: "var(--navy)", display: "flex", alignItems: "center" }}><Icon name="heart" size={17} /></span>
-              <strong style={{ fontSize: "15px", color: "var(--navy)" }}>Care, Allergies &amp; Secondary Emergency Contact</strong>
+              <strong style={{ fontSize: "15px", color: "var(--navy)" }}>{isAm ? "እንክብካቤ፣ አለርጂ እና ተጨማሪ የአደጋ ጊዜ ተጠሪ" : "Care, Allergies & Secondary Emergency Contact"}</strong>
             </div>
             <div className="p-form-grid" style={{ gap: 14 }}>
               <label style={{ gridColumn: "1 / -1" }}>
-                Allergies or dietary restrictions
+                {isAm ? "አለርጂ ወይም የምግብ ገደብ" : "Allergies or dietary restrictions"}
                 <input
-                  placeholder="e.g., Peanut allergy — carries EpiPen (or leave empty if none)"
+                  placeholder={isAm ? "ለምሳሌ፦ ለኦቾሎኒ አለርጂ አለበት (ከሌለ ባዶ ይተዉት)" : "e.g., Peanut allergy — carries EpiPen (or leave empty if none)"}
                   value={formData.allergy_note}
                   name="allergy_note"
                   onInput={(e) => handleChange("allergy_note", e.currentTarget.value)}
@@ -2655,9 +2763,9 @@ function FamilyEnrollmentModal({
                 />
               </label>
               <label style={{ gridColumn: "1 / -1" }}>
-                Special care / sleep / medical instructions
+                {isAm ? "ልዩ የእንክብካቤ / እንቅልፍ / ህክምና መመሪያ" : "Special care / sleep / medical instructions"}
                 <textarea
-                  placeholder="e.g., Sleeps best with stuffed rabbit. Needs water bottle refilled at noon."
+                  placeholder={isAm ? "ለምሳሌ፦ እኩለ ቀን ላይ ውሃ መጠጣት ይፈልጋል።" : "e.g., Sleeps best with stuffed rabbit. Needs water bottle refilled at noon."}
                   value={formData.care_note}
                   name="care_note"
                   onInput={(e) => handleChange("care_note", e.currentTarget.value)}
@@ -2666,9 +2774,9 @@ function FamilyEnrollmentModal({
                 />
               </label>
               <label>
-                Secondary contact name (optional)
+                {isAm ? "ሁለተኛ ተጠሪ ስም (አማራጭ)" : "Secondary contact name (optional)"}
                 <input
-                  placeholder="e.g., Dawit Abebe"
+                  placeholder={isAm ? "ለምሳሌ፦ ዳዊት አበበ" : "e.g., Dawit Abebe"}
                   value={formData.sec_contact_name}
                   name="sec_contact_name"
                   onInput={(e) => handleChange("sec_contact_name", e.currentTarget.value)}
@@ -2676,7 +2784,7 @@ function FamilyEnrollmentModal({
                 />
               </label>
               <label>
-                Secondary contact phone
+                {isAm ? "የሁለተኛ ተጠሪ ስልክ" : "Secondary contact phone"}
                 <input
                   type="tel"
                   placeholder="+251 911 554 433"
@@ -2691,19 +2799,19 @@ function FamilyEnrollmentModal({
 
           {/* Section 5: Legal Agreement & Safety Policies */}
           <div className="p-form-grid">
-            <strong className="wide">People responsible for pickup</strong>
-            <p className="wide">These contacts are recorded for reference. Pickup approval must be completed separately.</p>
+            <strong className="wide">{isAm ? "ልጁን የሚወስዱ ሰዎች" : "People responsible for pickup"}</strong>
+            <p className="wide">{isAm ? "እነዚህ ስሞች ለመረጃ ይመዘገባሉ። የመውሰድ ፈቃድ ለብቻው መጽደቅ አለበት።" : "These contacts are recorded for reference. Pickup approval must be completed separately."}</p>
             {([
-              ['pickup_1_name', 'Pickup contact 1 name', 'text'], ['pickup_1_phone', 'Pickup contact 1 phone', 'tel'],
-              ['pickup_2_name', 'Pickup contact 2 name', 'text'], ['pickup_2_phone', 'Pickup contact 2 phone', 'tel'],
-              ['registration_date', 'Date of registration', 'date'], ['start_date', 'Start date', 'date'],
-              ['office_note', 'Office note', 'text'],
-            ] as const).map(([key, label, type]) => <label key={key}>{label}<input type={type} value={formData[key]} onChange={e => handleChange(key, e.target.value)} /></label>)}
+              ['pickup_1_name', isAm ? 'ተቀባይ 1 ስም' : 'Pickup contact 1 name', 'text'], ['pickup_1_phone', isAm ? 'ተቀባይ 1 ስልክ' : 'Pickup contact 1 phone', 'tel'],
+              ['pickup_2_name', isAm ? 'ተቀባይ 2 ስም' : 'Pickup contact 2 name', 'text'], ['pickup_2_phone', isAm ? 'ተቀባይ 2 ስልክ' : 'Pickup contact 2 phone', 'tel'],
+              ['registration_date', isAm ? 'የምዝገባ ቀን' : 'Date of registration', 'date'], ['start_date', isAm ? 'የሚጀምርበት ቀን' : 'Start date', 'date'],
+              ['office_note', isAm ? 'የቢሮ ማስታወሻ' : 'Office note', 'text'],
+            ] as const).map(([key, lbl, type]) => <label key={key}>{lbl}<input type={type} value={formData[key]} onChange={e => handleChange(key, e.target.value)} /></label>)}
           </div>
           <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderRadius: 12, padding: "16px 18px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <span style={{ color: "var(--navy)", display: "flex", alignItems: "center" }}><Icon name="shield" size={17} /></span>
-              <strong style={{ fontSize: "15px", color: "var(--navy)" }}>Enrollment Agreement &amp; Policy Acceptance</strong>
+              <strong style={{ fontSize: "15px", color: "var(--navy)" }}>{isAm ? "የምዝገባ ስምምነት እና ደንቦች" : "Enrollment Agreement & Policy Acceptance"}</strong>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
@@ -2716,10 +2824,10 @@ function FamilyEnrollmentModal({
                 />
                 <div>
                   <span style={{ fontSize: "13.5px", fontWeight: 600, color: "var(--navy)" }}>
-                    Signed Parent-Daycare Agreement Form Verified &amp; on File
+                    {isAm ? "የተፈረመ የወላጅ እና የዴይኬር ስምምነት ቅጽ ተረጋግጦ ተቀምጧል" : "Signed Parent-Daycare Agreement Form Verified & on File"}
                   </span>
                   <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748B" }}>
-                    Confirm that the family has signed the physical or electronic daycare enrollment contract and medical emergency consent form.
+                    {isAm ? "ቤተሰቡ የምዝገባ ውሉን እና የድንገተኛ ህክምና ፍቃድ ቅጹን መፈረሙን ያረጋግጡ።" : "Confirm that the family has signed the physical or electronic daycare enrollment contract and medical emergency consent form."}
                   </p>
                 </div>
               </label>
@@ -2735,7 +2843,7 @@ function FamilyEnrollmentModal({
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span style={{ fontSize: "13.5px", fontWeight: 600, color: "var(--navy)" }}>
-                      I confirm the parent/guardian has read, understood, and agreed to the Daycare Terms of Service &amp; Safety Policies *
+                      {isAm ? "ወላጅ/አሳዳጊ የዴይኬሩን ደንቦችና የደህንነት መመሪያዎች አንብበው መስማማታቸውን አረጋግጣለሁ *" : "I confirm the parent/guardian has read, understood, and agreed to the Daycare Terms of Service & Safety Policies *"}
                     </span>
                     <button
                       type="button"
@@ -2751,11 +2859,11 @@ function FamilyEnrollmentModal({
                         textDecoration: "underline",
                       }}
                     >
-                      Review Terms &amp; Policies
+                      {isAm ? "ደንቦችንና መመሪያዎችን እይ" : "Review Terms & Policies"}
                     </button>
                   </div>
                   <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748B" }}>
-                    Mandatory compliance requirement before enrolling a student into the daycare management system.
+                    {isAm ? "ልጅን ወደ ዴይኬር ከማስገባትዎ በፊት ይህ መረጋገጥ አለበት።" : "Mandatory compliance requirement before enrolling a student into the daycare management system."}
                   </p>
                 </div>
               </label>
@@ -2770,10 +2878,10 @@ function FamilyEnrollmentModal({
 
           <div className="p-dialog-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
             <Button variant="secondary" type="button" onClick={close} disabled={busy}>
-              Cancel
+              {dict.common.cancel}
             </Button>
             <Button type="submit" disabled={busy || uploadsPending}>
-              {busy ? "Saving family…" : uploadsPending ? "Preparing files…" : preview ? "Register family in preview" : "Save & enroll fingerprint"}
+              {busy ? (isAm ? "ቤተሰቡን በማስቀመጥ ላይ…" : "Saving family…") : uploadsPending ? dict.portal.ui.preparingFileShort : preview ? (isAm ? "በሙከራ መዝግብ" : "Register family in preview") : (isAm ? "አስቀምጥና አሻራ መዝግብ" : "Save & enroll fingerprint")}
             </Button>
           </div>
         </form>
@@ -2797,6 +2905,8 @@ function AssignCaregiverModal({
   close: () => void;
   onSave: (childIds: number[], groupId?: number) => void;
 }) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [selectedGroup, setSelectedGroup] = useState<string>("");
   const initialAssigned = useMemo(
     () => new Set(data.children.filter((c) => c.caregiver_id === caregiver.id && c.enrollment_status === "active").map((c) => c.id)),
@@ -2841,17 +2951,18 @@ function AssignCaregiverModal({
   );
 
   return (
-    <Modal title={`Assign Students to ${caregiver.name}`} onClose={close}>
+    <Modal title={isAm ? `ልጆችን ለ${caregiver.name} መድብ` : `Assign Students to ${caregiver.name}`} onClose={close}>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <p style={{ margin: 0, fontSize: "14px", color: "var(--muted)" }}>
-          Select children or an entire classroom to assign to <strong>{caregiver.name}</strong> ({caregiver.title || "Caregiver"}). Assigned caregivers record daily activities, naps, meals, and attendance.
-          {' '}Previously assigned active children you deselect will be unassigned. The classroom lead changes only when all active children in that classroom are selected.
+          {isAm
+            ? <>ለ<strong>{caregiver.name}</strong> ({caregiver.title || dict.portal.topbar.caregiverRole}) ልጆችን ወይም ሙሉ ክፍል ይምረጡ። የተመደበው አስተማሪ የዕለት እንቅስቃሴ፣ እንቅልፍ፣ ምግብ እና መገኘት ይመዘግባል። ቀድሞ ተመድበው የነበሩ ልጆችን ምልክት ካነሱ ከምደባው ይወጣሉ።</>
+            : <>Select children or an entire classroom to assign to <strong>{caregiver.name}</strong> ({caregiver.title || "Caregiver"}). Assigned caregivers record daily activities, naps, meals, and attendance. Previously assigned active children you deselect will be unassigned. The classroom lead changes only when all active children in that classroom are selected.</>}
         </p>
 
         {/* Quick Group Bulk-Assign */}
         <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
           <strong style={{ fontSize: 14, color: "var(--navy)", display: "block", marginBottom: 6 }}>
-            Quick Assign Entire Classroom Group
+            {isAm ? "ሙሉ ክፍል በአንድ ጊዜ ምረጥ" : "Quick Assign Entire Classroom Group"}
           </strong>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <select
@@ -2859,12 +2970,12 @@ function AssignCaregiverModal({
               value={selectedGroup}
               onChange={(e) => handleGroupSelect(e.target.value)}
             >
-              <option value="">Choose a classroom to select all its students…</option>
+              <option value="">{isAm ? "ሁሉንም ተማሪዎቹን ለመምረጥ ክፍል ይምረጡ…" : "Choose a classroom to select all its students…"}</option>
               {data.groups.map((g) => {
                 const count = data.children.filter((c) => c.group_id === g.id && c.enrollment_status === "active").length;
                 return (
                   <option key={g.id} value={g.id}>
-                    {g.name} ({count} active children)
+                    {g.name} ({count} {isAm ? "ንቁ ልጆች" : "active children"})
                   </option>
                 );
               })}
@@ -2876,17 +2987,17 @@ function AssignCaregiverModal({
         <div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <strong style={{ fontSize: 14, color: "var(--navy)" }}>
-              Assigned Students ({selectedChildren.size} selected)
+              {isAm ? `የተመደቡ ልጆች (${selectedChildren.size} ተመርጠዋል)` : `Assigned Students (${selectedChildren.size} selected)`}
             </strong>
             <div style={{ display: "flex", gap: 8 }}>
-              <Button variant="quiet small" type="button" onClick={selectAll}>Select All</Button>
-              <Button variant="quiet small" type="button" onClick={clearAll}>Deselect All</Button>
+              <Button variant="quiet small" type="button" onClick={selectAll}>{isAm ? "ሁሉንም ምረጥ" : "Select All"}</Button>
+              <Button variant="quiet small" type="button" onClick={clearAll}>{isAm ? "ሁሉንም አንሳ" : "Deselect All"}</Button>
             </div>
           </div>
 
           <input
             type="search"
-            placeholder="Search students by name…"
+            placeholder={isAm ? "ልጆችን በስም ይፈልጉ…" : "Search students by name…"}
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
             style={{ marginBottom: 10, width: "100%" }}
@@ -2894,7 +3005,7 @@ function AssignCaregiverModal({
 
           <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
             {filteredChildren.length === 0 ? (
-              <div style={{ padding: 12, textAlign: "center", color: "#94a3b8", fontSize: 14 }}>No active students found</div>
+              <div style={{ padding: 12, textAlign: "center", color: "#94a3b8", fontSize: 14 }}>{isAm ? "ምንም ንቁ ልጅ አልተገኘም" : "No active students found"}</div>
             ) : (
               filteredChildren.map((c) => {
                 const checked = selectedChildren.has(c.id);
@@ -2922,7 +3033,7 @@ function AssignCaregiverModal({
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600, fontSize: 14, color: "var(--navy)" }}>{c.full_name}</div>
                       <div style={{ fontSize: 14, color: "#64748b" }}>
-                        {group?.name || "No classroom"} · {currentCaregiver ? (currentCaregiver.id === caregiver.id ? "✓ Currently assigned to this caregiver" : `Assigned to: ${currentCaregiver.name}`) : "Unassigned"}
+                        {group?.name || (isAm ? "ክፍል የለም" : "No classroom")} · {currentCaregiver ? (currentCaregiver.id === caregiver.id ? (isAm ? "✓ አሁን ለዚህ አስተማሪ ተመድቧል" : "✓ Currently assigned to this caregiver") : `${isAm ? "የተመደበለት፦" : "Assigned to:"} ${currentCaregiver.name}`) : dict.portal.pages.unassigned}
                       </div>
                     </div>
                   </label>
@@ -2940,14 +3051,14 @@ function AssignCaregiverModal({
 
         <div className="p-dialog-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           <Button variant="secondary" type="button" onClick={close} disabled={busy}>
-            Cancel
+            {dict.common.cancel}
           </Button>
           <Button
             type="button"
             disabled={busy}
             onClick={() => onSave(Array.from(selectedChildren), selectedGroup ? Number(selectedGroup) : undefined)}
           >
-            {busy ? "Saving…" : `Save Assignments (${selectedChildren.size} children)`}
+            {busy ? dict.portal.ui.saving : (isAm ? `ምደባውን አስቀምጥ (${selectedChildren.size} ልጆች)` : `Save Assignments (${selectedChildren.size} children)`)}
           </Button>
         </div>
       </div>
@@ -2970,23 +3081,25 @@ function AssignChildModal({
   close: () => void;
   onSave: (caregiverId: number | null, groupId: number | null) => void;
 }) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [caregiverId, setCaregiverId] = useState<string>(child.caregiver_id ? String(child.caregiver_id) : "");
   const [groupId, setGroupId] = useState<string>(child.group_id ? String(child.group_id) : "");
 
   return (
-    <Modal title={`Assign Caregiver & Group: ${child.full_name}`} onClose={close}>
+    <Modal title={isAm ? `አስተማሪ እና ክፍል መድብ፦ ${child.full_name}` : `Assign Caregiver & Group: ${child.full_name}`} onClose={close}>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <p style={{ margin: 0, fontSize: "14px", color: "var(--muted)" }}>
-          Set the assigned educator and classroom for <strong>{child.full_name}</strong>.
+          {isAm ? <>ለ<strong>{child.full_name}</strong> የተመደበ አስተማሪና ክፍል ይምረጡ።</> : <>Set the assigned educator and classroom for <strong>{child.full_name}</strong>.</>}
         </p>
 
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600, color: "var(--navy)" }}>
-          Primary Caregiver / Educator
+          {isAm ? "ዋና አስተማሪ" : "Primary Caregiver / Educator"}
           <select
             value={caregiverId}
             onChange={(e) => setCaregiverId(e.target.value)}
           >
-            <option value="">Unassigned (No caregiver)</option>
+            <option value="">{isAm ? "አልተመደበም (አስተማሪ የለም)" : "Unassigned (No caregiver)"}</option>
             {data.users
               .filter((u) => u.role === "caregiver" && u.status === "active")
               .map((u) => (
@@ -2998,12 +3111,12 @@ function AssignChildModal({
         </label>
 
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600, color: "var(--navy)" }}>
-          Classroom Group
+          {dict.portal.pages.classroomGroupsLabel}
           <select
             value={groupId}
             onChange={(e) => setGroupId(e.target.value)}
           >
-            <option value="">Unassigned (No classroom group)</option>
+            <option value="">{isAm ? "አልተመደበም (ክፍል የለም)" : "Unassigned (No classroom group)"}</option>
             {data.groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -3013,7 +3126,9 @@ function AssignChildModal({
         </label>
 
         <div className="p-notice" style={{ margin: 0 }}>
-          Assigned caregivers have direct access to log daily reports, health observations, and front-desk attendance for this child.
+          {isAm
+            ? "የተመደቡ አስተማሪዎች ለዚህ ልጅ የዕለት ሪፖርት፣ የጤና ምልከታ እና የመግቢያ መውጫ መዝገብ የመሙላት ፍቃድ ይኖራቸዋል።"
+            : "Assigned caregivers have direct access to log daily reports, health observations, and front-desk attendance for this child."}
         </div>
 
         {error && (
@@ -3024,14 +3139,14 @@ function AssignChildModal({
 
         <div className="p-dialog-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           <Button variant="secondary" type="button" onClick={close} disabled={busy}>
-            Cancel
+            {dict.common.cancel}
           </Button>
           <Button
             type="button"
             disabled={busy}
             onClick={() => onSave(caregiverId ? Number(caregiverId) : null, groupId ? Number(groupId) : null)}
           >
-            {busy ? "Saving…" : "Save Assignment"}
+            {busy ? dict.portal.ui.saving : (isAm ? "ምደባውን አስቀምጥ" : "Save Assignment")}
           </Button>
         </div>
       </div>
@@ -3054,24 +3169,26 @@ function AssignGroupCaregiverModal({
   close: () => void;
   onSave: (caregiverId: number | null, assignChildren: boolean) => void;
 }) {
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [caregiverId, setCaregiverId] = useState<string>(group.lead_caregiver_id ? String(group.lead_caregiver_id) : "");
   const [assignChildren, setAssignChildren] = useState(true);
   const activeChildrenCount = data.children.filter((c) => c.group_id === group.id && c.enrollment_status === "active").length;
 
   return (
-    <Modal title={`Assign Lead Caregiver to ${group.name}`} onClose={close}>
+    <Modal title={isAm ? `ለ${group.name} ዋና አስተማሪ መድብ` : `Assign Lead Caregiver to ${group.name}`} onClose={close}>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <p style={{ margin: 0, fontSize: "14px", color: "var(--muted)" }}>
-          Select the lead teacher or educator responsible for the <strong>{group.name}</strong> classroom.
+          {isAm ? <>ለ<strong>{group.name}</strong> ክፍል ኃላፊ የሚሆነውን ዋና አስተማሪ ይምረጡ።</> : <>Select the lead teacher or educator responsible for the <strong>{group.name}</strong> classroom.</>}
         </p>
 
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600, color: "var(--navy)" }}>
-          Lead Teacher / Primary Caregiver
+          {dict.portal.pages.leadCaregiverLabel}
           <select
             value={caregiverId}
             onChange={(e) => setCaregiverId(e.target.value)}
           >
-            <option value="">Unassigned (No lead caregiver)</option>
+            <option value="">{isAm ? "አልተመደበም (ዋና አስተማሪ የለም)" : "Unassigned (No lead caregiver)"}</option>
             {data.users
               .filter((u) => u.role === "caregiver" && u.status === "active")
               .map((u) => (
@@ -3089,7 +3206,9 @@ function AssignGroupCaregiverModal({
             onChange={(e) => setAssignChildren(e.target.checked)}
           />
           <span>
-            Also assign all <strong>{activeChildrenCount} active children</strong> in this group to this caregiver
+            {isAm
+              ? <>በዚህ ክፍል ውስጥ ያሉትን <strong>{activeChildrenCount} ንቁ ልጆች</strong> በሙሉ ለዚህ አስተማሪ መድብ</>
+              : <>Also assign all <strong>{activeChildrenCount} active children</strong> in this group to this caregiver</>}
           </span>
         </label>
 
@@ -3101,14 +3220,14 @@ function AssignGroupCaregiverModal({
 
         <div className="p-dialog-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           <Button variant="secondary" type="button" onClick={close} disabled={busy}>
-            Cancel
+            {dict.common.cancel}
           </Button>
           <Button
             type="button"
             disabled={busy}
             onClick={() => onSave(caregiverId ? Number(caregiverId) : null, assignChildren)}
           >
-            {busy ? "Saving…" : "Save Group Assignment"}
+            {busy ? dict.portal.ui.saving : (isAm ? "የክፍል ምደባውን አስቀምጥ" : "Save Group Assignment")}
           </Button>
         </div>
       </div>

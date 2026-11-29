@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { Dataset, Row } from "./model";
 import { Badge, Button, Icon, Person } from "./ui.web";
 import { apiError, portalApi } from "./api";
@@ -35,11 +36,15 @@ export function PickupVerification({
   preview?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
   const [mode, setMode] = useState<"fingerprint" | "manual">("fingerprint");
   const [status, setStatus] = useState(biometricSerial.getStatus());
   const [busy, setBusy] = useState(false);
   const [prompt, setPrompt] = useState(
-    "Ask the approved adult to place their finger on the scanner.",
+    isAm
+      ? "የተፈቀደለት አሳዳጊ ጣቱን በስካነሩ ላይ እንዲያኖር ይጠይቁ።"
+      : "Ask the approved adult to place their finger on the scanner.",
   );
   const [error, setError] = useState("");
   const [fingerprintState, setFingerprintState] =
@@ -70,7 +75,7 @@ export function PickupVerification({
       .map((g) => ({
         key: `user:${g.user_id}`,
         name: data.users.find((u) => u.id === g.user_id)?.name,
-        relationship: g.relationship || "Guardian",
+        relationship: g.relationship || (isAm ? "አሳዳጊ" : "Guardian"),
       })),
     ...(data.guardianRequests || [])
       .filter((g) => g.child_id === row.id && g.status === "approved")
@@ -94,7 +99,7 @@ export function PickupVerification({
       await work();
     } catch (e) {
       if (mounted.current) {
-        const { message, sessionError } = pickupRequestError(e, apiError(e));
+        const { message, sessionError } = pickupRequestError(e, apiError(e), locale);
         setError(message);
         onFailure?.(message, sessionError);
       }
@@ -110,51 +115,55 @@ export function PickupVerification({
     run(async () => {
       setMatchedGuardian(null);
       setFingerprintState("scanning");
-      setPrompt("Place a finger on the scanner.");
+      setPrompt(isAm ? "ጣትን በስካነሩ ላይ ያኖሩ።" : "Place a finger on the scanner.");
       let result;
       try {
         result = await biometricSerial.scan((prompt) => {
           if (mounted.current)
             setPrompt(
               prompt === "REMOVE_FINGER"
-                ? "Lift the finger from the scanner."
+                ? (isAm ? "ጣቱን ከስካነሩ ላይ ያንሱ።" : "Lift the finger from the scanner.")
                 : prompt === "PLACE_SAME_FINGER"
-                  ? "Place the same finger on the scanner again."
-                  : "Keep the finger still on the scanner.",
+                  ? (isAm ? "ያንኑ ጣት በስካነሩ ላይ እንደገና ያኖሩ።" : "Place the same finger on the scanner again.")
+                  : (isAm ? "ጣቱን በስካነሩ ላይ ሳያንቀሳቅሱ ይያዙ።" : "Keep the finger still on the scanner."),
             );
         });
       } catch (e) {
-        throw Error(fingerprintFailureMessage(apiError(e)));
+        throw Error(fingerprintFailureMessage(apiError(e), locale));
       }
       if (!mounted.current) return;
       if (!result.match || result.slotId == null) {
         if (isFingerprintNotRecognized(result.error)) {
           setFingerprintState("not-matched");
-          setPrompt(fingerprintFailureMessage(result.error));
+          setPrompt(fingerprintFailureMessage(result.error, locale));
           return;
         }
-        throw Error(fingerprintFailureMessage(result.error));
+        throw Error(fingerprintFailureMessage(result.error, locale));
       }
-      setPrompt("Checking pickup authorization…");
+      setPrompt(isAm ? "የመውሰድ ፍቃድን በመፈተሽ ላይ…" : "Checking pickup authorization…");
       const check = await portalApi.identifyBiometricBySlot(
         row.id,
         result.slotId,
       );
       if (!mounted.current) return;
       if (!check.candidate) {
-        const unresolved = unresolvedPickupSlot(result.slotId, check);
+        const unresolved = unresolvedPickupSlot(result.slotId, check, locale);
         setFingerprintState(unresolved.state);
         setPrompt(unresolved.message);
         return;
       }
       if (!adults.some(a => a.key === `user:${check.candidate.id}`)) {
         setFingerprintState("denied");
-        setPrompt("This adult is not approved to collect this child.");
+        setPrompt(isAm ? "ይህ ሰው ይህን ልጅ ለመውሰድ አልተፈቀደለትም።" : "This adult is not approved to collect this child.");
         return;
       }
       setMatchedGuardian({ id: check.candidate.id, name: check.candidate.name, slotId: result.slotId });
       setFingerprintState("matched");
-      setPrompt(`Fingerprint matched ${check.candidate.name}. Confirm pickup to record checkout.`);
+      setPrompt(
+        isAm
+          ? `የጣት አሻራ ከ ${check.candidate.name} ጋር ተዛምዷል። መውሰዱን ለመመዝገብ ያጽድቁ።`
+          : `Fingerprint matched ${check.candidate.name}. Confirm pickup to record checkout.`,
+      );
     }, (message, sessionError) => {
       setFingerprintState(sessionError ? "session-error" : "error");
       setPrompt(message);
@@ -163,13 +172,15 @@ export function PickupVerification({
     run(async () => {
       if (mode === "fingerprint") {
         if (!matchedGuardian || !adults.some(a => a.key === `user:${matchedGuardian.id}`))
-          throw Error("Scan an approved guardian's fingerprint first.");
+          throw Error(isAm ? "መጀመሪያ የተፈቀደለት አሳዳጊ የጣት አሻራ ይፈትሹ።" : "Scan an approved guardian's fingerprint first.");
         await onSave({ method: "biometric", guardian_key: `user:${matchedGuardian.id}`,
           slot_id: matchedGuardian.slotId, reason: "Fingerprint scan reported at front desk." });
       } else {
       if (!manualApproved || !confirmed || reason.trim().length < 12)
         throw Error(
-          "Select an approved adult and complete the identity check.",
+          isAm
+            ? "የተፈቀደ አሳዳጊ ይምረጡ እና የማንነት ማረጋገጫውን ያጠናቅቁ።"
+            : "Select an approved adult and complete the identity check.",
         );
       await onSave({
               method: "manual",
@@ -182,19 +193,19 @@ export function PickupVerification({
     });
   const ready = status === "ready";
   const statusLabel = preview
-    ? "Scanner unavailable in preview"
+    ? (isAm ? "ስካነሩ በቅድመ እይታ አይሰራም" : "Scanner unavailable in preview")
     : {
-        ready: "Scanner connected",
-        busy: "Scanner in use",
-        connecting: "Connecting scanner…",
-        unsupported: "Scanner unavailable in this browser",
-        error: "Scanner connection failed",
-        disconnected: "Scanner disconnected",
+        ready: isAm ? "ስካነሩ ተገናኝቷል" : "Scanner connected",
+        busy: isAm ? "ስካነሩ በስራ ላይ ነው" : "Scanner in use",
+        connecting: isAm ? "ስካነሩን በማገናኘት ላይ…" : "Connecting scanner…",
+        unsupported: isAm ? "ስካነሩ በዚህ ብራውዘር አይደገፍም" : "Scanner unavailable in this browser",
+        error: isAm ? "የስካነር ግንኙነት አልተሳካም" : "Scanner connection failed",
+        disconnected: isAm ? "ስካነሩ ተቋርጧል" : "Scanner disconnected",
       }[status];
   return (
     <section
       className="p-pickup-verify"
-      aria-label={`Verify pickup for ${row.full_name}`}
+      aria-label={isAm ? `ለ${row.full_name} መውሰድ ያረጋግጡ` : `Verify pickup for ${row.full_name}`}
     >
       <div className="p-desk-child-summary">
         <Person
@@ -202,12 +213,12 @@ export function PickupVerification({
           photo={row.photo_url}
           sub={
             data.groups.find((g) => g.id === row.group_id)?.name ||
-            "No classroom assigned"
+            (isAm ? "ምንም ክፍል አልተመደበም" : "No classroom assigned")
           }
         />
-        <Badge value="At daycare" tone="green" />
+        <Badge value={isAm ? "በዴይኬር ውስጥ" : "At daycare"} tone="green" />
       </div>
-      <div className="p-desk-tabs" aria-label="Verification method">
+      <div className="p-desk-tabs" aria-label={isAm ? "የማረጋገጫ ዘዴ" : "Verification method"}>
         <button
           type="button"
           aria-pressed={mode === "fingerprint"}
@@ -220,7 +231,7 @@ export function PickupVerification({
             setConfirmed(false);
           }}
         >
-          Fingerprint
+          {isAm ? "የጣት አሻራ" : "Fingerprint"}
         </button>
         <button
           type="button"
@@ -233,10 +244,10 @@ export function PickupVerification({
                   setFingerprintState("idle");
           }}
         >
-          Manual check
+          {isAm ? "በእጅ ማረጋገጫ" : "Manual check"}
         </button>
       </div>
-      <p className="p-desk-muted" role="status">Scan an enrolled guardian’s finger, check the adult’s identity, then confirm pickup.</p>
+      <p className="p-desk-muted" role="status">{isAm ? "የተመዘገበ አሳዳጊ ጣት አሻራ ይውሰዱ፣ ማንነቱን ያረጋግጡ፣ ከዚያ መውሰዱን ያጽድቁ።" : "Scan an enrolled guardian’s finger, check the adult’s identity, then confirm pickup."}</p>
       {error && (mode === "manual" || fingerprintState === "idle") && (
         <div className="p-error" role="alert">
           {error}
@@ -245,10 +256,11 @@ export function PickupVerification({
       {!adults.length ? (
         <div className="p-desk-empty">
           <Icon name="shield" size={28} />
-          <h3>No approved pickup adult</h3>
+          <h3>{isAm ? "የተፈቀደ መውሰጃ ሰው የለም" : "No approved pickup adult"}</h3>
           <p>
-            Ask your daycare administrator to review this child’s guardian
-            records before pickup.
+            {isAm
+              ? "ከመውሰዱ በፊት የዚህን ልጅ የአሳዳጊ መዝገቦች እንዲመለከት የዴይኬር አስተዳዳሪዎን ይጠይቁ።"
+              : "Ask your daycare administrator to review this child’s guardian records before pickup."}
           </p>
         </div>
       ) : mode === "fingerprint" ? (
@@ -270,12 +282,14 @@ export function PickupVerification({
                         biometricSerial.getStatus() === "error"
                       )
                         throw Error(
-                          "Could not connect. Check the scanner and try again.",
+                          isAm
+                            ? "ማገናኘት አልተቻለም። ስካነሩን አረጋግጠው እንደገና ይሞክሩ።"
+                            : "Could not connect. Check the scanner and try again.",
                         );
                     })
                   }
                 >
-                  Connect scanner
+                  {isAm ? "ስካነር አገናኝ" : "Connect scanner"}
                 </Button>
               )}
             </div>
@@ -302,26 +316,26 @@ export function PickupVerification({
             <div className="p-verification-copy">
               <h3>
                 {fingerprintState === "not-matched"
-                    ? "Fingerprint not recognized"
+                    ? (isAm ? "የጣት አሻራው አልተለየም" : "Fingerprint not recognized")
                     : fingerprintState === "needs-review"
-                      ? "Guardian match needs review"
+                      ? (isAm ? "የአሳዳጊው ማዛመጃ ማጣራት ይፈልጋል" : "Guardian match needs review")
                     : fingerprintState === "matched"
-                      ? "Fingerprint matched"
+                      ? (isAm ? "የጣት አሻራ ተዛምዷል" : "Fingerprint matched")
                     : fingerprintState === "denied"
-                      ? "Pickup not authorized"
+                      ? (isAm ? "መውሰድ አልተፈቀደም" : "Pickup not authorized")
                       : fingerprintState === "session-error"
-                        ? "Sign in required"
+                        ? (isAm ? "መግባት ያስፈልጋል" : "Sign in required")
                       : fingerprintState === "error"
-                        ? "Scanner needs attention"
+                        ? (isAm ? "ስካነሩ ትኩረት ይፈልጋል" : "Scanner needs attention")
                         : fingerprintState === "scanning"
-                          ? "Scanning fingerprint"
-                          : "Ready to scan"}
+                          ? (isAm ? "የጣት አሻራ በመውሰድ ላይ" : "Scanning fingerprint")
+                          : (isAm ? "ለመቃኘት ዝግጁ" : "Ready to scan")}
               </h3>
                 <p>
                   {preview
-                    ? "Use Manual check to explore the pickup flow with sample records."
+                    ? (isAm ? "በናሙና መዝገቦች የመውሰድ ሂደቱን ለማየት 'በእጅ ማረጋገጫ'ን ይጠቀሙ።" : "Use Manual check to explore the pickup flow with sample records.")
                     : status === "unsupported"
-                      ? "Open this workspace in Chrome or Edge over HTTPS or localhost to use a USB scanner, or choose Manual check."
+                      ? (isAm ? "የUSB ስካነርን ለመጠቀም ይህን ገጽ በChrome ወይም Edge ላይ በHTTPS/localhost ይክፈቱ ወይም 'በእጅ ማረጋገጫ'ን ይምረጡ።" : "Open this workspace in Chrome or Edge over HTTPS or localhost to use a USB scanner, or choose Manual check.")
                       : fingerprintState === "not-matched" ||
                           fingerprintState === "needs-review" ||
                           fingerprintState === "denied" ||
@@ -331,8 +345,8 @@ export function PickupVerification({
                           fingerprintState === "scanning"
                         ? prompt
                         : ready
-                          ? "Place the approved adult’s enrolled finger on the scanner."
-                          : "Connect the scanner to begin, or choose Manual check."}
+                          ? (isAm ? "የተፈቀደለት አሳዳጊ የተመዘገበ ጣት በስካነሩ ላይ ያኖሩ።" : "Place the approved adult’s enrolled finger on the scanner.")
+                          : (isAm ? "ለመጀመር ስካነሩን ያገናኙ ወይም 'በእጅ ማረጋገጫ'ን ይምረጡ።" : "Connect the scanner to begin, or choose Manual check.")}
                 </p>
             </div>
           </div>
@@ -340,11 +354,10 @@ export function PickupVerification({
       ) : (
         <div className="p-manual-check">
           <p className="p-desk-muted">
-            Check the adult’s identity against the approved record before
-            confirming pickup.
+            {isAm ? "መውሰዱን ከማጽደቅዎ በፊት የአሳዳጊውን ማንነት ከተፈቀደው መዝገብ ጋር ያረጋግጡ።" : "Check the adult’s identity against the approved record before confirming pickup."}
           </p>
           <label>
-            Collecting adult
+            {isAm ? "የሚወስደው አሳዳጊ" : "Collecting adult"}
             <select
               value={guardianKey}
               disabled={busy}
@@ -355,7 +368,7 @@ export function PickupVerification({
                 setError("");
               }}
             >
-              <option value="">Select an approved adult</option>
+              <option value="">{isAm ? "የተፈቀደ አሳዳጊ ይምረጡ" : "Select an approved adult"}</option>
               {adults.map((a) => (
                 <option key={a.key} value={a.key}>
                   {a.name} · {a.relationship}
@@ -371,16 +384,22 @@ export function PickupVerification({
               onChange={(e) => setConfirmed(e.target.checked)}
             />
             <span>
-              I checked this adult’s identity against the approved guardian
-              record.
+              {isAm ? "የዚህን ሰው ማንነት ከተፈቀደው የአሳዳጊ መዝገብ ጋር አረጋግጫለሁ።" : "I checked this adult’s identity against the approved guardian record."}
             </span>
           </label>
           <div style={{ margin: "6px 0 10px", display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {[
-              "Government photo ID checked at front desk",
-              "Personally known registered parent pickup",
-              "Authorized relative with photo ID confirmation",
-            ].map((preset) => (
+            {(isAm
+              ? [
+                  "በመግቢያ ክፍል የመንግስት መታወቂያ ፎቶ ታይቷል",
+                  "በግል የሚታወቅ የተመዘገበ ወላጅ መውሰድ",
+                  "በፎቶ መታወቂያ የተረጋገጠ የተፈቀደ ዘመድ",
+                ]
+              : [
+                  "Government photo ID checked at front desk",
+                  "Personally known registered parent pickup",
+                  "Authorized relative with photo ID confirmation",
+                ]
+            ).map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -403,27 +422,27 @@ export function PickupVerification({
             ))}
           </div>
           <label>
-            Verification note
+            {isAm ? "የማረጋገጫ ማስታወሻ" : "Verification note"}
             <textarea
               value={reason}
               disabled={busy}
               onChange={(e) => setReason(e.target.value)}
               rows={3}
               maxLength={1000}
-              placeholder="For example: Photo ID checked against the approved guardian record."
+              placeholder={isAm ? "ምሳሌ፦ መታወቂያው ከተፈቀደው የአሳዳጊ መዝገብ ጋር ተረጋግጧል።" : "For example: Photo ID checked against the approved guardian record."}
               aria-describedby={`pickup-note-${row.id}`}
             />
             <small id={`pickup-note-${row.id}`}>
-              Describe the check performed. At least 12 characters.
+              {isAm ? "የተደረገውን ፍተሻ ይግለጹ። ቢያንስ 12 ፊደላት።" : "Describe the check performed. At least 12 characters."}
             </small>
           </label>
         </div>
       )}
       <footer className="p-desk-action-footer">
-        <p>Confirming pickup records this child’s checkout.</p>
+        <p>{isAm ? "መውሰድን ማጽደቅ የዚህን ልጅ መውጣት ይመዘግባል።" : "Confirming pickup records this child’s checkout."}</p>
         <div>
           <Button variant="quiet" disabled={busy} onClick={onClose}>
-            Cancel
+            {isAm ? "ተው" : "Cancel"}
           </Button>
           {mode === "fingerprint" ? (
             <>
@@ -432,15 +451,15 @@ export function PickupVerification({
               onClick={scan}
             >
               {busy
-                ? "Verifying…"
+                ? (isAm ? "በማረጋገጥ ላይ…" : "Verifying…")
                 : fingerprintState === "not-matched" ||
                     fingerprintState === "denied" ||
                     fingerprintState === "error"
-                  ? "Try scan again"
-                  : "Scan fingerprint"}
+                  ? (isAm ? "እንደገና ይሞክሩ" : "Try scan again")
+                  : (isAm ? "የጣት አሻራ ቃኝ" : "Scan fingerprint")}
             </Button>
             <Button disabled={busy || !matchedGuardian || fingerprintState !== "matched"} onClick={complete}>
-              {busy ? "Recording pickup…" : "Confirm pickup"}
+              {busy ? (isAm ? "በመመዝገብ ላይ…" : "Recording pickup…") : (isAm ? "መውሰድ አጽድቅ" : "Confirm pickup")}
             </Button>
             </>
           ) : (
@@ -452,7 +471,7 @@ export function PickupVerification({
               }
               onClick={complete}
             >
-              {busy ? "Recording pickup…" : "Confirm pickup"}
+              {busy ? (isAm ? "በመመዝገብ ላይ…" : "Recording pickup…") : (isAm ? "መውሰድ አጽድቅ" : "Confirm pickup")}
             </Button>
           )}
         </div>

@@ -105,5 +105,14 @@ const register = async (req, res, next) => {
   }
 };
 
-module.exports = { login, register, logout, me, forgotPassword, resetPassword, changePassword };
+const updateLanguage = async (req, res, next) => {
+  try {
+    const result = await authService.updatePreferredLanguage(req.user.id, req.body.preferred_language);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = { login, register, logout, me, forgotPassword, resetPassword, changePassword, updateLanguage };
 
