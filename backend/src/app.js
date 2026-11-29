@@ -77,35 +77,69 @@ const defaultAllowedOrigins = [
   'http://localhost:5000',
 ];
 
-const corsOptions = {
-  origin: (origin, callback) => {
-    // allow requests with no origin (like mobile apps, curl, postman)
-    if (!origin) return callback(null, true);
-    if (daycareAuthConfig.enabled) {
-      return callback(null, daycareAuthConfig.allowedOrigins.includes(origin));
-    }
-    if (process.env.NODE_ENV !== 'production') {
-      // In development allow localhost, 127.0.0.1, LAN IPs (192.168.*), tunnels, etc.
-      return callback(null, true);
-    }
-    if (process.env.FRONTEND_URL === '*') return callback(null, true);
-    const configured = (process.env.FRONTEND_URL || '')
-      .split(',')
-      .map(s => s.trim().replace(/\/$/, ''))
-      .filter(Boolean);
-    const allowed = new Set([...configured, ...defaultAllowedOrigins]);
-    if (allowed.has(origin)) return callback(null, true);
-
-    // Also match ankelba.pro.et and any subdomains (*.ankelba.pro.et)
+function normalizeConfiguredOrigin(value) {
+  const trimmed = String(value || '').trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === '*') return null;
+  try {
+    return new URL(trimmed).origin;
+  } catch {
     try {
-      const parsed = new URL(origin);
-      if (parsed.hostname === 'ankelba.pro.et' || parsed.hostname.endsWith('.ankelba.pro.et')) {
-        return callback(null, true);
-      }
-    } catch {}
+      return new URL(`https://${trimmed}`).origin;
+    } catch {
+      return null;
+    }
+  }
+}
 
-    return callback(new Error('Not allowed by CORS'));
-  },
+function isSameOriginRequest(req, origin) {
+  if (!process.env.FRONTEND_DIST) return false;
+  const trustProxy = Boolean(req.app.get('trust proxy'));
+  const rawHost = (trustProxy ? (req.get('x-forwarded-host') || req.get('host')) : req.get('host')) || '';
+  const host = rawHost.split(',')[0].trim().toLowerCase();
+  if (!host) return false;
+  try {
+    const parsed = new URL(origin);
+    if (!['http:', 'https:'].includes(parsed.protocol)) return false;
+    if (parsed.host.toLowerCase() !== host) return false;
+    const forwardedProto = trustProxy ? (req.get('x-forwarded-proto') || req.protocol) : req.protocol;
+    const proto = String(forwardedProto || 'http').split(',')[0].trim().toLowerCase();
+    return parsed.protocol === 'https:' || proto === 'http';
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedOrigin(req, origin) {
+  if (!origin) return true;
+  if (daycareAuthConfig.enabled) {
+    return daycareAuthConfig.allowedOrigins.includes(origin);
+  }
+  if (process.env.NODE_ENV !== 'production') {
+    // In development allow localhost, 127.0.0.1, LAN IPs (192.168.*), tunnels, etc.
+    return true;
+  }
+  if (process.env.FRONTEND_URL === '*') return true;
+  if (isSameOriginRequest(req, origin)) return true;
+
+  const configured = (process.env.FRONTEND_URL || '')
+    .split(',')
+    .map(normalizeConfiguredOrigin)
+    .filter(Boolean);
+  const allowed = new Set([...configured, ...defaultAllowedOrigins]);
+  if (allowed.has(origin)) return true;
+
+  // Also match ankelba.pro.et and any subdomains (*.ankelba.pro.et)
+  try {
+    const parsed = new URL(origin);
+    if (parsed.hostname === 'ankelba.pro.et' || parsed.hostname.endsWith('.ankelba.pro.et')) {
+      return true;
+    }
+  } catch {}
+
+  return false;
+}
+
+const corsBaseOptions = {
   credentials: true,             // allow HttpOnly cookies to be passed
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: [
@@ -119,8 +153,20 @@ const corsOptions = {
   ],
 };
 
-app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
+const corsMiddleware = cors((req, callback) => {
+  const origin = req.get('origin');
+  if (isAllowedOrigin(req, origin)) {
+    return callback(null, { ...corsBaseOptions, origin: true });
+  }
+  // Never fail static frontend assets with a server error when an Origin header is sent.
+  if (process.env.FRONTEND_DIST && req.path !== '/api' && !req.path.startsWith('/api/')) {
+    return callback(null, { ...corsBaseOptions, origin: false });
+  }
+  return callback(Object.assign(new Error('Not allowed by CORS'), { statusCode: 403 }));
+});
+
+app.use(corsMiddleware);
+app.options('*', corsMiddleware);
 
 // ──────────────────────────────────────────────
 // 3. Rate limiting (global — prevents brute force)

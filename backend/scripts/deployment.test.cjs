@@ -62,3 +62,64 @@ test('package start script uses production bootstrap when NODE_ENV=production', 
   assert.match(entry, /NODE_ENV === 'production'/);
   assert.match(entry, /start-production\.cjs/);
 });
+
+test('production CORS allows same-origin web assets/API and rejects foreign API origins with 403', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ankelba-cors-web-'));
+  fs.writeFileSync(path.join(directory, 'index.html'), '<html>cors fixture</html>');
+  fs.mkdirSync(path.join(directory, 'assets'));
+  fs.writeFileSync(path.join(directory, 'assets', 'font.ttf'), 'font-bytes');
+
+  const prev = {
+    NODE_ENV: process.env.NODE_ENV,
+    FRONTEND_DIST: process.env.FRONTEND_DIST,
+    FRONTEND_URL: process.env.FRONTEND_URL,
+    JWT_SECRET: process.env.JWT_SECRET,
+    DAYCARE_AUTH_ENABLED: process.env.DAYCARE_AUTH_ENABLED,
+  };
+  process.env.NODE_ENV = 'production';
+  process.env.FRONTEND_DIST = directory;
+  process.env.FRONTEND_URL = 'https://configured-elsewhere.example.com/';
+  process.env.JWT_SECRET = 'cors-test-secret-at-least-32-characters-long';
+  process.env.DAYCARE_AUTH_ENABLED = 'false';
+
+  delete require.cache[require.resolve('../src/app')];
+  const app = require('../src/app');
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    delete require.cache[require.resolve('../src/app')];
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  const { port } = server.address();
+  const http = require('node:http');
+  const send = (route, headers) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: route, method: 'GET', headers }, res => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  const publicHost = 'ankelba.ethiodeploy.app';
+
+  const sameOriginFont = await send('/assets/font.ttf', { Host: publicHost, Origin: `https://${publicHost}` });
+  assert.equal(sameOriginFont.status, 200);
+  assert.equal(sameOriginFont.headers['access-control-allow-origin'], `https://${publicHost}`);
+
+  const sameOriginApi = await send('/api/auth/me', { Host: publicHost, Origin: `https://${publicHost}` });
+  assert.equal(sameOriginApi.status, 401);
+  assert.equal(sameOriginApi.headers['access-control-allow-origin'], `https://${publicHost}`);
+
+  const foreignFont = await send('/assets/font.ttf', { Host: publicHost, Origin: 'https://evil.example.com' });
+  assert.equal(foreignFont.status, 200);
+  assert.equal(foreignFont.headers['access-control-allow-origin'], undefined);
+
+  const foreignApi = await send('/api/auth/me', { Host: publicHost, Origin: 'https://evil.example.com' });
+  assert.equal(foreignApi.status, 403);
+});

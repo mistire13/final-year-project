@@ -1,7 +1,3 @@
-import "@fontsource/menbere/400.css";
-import "@fontsource/menbere/500.css";
-import "@fontsource/menbere/600.css";
-import "@fontsource/menbere/700.css";
 import React, { Suspense, ReactNode, useEffect, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { isPortalPreviewPath } from "./previewPolicy";
@@ -94,9 +90,40 @@ function GateForbiddenPreview() {
   const { dict } = useLanguage();
   return <SurfaceRecovery kind="forbidden" message={dict.recovery.previewDevOnly} workspaceHref="/admin/login"/>;
 }
+let webFontsRegistered = false;
+
+function registerWebFonts() {
+  if (webFontsRegistered || typeof window === "undefined" || typeof FontFace === "undefined" || !document?.fonts) return;
+  webFontsRegistered = true;
+  // Register Menbere and Quicksand through Metro asset imports so CSS font-family rules
+  // load from bundled .ttf files instead of broken relative CSS urls in @fontsource.
+  const faces: Array<[string, string, unknown]> = [
+    ["Menbere", "400", require("../../assets/fonts/Menbere-Regular.ttf")],
+    ["Menbere", "500", require("../../assets/fonts/Menbere-Medium.ttf")],
+    ["Menbere", "600", require("../../assets/fonts/Menbere-SemiBold.ttf")],
+    ["Menbere", "700", require("../../assets/fonts/Menbere-Bold.ttf")],
+    ["Quicksand", "400", require("@expo-google-fonts/quicksand/400Regular/Quicksand_400Regular.ttf")],
+    ["Quicksand", "500", require("@expo-google-fonts/quicksand/500Medium/Quicksand_500Medium.ttf")],
+    ["Quicksand", "600", require("@expo-google-fonts/quicksand/600SemiBold/Quicksand_600SemiBold.ttf")],
+    ["Quicksand", "700", require("@expo-google-fonts/quicksand/700Bold/Quicksand_700Bold.ttf")],
+  ];
+  for (const [family, weight, asset] of faces) {
+    const src = typeof asset === "string" ? asset : (asset as { uri?: string })?.uri;
+    if (!src) continue;
+    const face = new FontFace(family, `url(${JSON.stringify(src)})`, {
+      weight,
+      style: "normal",
+      display: "swap",
+    });
+    document.fonts.add(face);
+    void face.load().catch(() => {});
+  }
+}
+
 export default function PortalGate({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
   useEffect(() => {
+    registerWebFonts();
     const teardownWakeup = initFrontendBackendWakeup();
 
     const synchronizeAccount = (event: StorageEvent) => {
