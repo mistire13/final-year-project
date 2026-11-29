@@ -4,6 +4,8 @@ One Docker container serves the exported Expo website and the Express API. Postg
 
 ## Project settings
 
+- Repository: `mistire13/final-year-project`
+- Deployment branch: `main`
 - Service: Web Service
 - Root directory: empty (repository root)
 - Builder: Dockerfile
