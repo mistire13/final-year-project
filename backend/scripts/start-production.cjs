@@ -18,6 +18,13 @@ if (process.env.RUN_MIGRATIONS !== 'false') {
     if (result.error || result.status !== 0) process.exit(result.status || 1);
   }
 }
+if (process.env.SUPER_ADMIN_EMAIL || process.env.SUPER_ADMIN_PASSWORD) {
+  const result = spawnSync(process.execPath, ['scripts/provision-super-admin.cjs'], { stdio: 'inherit', env: process.env });
+  if (result.error || result.status !== 0) process.exit(result.status || 1);
+}
+delete process.env.SUPER_ADMIN_EMAIL;
+delete process.env.SUPER_ADMIN_PASSWORD;
+delete process.env.SUPER_ADMIN_NAME;
 // The HTTP process needs the destination but never the migration credentials.
 const { databaseConnection } = require('../src/config/database-connection');
 const destination = databaseConnection('tenant');

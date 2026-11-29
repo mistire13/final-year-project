@@ -27,6 +27,7 @@ Set secrets in EthioDeploy, never in source files or build arguments:
 - `TRUST_PROXY_HOPS=1`: only if the service is behind one trusted reverse proxy; verify against the hosting topology.
 - `EMAIL_DELIVERY_ENABLED=true` plus `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` to enable verification and recovery emails. Until SMTP is configured, those flows cannot deliver codes.
 - Optional AI/payment provider credentials must be supplied separately for those integrations.
+- `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (12+ chars): optional one-time bootstrap variables; if no active `super_admin` exists in `users`, startup provisions that account automatically using these runtime environment variables (never store passwords in repository files; remove them after first boot if desired).
 
 `DB_SSL=false` is appropriate only for a private addon connection without TLS. TLS URLs enable certificate verification unless `DB_SSL` explicitly overrides it. Existing split `DB_*` configurations remain supported.
 

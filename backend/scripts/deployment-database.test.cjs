@@ -17,3 +17,31 @@ test('fresh production migrations create required roles without a default admin 
     else process.env.NODE_ENV = previous;
   }
 });
+
+test('provisionSuperAdmin inserts an initial active super_admin once and skips duplicates', async () => {
+  const { provisionSuperAdmin } = require('./provision-super-admin.cjs');
+  await withCurrentDatabase(async ({ db, pool }) => {
+    await db('roles').insert([
+      { id: 0, name: 'super_admin' },
+      { id: 1, name: 'admin' },
+    ]).onConflict('id').ignore();
+    await db('users').where({ role_id: 0 }).del();
+    const client = await pool.connect();
+    try {
+      const first = await provisionSuperAdmin(client, {
+        email: 'owner@example.invalid',
+        password: 'Strong-owner-password-123!',
+      });
+      assert.equal(first.created, true);
+      assert.equal(first.user.email, 'owner@example.invalid');
+      const second = await provisionSuperAdmin(client, {
+        email: 'other-owner@example.invalid',
+        password: 'Another-strong-password-123!',
+      });
+      assert.equal(second.created, false);
+      assert.equal((await db('users').where({ role_id: 0 })).length, 1);
+    } finally {
+      client.release();
+    }
+  });
+});
