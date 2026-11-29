@@ -25,25 +25,32 @@
 ```
 backend/
 ├── src/
-│   ├── config/          # db.js (pg pool), logger.js, knexfile.js
-│   ├── middleware/       # auth.js, rbac.js, errorHandler.js, validator.js
+│   ├── config/              # db.js (pg pool), logger.js, knexfile.js
+│   ├── i18n/                # messages.js (bilingual 'en' / 'am' templates & helpers)
+│   ├── middleware/          # auth.js, rbac.js, errorHandler.js, validator.js
 │   ├── modules/
-│   │   ├── auth/         # login, logout, /me (FULLY IMPLEMENTED)
-│   │   ├── users/        # admin user CRUD (FULLY IMPLEMENTED)
-│   │   ├── children/     # child profiles, guardian links (SPRINT 1)
-│   │   ├── attendance/   # check-in/out (PHASE 2)
-│   │   ├── reports/      # daily activity reports (PHASE 2)
-│   │   ├── health/       # health & incidents (PHASE 2)
-│   │   ├── communication/# messages, announcements, alerts (PHASE 2)
-│   │   ├── ai-guide/     # AI parent guide (TBD-03 STUB)
-│   │   ├── biometric/    # guardian verification (TBD-01 STUB)
-│   │   ├── store/        # products & orders (PHASE 3)
-│   │   ├── payments/     # Chapa + Pay at Daycare (TBD-02 STUB)
-│   │   ├── events/       # events calendar (PHASE 3)
-│   │   └── audit/        # audit logs (PHASE 4)
+│   │   ├── auth/            # login, logout, /me, PATCH /language
+│   │   ├── account-recovery/# secure password reset & change workflows
+│   │   ├── email/           # transactional email outbox, verification codes & worker
+│   │   ├── users/           # admin user & portrait schemas
+│   │   ├── children/        # child profiles, guardian links, registration details
+│   │   ├── attendance/      # check-in/out & front-desk duty
+│   │   ├── reports/         # daily activity reports, sessions & per-meal photos
+│   │   ├── health/          # health & incidents
+│   │   ├── communication/   # messages, announcements, alerts & oversight
+│   │   ├── notifications/   # unread badge counts & push worker
+│   │   ├── ai-guide/        # bilingual AI parent guide (en, am)
+│   │   ├── biometric/       # guardian slot enrollment & pickup verification
+│   │   ├── store/           # products, stock & orders
+│   │   ├── payments/        # Chapa + Pay at Daycare
+│   │   ├── daycare-payments/# bank receipt OCR/QR & manual review
+│   │   ├── billing-automation/# recurring Plus billing & reminders
+│   │   ├── saas/            # multi-tenant subscriptions, renewals & super-admin APIs
+│   │   ├── events/          # events calendar
+│   │   └── audit/           # audit logs
 │   └── db/
-│       ├── migrations/   # 010 Knex migration files
-│       └── seeds/        # test data (NFR-TST-02)
+│       ├── migrations/      # Knex schema migrations (001 - 067)
+│       └── seeds/           # test data (NFR-TST-02)
 ├── .env                  # NEVER commit — see .env.example
 ├── .env.example          # template with all required variables
 └── server.js             # entry point
@@ -177,6 +184,9 @@ Server runs at `http://localhost:5000`
 | POST | `/api/auth/login` | Public |
 | POST | `/api/auth/logout` | Authenticated |
 | GET | `/api/auth/me` | Authenticated |
+| PATCH | `/api/auth/language` | Authenticated (`en` \| `am`) |
+| POST | `/api/email/request-code` | Public |
+| POST | `/api/email/confirm-code` | Public |
 | GET | `/api/users` | Admin |
 | POST | `/api/users` | Admin |
 | GET/PATCH | `/api/users/:id` | Admin |
@@ -193,6 +203,7 @@ Server runs at `http://localhost:5000`
 | GET/POST | `/api/store/orders` | Role-based |
 | GET/POST | `/api/events` | Role-based |
 | GET | `/api/audit` | Admin |
+| GET/POST | `/api/saas/*` | Public / Admin / Super Admin |
 
 ---
 
@@ -210,6 +221,11 @@ Server runs at `http://localhost:5000`
 | 008_ecommerce | products, orders, order_items, payments |
 | 009_audit | audit_logs |
 | 010_indexes | 50+ custom indexes (partial, composite, GIN) |
+| 012a–062 | SaaS subscriptions, Veritas receipt verification, transactional email outbox, billing automation |
+| 063_daily_report_sessions_and_photos | `daily_reports.session` (`midday`/`end_of_day`), `daily_reports.photo_url` |
+| 064_family_registration_details | Extended family registration, second guardian, emergency contacts |
+| 065–066_user_preferred_language | `users.preferred_language` and `platform_accounts.preferred_language` (`en` \| `am`; `'om'` removed) |
+| 067_report_meal_photos | `report_meals.photo_url` for per-meal daily report pictures |
 
 ---
 
@@ -228,34 +244,23 @@ Server runs at `http://localhost:5000`
 | `CONTROL_DB_USER` / `CONTROL_DB_PASSWORD` | Yes | Separate authentication/platform runtime login |
 | `JWT_SECRET` | Yes | Strong random secret (64+ chars) |
 | `JWT_EXPIRES_IN` | Yes | JWT lifetime (e.g., `24h`) |
-| `FRONTEND_URL` | Yes | CORS allowed origin |
-| `AI_API_KEY` | No | AI provider key (TBD-03) |
+| `FRONTEND_URL` | Yes | CORS allowed origin (plus local dev LAN/loopback origins) |
+| `EMAIL_DELIVERY_ENABLED` | No | Enables SMTP email worker & auth verification codes |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | No | SMTP relay credentials (see [transactional-email.md](docs/transactional-email.md)) |
+| `NVIDIA_API_KEY` | No | LLM provider key for AI Parent Guide (offline prepared guidance fallback if omitted) |
 | `CHAPA_SECRET_KEY` | No | Chapa payment key (TBD-02) |
 | `CHAPA_WEBHOOK_SECRET` | No | Chapa webhook verification secret |
 
 ---
 
-## Implementation Phases
+## Implementation Status
 
-| Phase | Modules | Target |
+| Area | Status | Notes |
 |---|---|---|
-| Foundation | auth ✅, users ✅, children (Sprint 1) | Sep 27 – Oct 10 |
-| Core Daycare | attendance, reports, health, communication | Phase 2 |
-| Extended | events, store, AI guide | Phase 3 |
-| Advanced | payments, biometric, audit | Phase 4 |
-
----
-
-## TBD Items (Advisor Confirmation Required)
-
-| ID | Item |
-|---|---|
-| TBD-01 | Biometric device modality and integration API |
-| TBD-02 | Chapa payment gateway (sandbox vs. live) |
-| TBD-03 | AI provider and data-minimization design |
-| TBD-04 | Activity photo sharing |
-| TBD-05 | Notification delivery (in-app only vs. email/SMS) |
-| TBD-06 | Caregiver-to-child assignment rules |
+| Core Daycare & Multi-Tenant SaaS | Implemented ✅ | Auth, children, attendance, duties, health, communication, events, store, SaaS subscriptions |
+| Sectioned Daily Reports & Meal Photos | Implemented ✅ | Foods (breakfast/lunch/snack + per-meal photos), activities (+ photo), care notes |
+| Bilingual English & Amharic (`en` / `am`) | Implemented ✅ | `PATCH /api/auth/language`, AI guide, push alerts, transactional & billing emails |
+| Hardware Biometrics (Arduino/R307S) | Partial / Advisory ⚠️ | Serial flow implemented; hardware end-to-end tests & authenticated bridge tracked in [DELIVERY_PLAN.md](../DELIVERY_PLAN.md) |
 
 ---
 

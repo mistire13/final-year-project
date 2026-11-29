@@ -83,12 +83,17 @@ Modern daycare centers often struggle with fragmented communication, manual pape
 - **Controlled Manual Fallback:** Secure administrative fallback protocol with mandatory identity notes when biometric sensors are unavailable.
 
 ### 2. 📝 Comprehensive Daily Activity Reporting
-- **Structured Activity Logs:** Real-time logging of meals/feeding, nap durations, diaper/potty changes, learning activities, and emotional moods.
+- **Sectioned Daily Logs:** Caregivers compose structured reports organized into **Foods & Meals** (Breakfast, Lunch, Afternoon Snack with optional per-meal photo upload), **Activities & Play** (with optional activity photo), and **Care Notes** alongside mood and rest/nap logs.
+- **Focused Parent Views:** Parent feeds show concise daily highlights, while tapping into Full Report Details reveals meal and activity photographs with tap-to-zoom inspection.
 - **Care Instructions & Safety Flags:** Immediate alerts for allergies, medications, and specific care instructions to ensure safety.
 
 ### 3. 🤖 24/7 AI Parent Guide
-- **Pediatric Routine Support:** AI assistant offering evidence-based parenting guidance on toddler routines, sleep transitions, developmental milestones, and daycare preparation.
+- **Pediatric Routine Support:** Bilingual (**English** & **Amharic**) AI assistant offering practical guidance on toddler routines, sleep transitions, meal ideas, developmental milestones, and daycare preparation.
 - **Strict Privacy Boundaries:** Data minimization safeguards ensuring child records remain confidential and medical diagnoses are never rendered.
+
+### 4. 🌐 Full Bilingual Support (English & Amharic / አማርኛ)
+- **End-to-End Localization:** Natural everyday Amharic and English across the Parent Mobile App, Public Landing & Pricing pages, Daycare Admin & Staff Portals, Platform Super Admin Console, push notifications, and transactional/billing emails.
+- **Synced Language Preference:** Stored per account via `PATCH /api/auth/language` (`en` | `am`) with custom **Menbere** Ethiopic typography paired with **Quicksand**.
 
 ### 4. 🛒 Daycare E-Commerce & In-App Payments
 - **Daycare Essentials Store:** Daycares can list uniforms, learning materials, hygiene products, and event tickets.
@@ -153,10 +158,11 @@ Caregiver Web         Parent Mobile           Caregiver Web         Parent Mobil
 - **Logging:** Winston + Morgan HTTP logger
 
 ### Frontend & Mobile
-- **Core:** React 18, React Native, Expo SDK
+- **Core:** React 19, React Native, Expo SDK 58
 - **Language:** TypeScript
 - **Styling:** Vanilla CSS Pro Max Design System (clean tokens, zero bulky UI library bloat)
-- **Vector Icons:** Phosphor / Feather SVG vector suite
+- **Typography & i18n:** `Quicksand` & `Menbere` Ethiopic fonts; bilingual English (`en`) & Amharic (`am`) dictionaries
+- **Vector Icons:** Phosphor SVG vector suite
 - **Navigation:** React Navigation (Native Stack + Bottom Tabs) + Web PopState routing
 
 ---
@@ -240,33 +246,34 @@ The platform features a **Pro Max Design System** tailored for childcare ergonom
    npm install
    ```
 
-3. **Start the Expo development server:**
+3. **Start the Expo development server (mobile + web):**
    ```bash
    npx expo start
    ```
+   *(Avoid `--localhost` so both desktop web and mobile Expo Go over LAN can connect; `host.ts` automatically resolves the Metro LAN IP for mobile API requests.)*
 
 4. **Run on target platforms:**
-   - Press `w` in terminal to launch the **Web Portals** (`/`, `/admin`, `/staff`, `/super-admin`).
+   - Open `http://localhost:8081` (or press `w`) for the **Web Portals** (`/`, `/admin`, `/staff`, `/super-admin`).
    - Press `a` for Android Emulator or `i` for iOS Simulator.
-   - Scan the QR code using the **Expo Go** mobile app on your physical device.
+   - Scan the QR code / open `exp://<LAN-IP>:8081` using **Expo Go** on your physical device.
 
 ---
 
 ## 🧪 Testing & Quality Assurance
 
-The codebase includes an automated test harness covering foundation migrations, multi-tenant boundaries, and business rules:
+The codebase includes automated test suites covering foundation migrations, multi-tenant boundaries, daily report photos, email delivery, and bilingual localization:
 
 ```bash
-# 1. Run Foundation & Migration Integrity Tests (22 tests)
+# 1. Backend Foundation, Report & Bilingual Suites
 cd backend
 npm run test:foundation
+node --test scripts/native-report-flow.test.cjs scripts/phase5-reports-health-metrics.test.cjs
+node --test scripts/multilingual-ai-and-notifications.test.cjs scripts/email-delivery.test.cjs scripts/push-notifications.test.cjs
 
-# 2. Run All Phase Test Suites (79 tests)
-node --test scripts/phase*.cjs
-
-# 3. Verify TypeScript Compilation (0 errors)
+# 2. Frontend TypeScript Check & Unit Tests
 cd ../frontend
 npx tsc --noEmit
+node --test scripts/*.test.cjs
 ```
 
 ---
@@ -278,35 +285,42 @@ final-year-project/
 ├── backend/
 │   ├── src/
 │   │   ├── config/          # Database pool, Knexfile, loggers
+│   │   ├── i18n/            # Bilingual backend messages (en, am)
 │   │   ├── middleware/      # Auth, RBAC, tenant scoping, error handling
 │   │   ├── modules/
-│   │   │   ├── auth/        # Login, logout, credential management
-│   │   │   ├── saas/        # Multi-tenant registrations & super-admin APIs
+│   │   │   ├── auth/        # Login, logout, credential & language management
+│   │   │   ├── saas/        # Multi-tenant registrations, billing & reminders
 │   │   │   ├── children/    # Child profiles, care plans, parent links
 │   │   │   ├── attendance/  # Check-in, check-out, duty assignments
-│   │   │   ├── reports/     # Daily activity reporting
+│   │   │   ├── reports/     # Sectioned daily activity & meal-photo reporting
 │   │   │   ├── health/      # Health observations & incident logs
-│   │   │   ├── ai-guide/    # AI Parent Guide service
+│   │   │   ├── email/       # Encrypted transactional email outbox & worker
+│   │   │   ├── notifications/# Push worker & unread inbox counts
+│   │   │   ├── ai-guide/    # Bilingual AI Parent Guide service
 │   │   │   ├── biometric/   # Biometric verification engine & fallback
 │   │   │   ├── store/       # Daycare products, inventory & orders
-│   │   │   ├── payments/    # Chapa & Pay at Daycare processing
+│   │   │   ├── payments/    # Chapa, receipt OCR & daycare payments
 │   │   │   └── audit/       # Security & operational audit logging
 │   │   └── db/
-│   │       ├── migrations/  # Knex schema migrations (001 - 017)
+│   │       ├── migrations/  # Knex schema migrations (001 - 067)
 │   │       └── seeds/       # Test and development seed datasets
-│   ├── scripts/             # Foundation & Phase 1-6 automated test suites
+│   ├── scripts/             # Automated integration & unit test suites
 │   └── server.js            # Express server entry point
 ├── frontend/
+│   ├── assets/fonts/        # Menbere Ethiopic font assets
 │   ├── src/
 │   │   ├── api/             # API clients & network adapters
-│   │   ├── context/         # AuthContext, ChildContext
+│   │   ├── context/         # AuthContext, ChildContext, LanguageContext
+│   │   ├── i18n/            # English & Amharic dictionaries + formatting helpers
+│   │   ├── landing/         # Public Landing, Pricing & Application Status
+│   │   ├── caregiver/       # Staff Terminal web workspace
 │   │   ├── navigation/      # React Navigation stacks & bottom tabs
-│   │   ├── portal/          # Web Portals (SaaS Landing, Daycare Admin, Super Admin)
+│   │   ├── portal/          # Daycare Admin, Staff & Super Admin web portals
 │   │   │   ├── portal.css   # UI/UX Pro Max Portal Design System
-│   │   │   ├── saas.css     # SaaS Landing Page styles
+│   │   │   ├── saas.css     # SaaS Landing & Operator styles
 │   │   │   ├── ui.web.tsx   # Reusable UI component library (Tables, Modals, Badges)
 │   │   │   └── pages.web.tsx# Administrative management pages
-│   │   └── screens/         # Mobile screens (Home, Feed, Chat, AI, Store, Profile)
+│   │   └── screens/         # Mobile screens (Home, Reports, Chat, AI, Store, Profile)
 │   ├── App.tsx              # Application entry point
 │   └── app.json             # Expo configuration
 ├── screenshots/             # Live system dashboards, portals & mobile screenshots

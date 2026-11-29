@@ -13,12 +13,13 @@ Coverage:
 - Unread messages, announcements and urgent alerts, daily reports, health/incident records, check-ins and pickups.
 - Care fee invoices and receipts; shop order/payment status changes, with Plus access checked at delivery.
 - Existing Plus billing reminders, subscription renewal reminders and subscription payment recovery use the same transport. Billing reminders retain their separate parent opt-in.
+- Bilingual delivery (`en` | `am`): email templates in `src/i18n/messages.js` follow the user's or platform account's `preferred_language` (or `Accept-Language` for unauthenticated payment recovery), with plain, everyday Amharic phrasing matching English templates key-for-key.
 
 Routine daycare event emails require a verified address, active account/daycare, current guardian/audience access and enabled notification preferences. Staff use Email settings in their workspace. Parents use Security & Password in the app. Turning off daycare email also suppresses opted-in billing reminders; security and account recovery email remain available. Sensitive message and child details are read inside the authenticated app, not copied into routine email.
 
 The current web and updated mobile clients use `/api/email/request-code` and `/api/email/confirm-code`. Existing installed mobile clients can still request and use the older long reset token, now delivered through SMTP. The separate feature-flagged preview authentication module retains its existing local outbox; its new clients can use the shared code endpoints with `account_type: platform` or `daycare`. The shipped web operator portal currently uses legacy user accounts and the default `daycare` account type.
 
-Run `node --require ./scripts/helpers/strict-test-environment.cjs --test scripts/email-delivery.test.cjs`. Tests use generated disposable databases and fake transports; NODE_ENV=test disables the real SMTP transport.
+Run `node --require ./scripts/helpers/strict-test-environment.cjs --test scripts/email-delivery.test.cjs` and `node --test scripts/multilingual-ai-and-notifications.test.cjs`. Tests use generated disposable databases and fake transports; NODE_ENV=test disables the real SMTP transport.
 
 Diagnostics (using the control database role):
 ```sql

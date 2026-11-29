@@ -79,3 +79,20 @@ Acceptance: an administrator can add or edit a shop item using a local picture w
 - [x] Rerun the full TypeScript check after those fixes.
 - [ ] Verify uploaded product pictures on a physical parent device before release.
 - [ ] Deploy the frontend and backend together through the project's normal release process.
+
+## Bilingual English & Amharic Localization — 27 November 2026
+
+- [x] Implement full English (`en`) and natural everyday Amharic (`am`) localization across the Parent Mobile App, Public Landing & Pricing pages, Daycare Admin & Staff Portal, and Platform Super Admin Console, preserving `Menbere` + `Quicksand` typography and strict session isolation (`ankelba_auth_token`, `ankelba_portal_token`, `ankelba_operator_token`).
+- [x] Remove all active Afaan Oromo (`om`) UI strings, dictionary files, backend catalogs, and database constraint allowances (`065_user_preferred_language.js`, `066_remove_oromic_language.js`).
+- [x] Localize backend user-facing notifications and emails (`backend/src/i18n/messages.js`), covering `/api/ai/guide` (`language` parameter & `Accept-Language`), `PATCH /api/auth/language`, push notifications (`push-worker.js`), auth/recovery emails (`auth-codes.js`, `account-recovery`), transactional daycare notices (`email/worker.js`), Plus billing reminders (`billing-automation/worker.js`), and subscription expiry/recovery notices (`subscription-reminders.js`, `subscription-payments.service.js`).
+- [x] Verify localization parity and Oromo exclusion: `cd frontend; npx tsc --noEmit` (0 errors), `frontend/scripts/*.test.cjs` (25/25 passed, including `i18n-completeness.test.cjs` 4/4), and `backend/scripts/multilingual-ai-and-notifications.test.cjs`, `email-delivery.test.cjs`, `plus-billing-automation.test.cjs`, `subscription-reminders.test.cjs`, and `push-notifications.test.cjs` (22/22 passed).
+
+## Sectioned Daily Reports, Meal Photos & Parent Auth Updates — 28 November 2026
+
+- [x] Add `067_report_meal_photos.js` migration (`report_meals.photo_url`) and update `reports.validator.js` and `reports.service.js` to accept and return optional validated photos on each meal (`breakfast`, `morning_snack`, `lunch`, `afternoon_snack`, `dinner`) plus a lightweight `has_photos` indicator on report history summaries.
+- [x] Restructure daily report composition across Web (`CaregiverPages.web.tsx`) and Mobile (`NativeDailyReport.tsx`, `reportDraft.ts`) into three clear sections: **1. Foods & Meals** (Breakfast, Lunch & Afternoon Snack with individual photo uploads), **2. Activities & Play** (with optional activity photo upload), and **3. Care Notes**.
+- [x] Keep Parent summary feeds (`HomeScreen.tsx`, `ReportsScreen.tsx`) uncluttered while updating `FullDailyReportScreen.tsx` to display per-meal and activity photos with a full-screen tap-to-zoom preview modal.
+- [x] Remove the Staff Sign In link from the Parent App welcome screen (`SplashScreen.tsx`), keeping Sign In as the primary button and intro/access as secondary (aligned with `OnboardingScreen.tsx`).
+- [x] Update `getApiBaseUrl()` in `frontend/src/utils/host.ts` so mobile Expo Go automatically resolves Metro's LAN host IP when `EXPO_PUBLIC_API_URL` uses `localhost`, and document dual Backend + `npx expo start` startup in `.agents/rules/dev_servers.md`.
+- [x] Verify report persistence, meal photos, and TypeScript safety: `cd backend; npm run migrate` (applied `067`), `node --test scripts/native-report-flow.test.cjs scripts/phase5-reports-health-metrics.test.cjs` (5/5 passed), and `cd frontend; npx tsc --noEmit` (0 errors).
+- [ ] Perform physical-device Expo Go QA on meal photo uploads and full-screen gallery viewing prior to production deployment.

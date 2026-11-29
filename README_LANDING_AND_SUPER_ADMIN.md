@@ -224,11 +224,11 @@ flowchart LR
 
 | Route | Role / Accessibility | Purpose |
 | :--- | :--- | :--- |
-| `/` | Public | Public landing page, features, mobile showcase |
+| `/` | Public | Bilingual (`en` \| `am`) landing page, features, mobile showcase |
 | `/pricing` | Public | SaaS pricing tiers & daycare registration wizard |
-| `/super-admin` | Platform Operator Only | Cross-tenant governance & subscription management |
-| `/portal` | Daycare Admin & Caregivers | Daily daycare management portal |
-| `/app` | Parents & Guardians | Parent web app / mobile portal redirect |
+| `/super-admin` | Platform Operator Only | Cross-tenant governance, approvals, audit & subscription management |
+| `/admin`, `/staff` | Daycare Admin & Caregivers | Bilingual daycare admin portal (`/admin`) and staff workspace (`/staff`) |
+| `/app` | Parents & Guardians | Parent web app / mobile portal (`SplashScreen` has parent Sign In primary & intro secondary actions; no staff sign-in link) |
 
 ---
 

@@ -11,7 +11,7 @@
 
 ## 1. Network & CORS Configuration
 
-The backend is configured with Cross-Origin Resource Sharing (CORS) for `http://localhost:3000` (or the URL specified in `.env` as `FRONTEND_URL`).
+The backend is configured with Cross-Origin Resource Sharing (CORS) for local Expo development (`http://localhost:8081` and LAN Expo origins in development) as well as the URL specified in `.env` as `FRONTEND_URL`.
 
 ### Critical Client Requirement:
 When using `axios` or native `fetch`, **you MUST enable credentials** so that secure HttpOnly cookies are transmitted back and forth.
@@ -228,3 +228,24 @@ There are three primary roles in Ankelba:
   ```json
   { "error": "Current password incorrect" }
   ```
+
+---
+
+### 5.7 Update Preferred Language (`en` | `am`)
+Persists the authenticated account's preferred interface, push notification, and email language (`en` for English, `am` for plain everyday Amharic). Active Afaan Oromo (`om`) support has been removed from the system.
+
+* **Endpoint:** `PATCH /api/auth/language`
+* **Access:** Authenticated (Daycare users & Platform accounts)
+* **Request Body:**
+  ```json
+  {
+    "preferred_language": "am"
+  }
+  ```
+* **Success Response (`200 OK`):**
+  ```json
+  {
+    "preferred_language": "am"
+  }
+  ```
+* **Header Fallback:** Clients also transmit `Accept-Language: en | am` on API requests so public/AI routes honor the active UI language immediately.

@@ -8,9 +8,10 @@
 ## 1. Domain Enums
 
 ```typescript
-// Authentication & Roles
-export type Role = 'admin' | 'caregiver' | 'parent';
+// Authentication, Localization & Roles
+export type Role = 'super_admin' | 'admin' | 'caregiver' | 'parent';
 export type UserStatus = 'active' | 'inactive';
+export type PreferredLanguage = 'en' | 'am';
 
 // Children & Classroom
 export type Gender = 'male' | 'female';
@@ -19,16 +20,12 @@ export type CareInstructionType = 'allergy' | 'diet' | 'medical' | 'general';
 
 // Attendance & Daily Reports
 export type AttendanceType = 'checkin' | 'checkout';
-export type Mood = 'happy' | 'playful' | 'fussy' | 'tired' | 'calm';
-export type MealType = 'breakfast' | 'lunch' | 'snack';
-export type PortionConsumed = 'all' | 'most' | 'half' | 'little' | 'none';
-export type ActivityType =
-  | 'arts_and_crafts'
-  | 'outdoor_play'
-  | 'reading'
-  | 'nap'
-  | 'sensory'
-  | 'other';
+export type ReportSession = 'midday' | 'end_of_day';
+export type Mood = 'happy' | 'calm' | 'fussy' | 'tired' | 'excited';
+export type MealType = 'breakfast' | 'morning_snack' | 'lunch' | 'afternoon_snack' | 'dinner';
+export type PortionConsumed = 'good' | 'fair' | 'poor' | 'none';
+export type ActivityType = 'learning' | 'play';
+export type ActivityLocation = 'indoor' | 'outdoor' | 'n_a';
 
 // Health & Communication
 export type HealthRecordType = 'illness' | 'injury' | 'observation';
@@ -187,9 +184,9 @@ export interface ReportMeal {
   id?: number;
   report_id?: number;
   meal_type: MealType;
-  food_items: string;
-  portion_consumed: PortionConsumed;
-  notes?: string;
+  description: string;
+  portion?: PortionConsumed;
+  photo_url?: string | null;
 }
 
 export interface ReportActivity {
@@ -197,7 +194,20 @@ export interface ReportActivity {
   report_id?: number;
   activity_type: ActivityType;
   description: string;
-  location?: string;
+  location?: ActivityLocation;
+}
+
+export interface DailyReportSummary {
+  id: number;
+  child_id: number;
+  report_date: string;
+  session?: ReportSession;
+  photo_url?: string | null;
+  has_photos?: boolean;
+  mood?: Mood;
+  sleep_duration_min?: number;
+  submitted_at: string;
+  caregiver_name?: string;
 }
 
 export interface DailyReport {
@@ -207,10 +217,13 @@ export interface DailyReport {
   caregiver_id: number;
   caregiver_name?: string;
   report_date: string;
-  mood: Mood;
-  sleep_duration_min: number;
-  activities_summary?: string;
-  general_notes?: string;
+  session?: ReportSession;
+  photo_url?: string | null;
+  mood?: Mood;
+  sleep_duration_min?: number;
+  sleep_notes?: string;
+  behavior_notes?: string;
+  general_observations?: string;
   submitted_at: string;
   meals: ReportMeal[];
   activities: ReportActivity[];

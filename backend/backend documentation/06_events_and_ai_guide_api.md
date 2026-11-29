@@ -96,11 +96,13 @@ A rule-governed AI assistant providing personalized parenting advice, age-approp
 ### 2.1 Submit Question to AI Guide
 * **Endpoint:** `POST /api/ai/guide`
 * **Access:** `parent` only (Caregivers and unauthenticated requests are blocked with `403 Forbidden` and `401 Unauthorized`).
+* **Language Support (`en` | `am`):** Resolves `body.language` -> `Accept-Language` header -> `user.preferred_language` (defaults to `'en'`; plain everyday Amharic `'am'` supported end-to-end across AI responses, medical safety redirects, and prepared offline suggestions).
 * **Request Body:**
   ```json
   {
     "question": "What sensory learning games can we play at home this weekend?",
-    "child_id": 1 // Optional: Injects child age and classroom group for tailored advice
+    "child_id": 1, // Optional: Injects child age and classroom group for tailored advice
+    "language": "en" // Optional: 'en' | 'am'
   }
   ```
 

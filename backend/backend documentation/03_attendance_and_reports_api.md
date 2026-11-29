@@ -135,52 +135,55 @@ Enables analytics cards on both parent portals and the admin dashboard.
 
 ## 2. Daily Activity Reporting API (`/api/reports`)
 
-Caregivers compose structured daily reports capturing mood, nap sleep, nutrition, and activities. The creation executes inside an ACID database transaction.
+Caregivers and admins compose structured daily reports organized into **Foods & Meals** (Breakfast, Lunch & Afternoon Snack with optional per-meal photo upload), **Activities & Play** (with optional activity photo upload), and **Care Notes**, alongside mood and rest/nap duration. Creation executes inside an ACID database transaction.
 
-### 2.1 Submit Daily Activity Report (Caregiver Only)
+### 2.1 Submit Daily Activity Report (Caregiver & Admin)
 * **Endpoint:** `POST /api/reports/daily`
-* **Access:** `caregiver` only
+* **Access:** `caregiver` (assigned children) or `admin` (daycare children)
 * **Request Body:**
   ```json
   {
     "child_id": 1,
-    "report_date": "2026-09-16",
-    "mood": "happy", // 'happy' | 'playful' | 'fussy' | 'tired' | 'calm'
+    "report_date": "2026-11-28",
+    "session": "end_of_day", // 'midday' | 'end_of_day'
+    "photo_url": "data:image/webp;base64,...", // Optional activity/report image (or https:// URL, <= 2MB)
+    "mood": "happy", // 'happy' | 'calm' | 'fussy' | 'tired' | 'excited'
     "sleep_duration_min": 75,
-    "activities_summary": "Great day! Participated actively in finger painting and building blocks.",
-    "general_notes": "Abebe drank water frequently and enjoyed storytime.",
+    "sleep_notes": "Slept calmly after lunch",
+    "behavior_notes": "Shared toys well with classmates",
+    "general_observations": "Abebe drank water frequently and enjoyed storytime.",
     "meals": [
       {
-        "meal_type": "breakfast", // 'breakfast' | 'lunch' | 'snack'
-        "food_items": "Oatmeal porridge with sliced bananas",
-        "portion_consumed": "all", // 'all' | 'most' | 'half' | 'little' | 'none'
-        "notes": "Finished everything quickly"
+        "meal_type": "breakfast", // 'breakfast' | 'morning_snack' | 'lunch' | 'afternoon_snack' | 'dinner'
+        "description": "Oatmeal porridge with sliced bananas",
+        "portion": "good", // 'good' | 'fair' | 'poor' | 'none'
+        "photo_url": "data:image/webp;base64,..." // Optional meal photo
       },
       {
         "meal_type": "lunch",
-        "food_items": "Steamed vegetables and rice",
-        "portion_consumed": "most"
+        "description": "Steamed vegetables and rice",
+        "portion": "fair",
+        "photo_url": null
+      },
+      {
+        "meal_type": "afternoon_snack",
+        "description": "Fruit slices",
+        "portion": "good",
+        "photo_url": "data:image/webp;base64,..."
       }
     ],
     "activities": [
       {
-        "activity_type": "arts_and_crafts", // 'arts_and_crafts' | 'outdoor_play' | 'reading' | 'nap' | 'sensory' | 'other'
+        "activity_type": "learning", // 'learning' | 'play'
         "description": "Finger painting with blue and yellow colors",
-        "location": "Classroom Activity Corner"
-      },
-      {
-        "activity_type": "outdoor_play",
-        "description": "Sandcastle building in playground",
-        "location": "Playground Sandpit"
+        "location": "indoor" // 'indoor' | 'outdoor' | 'n_a'
       }
     ]
   }
   ```
-* **Success Response (`201 Created`):** Returns the saved report header along with populated `meals` and `activities` arrays.
-* **Error Response (`409 Conflict`):** If a report has already been submitted for this child on this date:
-  ```json
-  { "error": "A daily report for this child on 2026-09-16 already exists" }
-  ```
+* **Validation Rules:** Each meal entry requires either a non-empty `description` or a valid `photo_url` (`https://...` or `data:image/(jpeg|png|webp);base64,...` within 2 MB).
+* **Success Response (`201 Created`):** Returns the saved report header along with populated `meals` (including `photo_url`) and `activities` arrays.
+* **Error Response (`409 Conflict`):** If a report for that child, date, and `session` already exists.
 
 ---
 
@@ -195,27 +198,30 @@ Caregivers compose structured daily reports capturing mood, nap sleep, nutrition
     "child_name": "Abebe Kebede",
     "caregiver_id": 23,
     "caregiver_name": "Tigist Alemu",
-    "report_date": "2026-09-16",
+    "report_date": "2026-11-28",
+    "session": "end_of_day",
+    "photo_url": "data:image/webp;base64,...",
     "mood": "happy",
     "sleep_duration_min": 75,
-    "activities_summary": "Great day! Participated actively...",
-    "general_notes": "Abebe drank water frequently...",
-    "submitted_at": "2026-09-16T15:30:00.000Z",
+    "sleep_notes": "Slept calmly after lunch",
+    "behavior_notes": "Shared toys well with classmates",
+    "general_observations": "Abebe drank water frequently...",
+    "submitted_at": "2026-11-28T15:30:00.000Z",
     "meals": [
       {
         "id": 30,
         "meal_type": "breakfast",
-        "food_items": "Oatmeal porridge with sliced bananas",
-        "portion_consumed": "all",
-        "notes": "Finished everything quickly"
+        "description": "Oatmeal porridge with sliced bananas",
+        "portion": "good",
+        "photo_url": "data:image/webp;base64,..."
       }
     ],
     "activities": [
       {
         "id": 45,
-        "activity_type": "arts_and_crafts",
+        "activity_type": "learning",
         "description": "Finger painting with blue and yellow colors",
-        "location": "Classroom Activity Corner"
+        "location": "indoor"
       }
     ]
   }
@@ -227,7 +233,7 @@ Caregivers compose structured daily reports capturing mood, nap sleep, nutrition
 * **Endpoint:** `GET /api/reports/daily/child/:id`
 * **Access:** `admin`, assigned `caregiver`, linked `parent`
 * **Query Parameters:** `startDate` (`YYYY-MM-DD`), `endDate` (`YYYY-MM-DD`).
-* **Success Response (`200 OK`):** Returns an array of report summary objects ordered by `report_date DESC`.
+* **Success Response (`200 OK`):** Returns `{ data: DailyReportSummary[] }` ordered by `report_date DESC`, including `session`, `photo_url`, `has_photos` (boolean indicating whether report or meal photos are attached), `mood`, `sleep_duration_min`, `submitted_at`, and `caregiver_name`.
 
 ---
 
