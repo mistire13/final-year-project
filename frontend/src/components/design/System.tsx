@@ -1,4 +1,4 @@
-import {usePackageFeatures} from '../../context/PackageFeaturesContext';
+import { usePackageFeatures } from '../../context/PackageFeaturesContext';
 import React, { ReactNode, useState } from "react";
 import { MotionPressable, MotionView, useReducedMotion } from "./Motion";
 import {
@@ -78,14 +78,14 @@ export const Text = ({
   const baseSize = size || (typeof flat.fontSize === "number" ? flat.fontSize : 15);
   const ethiopicAdjusted: TextStyle = isEthiopic
     ? {
-        lineHeight:
-          typeof flat.lineHeight === "number"
-            ? Math.max(flat.lineHeight, Math.round(baseSize * 1.54))
-            : Math.round(baseSize * 1.56),
-        ...(typeof flat.letterSpacing === "number" && flat.letterSpacing < 0
-          ? { letterSpacing: 0 }
-          : {}),
-      }
+      lineHeight:
+        typeof flat.lineHeight === "number"
+          ? Math.max(flat.lineHeight, Math.round(baseSize * 1.54))
+          : Math.round(baseSize * 1.56),
+      ...(typeof flat.letterSpacing === "number" && flat.letterSpacing < 0
+        ? { letterSpacing: 0 }
+        : {}),
+    }
     : {};
 
   return (
@@ -250,12 +250,13 @@ export function IconButton({
 }
 export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
   const navigation = useNavigation<any>();
+  const { dict, locale } = useLanguage();
   const [badgeCount, setBadgeCount] = React.useState(0);
   const mounted = React.useRef(true);
   const fetchBadges = React.useCallback(() => {
     apiClient.get("/notifications").then(({ data }) => {
       if (mounted.current) setBadgeCount(data.total_badges || 0);
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
   useRealtime(event => {
     if (event.type === 'ready' || event.type === 'message.changed' || event.type === 'message.read' ||
@@ -276,27 +277,27 @@ export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
     <View style={s.header}>
       <MotionPressable
         accessibilityRole="button"
-        accessibilityLabel="Ankelba home"
+        accessibilityLabel={`${dict.common.appName} ${dict.tabs.Home}`}
         onPress={() => navigation.navigate("MainTabs", { screen: "Home" })}
         style={s.row}
       >
         <BrandMark size={31} />
         <Text size={25} weight="semibold">
-          Ankelba
+          {dict.common.appName}
         </Text>
       </MotionPressable>
       <View style={[s.row, { gap: 6 }]}>
         {onRefresh && (
           <IconButton
             icon={ArrowsClockwise}
-            label="Refresh content"
+            label={locale === "am" ? "ይዘቱን አድስ" : "Refresh content"}
             onPress={onRefresh}
           />
         )}
         <View style={{ position: "relative" }}>
           <IconButton
             icon={BellSimple}
-            label="Notifications"
+            label={dict.profile.notifications}
             onPress={() => navigation.navigate("Notifications")}
           />
           {badgeCount > 0 && (
@@ -331,7 +332,7 @@ export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
         </View>
         <MotionPressable
           accessibilityRole="button"
-          accessibilityLabel="Your profile"
+          accessibilityLabel={dict.tabs.Profile}
           onPress={() => navigation.navigate("MainTabs", { screen: "Profile" })}
           style={s.brandAvatar}
         >
@@ -375,6 +376,7 @@ export function Page({
   onRefresh?: () => void;
 }) {
   const nav = useNavigation<any>();
+  const { dict, locale } = useLanguage();
   const { width } = useWindowDimensions();
   const compact = width < 360 ? { paddingHorizontal: 16 } : undefined;
   const scrollRef = React.useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -385,7 +387,7 @@ export function Page({
         {back && (
           <IconButton
             icon={ArrowLeft}
-            label="Go back"
+            label={dict.common.back}
             onPress={() => nav.goBack()}
             background="#F1EFEF"
           />
@@ -400,7 +402,7 @@ export function Page({
         {onRefresh && !header && (
           <IconButton
             icon={ArrowsClockwise}
-            label="Refresh content"
+            label={locale === "am" ? "ይዘቱን አድስ" : "Refresh content"}
             onPress={onRefresh}
             background="#F1EFEF"
           />
@@ -787,8 +789,8 @@ export function BottomNavigation({
   const nav = useNavigation<any>();
   const { user } = useAuth();
   const { dict, locale } = useLanguage();
-  const {features}=usePackageFeatures();
-  const visibleItems = (items || tabsForRole(user?.role)).filter(item=>item.name!=="Shop"||features.shop);
+  const { features } = usePackageFeatures();
+  const visibleItems = (items || tabsForRole(user?.role)).filter(item => item.name !== "Shop" || features.shop);
   const tabMap: Record<string, string> = dict.tabs as unknown as Record<string, string>;
   return (
     <SafeAreaView edges={["bottom"]} style={s.tabBar}>
@@ -796,41 +798,41 @@ export function BottomNavigation({
         {visibleItems.map(({ name, Icon, label }: { name: string; Icon: typeof House; label?: string }) => {
           const translatedLabel = tabMap[label || name] || label || name;
           return (
-          <MotionPressable
-            key={name}
-            accessibilityRole="tab"
-            accessibilityLabel={translatedLabel}
-            accessibilityState={{ selected: name === active }}
-            aria-selected={name === active}
-            onPress={() =>
-              onSelect
-                ? onSelect(name)
-                : nav.navigate("MainTabs", { screen: name })
-            }
-            style={s.tab}
-          >
-            <View
-              style={[
-                s.tabInner,
-                active === name && { backgroundColor: "#FFF1D5" },
-              ]}
+            <MotionPressable
+              key={name}
+              accessibilityRole="tab"
+              accessibilityLabel={translatedLabel}
+              accessibilityState={{ selected: name === active }}
+              aria-selected={name === active}
+              onPress={() =>
+                onSelect
+                  ? onSelect(name)
+                  : nav.navigate("MainTabs", { screen: name })
+              }
+              style={s.tab}
             >
-              <Icon
-                size={23}
-                color={active === name ? colors.textPrimary : "#6B7280"}
-                weight={active === name ? "bold" : "regular"}
-              />
-              <Text
-                size={locale === "am" ? 10 : 9}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                weight={active === name ? "bold" : "medium"}
-                color={active === name ? colors.textPrimary : "#6B7280"}
+              <View
+                style={[
+                  s.tabInner,
+                  active === name && { backgroundColor: "#FFF1D5" },
+                ]}
               >
-                {locale === "en" ? translatedLabel.toUpperCase() : translatedLabel}
-              </Text>
-            </View>
-          </MotionPressable>
+                <Icon
+                  size={23}
+                  color={active === name ? colors.textPrimary : "#6B7280"}
+                  weight={active === name ? "bold" : "regular"}
+                />
+                <Text
+                  size={locale === "am" ? 10 : 9}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  weight={active === name ? "bold" : "medium"}
+                  color={active === name ? colors.textPrimary : "#6B7280"}
+                >
+                  {locale === "en" ? translatedLabel.toUpperCase() : translatedLabel}
+                </Text>
+              </View>
+            </MotionPressable>
           );
         })}
       </View>

@@ -20,6 +20,7 @@ import {
 import { useChild } from "../../context/ChildContext";
 import { useDesign } from "../../context/DesignContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { translateApiError } from "../../i18n";
 import { artwork } from "../../theme/assets";
 import { formatMoney } from "./catalog";
 import { placeStoreOrder, getPaymentCapabilities } from "../../api/parentApi";
@@ -59,7 +60,7 @@ function CheckoutScreenContent({ navigation }: any) {
           // default stays pay_at_daycare or user can select
         }
       }
-    }).catch(() => {});
+    }).catch(() => { });
     return () => { active = false; };
   }, []);
 
@@ -67,15 +68,15 @@ function CheckoutScreenContent({ navigation }: any) {
     let active = true;
     getPaymentCapabilities().then(c => {
       if (active) setDemoEnabled(c.demo_enabled);
-    }).catch(() => {});
+    }).catch(() => { });
     return () => { active = false; };
   }, []);
 
   const orderKey = useRef(`order-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const [note, setNote] = useState("");
 
-  const childName = selectedChild?.full_name?.split(" ")[0] || "Child";
-  const groupName = selectedChild?.group_name || "Classroom not assigned";
+  const childName = selectedChild?.full_name?.split(" ")[0] || dict.home.selectedChild;
+  const groupName = selectedChild?.group_name || dict.child.classroom;
 
   const cbeAccount = accounts.find(a => a.provider === 'cbe');
   const telebirrAccount = accounts.find(a => a.provider === 'telebirr');
@@ -86,9 +87,10 @@ function CheckoutScreenContent({ navigation }: any) {
     setPicking(true);
     setErrorMessage("");
     try {
-      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], base64: true });
+      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.75 });
       if (result.canceled) return;
-      const photo = result.assets[0]?.base64;
+      const rawPhoto = result.assets[0]?.base64;
+      const photo = rawPhoto ? rawPhoto.replace(/^data:image\/(?:png|jpe?g);base64,/i, '').replace(/\s+/g, '') : '';
       if (!photo || photo.length > maxScreenshotLength) {
         setErrorMessage(isAm ? "እስከ 4 MB የሚሆን JPEG ወይም PNG ስክሪንሾት ይምረጡ።" : "Choose a JPEG or PNG screenshot up to 4 MB.");
         return;
@@ -103,6 +105,10 @@ function CheckoutScreenContent({ navigation }: any) {
 
   const handlePlaceOrder = async () => {
     if (!cart.length || submitting) return;
+    if (method === 'abyssinia' && !image && otherRef.trim() && !/^\d{5}$/.test(suffix.trim())) {
+      setErrorMessage(isAm ? "ለአቢሲኒያ ባንክ የደረሰኝ መለያ ሲያስገቡ ባለ 5 አሃዝ የሂሳብ መጨረሻ ያስገቡ።" : "Bank of Abyssinia requires the five-digit account suffix when submitting a reference.");
+      return;
+    }
     setSubmitting(true);
     setErrorMessage("");
 
@@ -155,16 +161,24 @@ function CheckoutScreenContent({ navigation }: any) {
               orderId: created.id,
               orderRef: reference,
               totalAmount: Number(created.total),
-              initialError: verifyErr?.response?.data?.message || verifyErr?.message,
+              initialProvider: method as ReceiptProvider,
+              initialError: translateApiError(verifyErr, dict),
             });
             return;
           }
         } else {
-          // Direct to PaymentVerification where the order is ready for screenshot/receipt submission
+          // Prepare the receipt request immediately for the chosen receiving account.
+          try {
+            const reqKey = `receipt_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+            await createReceiptRequest('order', created.id, method as ReceiptProvider, reqKey);
+          } catch {
+            // PaymentVerification's ReceiptPaymentCard recovers or lets the user retry.
+          }
           navigation.replace("PaymentVerification", {
             orderId: created.id,
             orderRef: reference,
             totalAmount: Number(created.total),
+            initialProvider: method as ReceiptProvider,
           });
           return;
         }
@@ -183,6 +197,7 @@ function CheckoutScreenContent({ navigation }: any) {
       }
     } catch (err: any) {
       const msg =
+        err?.response?.data?.error ||
         err?.response?.data?.message ||
         err?.message ||
         (isAm ? "ትዕዛዙን ማስገባት አልተቻለም። የእቃው መኖርን ያረጋግጡ።" : "Could not place order. Please verify item availability.");
@@ -199,38 +214,38 @@ function CheckoutScreenContent({ navigation }: any) {
     account?: DaycareReceivingAccount;
     provider?: ReceiptProvider;
   }> = [
-    {
-      key: "pay_at_daycare",
-      title: isAm ? "በማቆያ ቦታ ይክፈሉ" : "Pay at Daycare",
-      text: isAm ? "ልጅዎን ሲወስዱ በማቆያ ቦታው መቀበያ ክፍል በጥሬ ገንዘብ ይክፈሉ።" : "Pay in cash at the daycare front desk upon collection.",
-    },
-    ...(cbeAccount ? [{
-      key: "cbe",
-      title: isAm ? "የኢትዮጵያ ንግድ ባንክ (CBE)" : "Commercial Bank of Ethiopia (CBE)",
-      text: isAm ? `ሂሳብ ቁጥር፦ ${cbeAccount.account_number} · ${cbeAccount.account_holder}` : `Account: ${cbeAccount.account_number} · ${cbeAccount.account_holder}`,
-      account: cbeAccount,
-      provider: 'cbe' as ReceiptProvider,
-    }] : []),
-    ...(telebirrAccount ? [{
-      key: "telebirr",
-      title: isAm ? "ቴሌብር (Telebirr)" : "Telebirr",
-      text: isAm ? `ስልክ፦ ${telebirrAccount.account_number} · ${telebirrAccount.account_holder}` : `Phone: ${telebirrAccount.account_number} · ${telebirrAccount.account_holder}`,
-      account: telebirrAccount,
-      provider: 'telebirr' as ReceiptProvider,
-    }] : []),
-    ...otherAccounts.map(oa => ({
-      key: oa.provider,
-      title: oa.institution,
-      text: isAm ? `ሂሳብ ቁጥር፦ ${oa.account_number} · ${oa.account_holder}` : `Account: ${oa.account_number} · ${oa.account_holder}`,
-      account: oa,
-      provider: oa.provider as ReceiptProvider,
-    })),
-    ...(demoEnabled ? [{
-      key: "demo",
-      title: isAm ? "የሙከራ ክፍያ" : "Demo payment",
-      text: isAm ? "ለዚህ ማሳያ የተሳካ ክፍያ ያስመስሉ። ምንም ገንዘብ አይተላለፍም።" : "Simulate success for this demo. No money is transferred.",
-    }] : []),
-  ];
+      {
+        key: "pay_at_daycare",
+        title: isAm ? "በማቆያ ቦታ ይክፈሉ" : "Pay at Daycare",
+        text: isAm ? "ልጅዎን ሲወስዱ በማቆያ ቦታው መቀበያ ክፍል በጥሬ ገንዘብ ይክፈሉ።" : "Pay in cash at the daycare front desk upon collection.",
+      },
+      ...(cbeAccount ? [{
+        key: "cbe",
+        title: isAm ? "የኢትዮጵያ ንግድ ባንክ (CBE)" : "Commercial Bank of Ethiopia (CBE)",
+        text: isAm ? `ሂሳብ ቁጥር፦ ${cbeAccount.account_number} · ${cbeAccount.account_holder}` : `Account: ${cbeAccount.account_number} · ${cbeAccount.account_holder}`,
+        account: cbeAccount,
+        provider: 'cbe' as ReceiptProvider,
+      }] : []),
+      ...(telebirrAccount ? [{
+        key: "telebirr",
+        title: isAm ? "ቴሌብር (Telebirr)" : "Telebirr",
+        text: isAm ? `ስልክ፦ ${telebirrAccount.account_number} · ${telebirrAccount.account_holder}` : `Phone: ${telebirrAccount.account_number} · ${telebirrAccount.account_holder}`,
+        account: telebirrAccount,
+        provider: 'telebirr' as ReceiptProvider,
+      }] : []),
+      ...otherAccounts.map(oa => ({
+        key: oa.provider,
+        title: oa.institution,
+        text: isAm ? `ሂሳብ ቁጥር፦ ${oa.account_number} · ${oa.account_holder}` : `Account: ${oa.account_number} · ${oa.account_holder}`,
+        account: oa,
+        provider: oa.provider as ReceiptProvider,
+      })),
+      ...(demoEnabled ? [{
+        key: "demo",
+        title: isAm ? "የሙከራ ክፍያ" : "Demo payment",
+        text: isAm ? "ለዚህ ማሳያ የተሳካ ክፍያ ያስመስሉ። ምንም ገንዘብ አይተላለፍም።" : "Simulate success for this demo. No money is transferred.",
+      }] : []),
+    ];
 
   return (
     <Page
@@ -323,6 +338,7 @@ function CheckoutScreenContent({ navigation }: any) {
             onPress={() => {
               setMethod(p.key);
               setImage(null);
+              setErrorMessage("");
             }}
             style={{
               borderWidth: method === p.key ? 2 : 1,

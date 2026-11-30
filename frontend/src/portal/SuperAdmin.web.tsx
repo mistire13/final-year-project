@@ -947,7 +947,7 @@ export default function SuperAdmin() {
             </strong>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto", marginRight: 16, flexWrap: "wrap" }}>
+          <div className="p-top-actions p-operator-actions">
             <LanguageSwitcher variant="web-pill" />
             <span
               style={{

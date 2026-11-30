@@ -91,6 +91,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
       if (requestGeneration !== generation.current) return;
       if (response.data?.user) {
         setUser(response.data.user);
+        await tokenStorage.setUser(response.data.user);
       }
     } catch (error) {
       if (requestGeneration !== generation.current) return;
@@ -103,11 +104,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   useEffect(() => {
     const initializeAuth = async () => {
       const requestGeneration = generation.current;
+      let hydratedFromCache = false;
       try {
-        const savedToken = await tokenStorage.getToken();
+        const [savedToken, cachedUser] = await Promise.all([
+          tokenStorage.getToken(),
+          tokenStorage.getUser(),
+        ]);
         if (requestGeneration !== generation.current) return;
         if (savedToken) {
           setToken(savedToken);
+          if (cachedUser && cachedUser.role === "parent") {
+            hydratedFromCache = true;
+            void hydrateLocaleIfUnset(cachedUser.preferred_language);
+            setUser(cachedUser);
+            setIsLoading(false);
+          }
           const response = await apiClient.get<{ user: UserProfileMe }>("/auth/me");
           if (requestGeneration !== generation.current) return;
           if (response.data?.user) {
@@ -132,6 +143,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
               setUser(null);
             } else {
               void hydrateLocaleIfUnset((fetchedUser as UserProfileMe).preferred_language);
+              await tokenStorage.setUser(fetchedUser);
               setUser(fetchedUser);
             }
           } else {
@@ -140,14 +152,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
         } else {
           setUser(null);
         }
-      } catch (err) {
+      } catch (err: any) {
         if (requestGeneration !== generation.current) return;
-        console.warn("Auth initialization failed", err);
-        await tokenStorage.clearToken();
-        setToken(null);
-        setUser(null);
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) {
+          await tokenStorage.clearToken();
+          setToken(null);
+          setUser(null);
+        } else {
+          // Transient offline/timeout/server wake-up errors must not wipe saved mobile credentials.
+          console.warn("Auth initialization deferred due to network/server error", err);
+        }
       } finally {
-        if (requestGeneration === generation.current) setIsLoading(false);
+        if (requestGeneration === generation.current && !hydratedFromCache) {
+          setIsLoading(false);
+        }
       }
     };
 
@@ -192,6 +211,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
       }
 
       await tokenStorage.setToken(receivedToken);
+      await tokenStorage.setUser(receivedUser as UserProfileMe);
       if (requestGeneration !== generation.current) return { success: false, error: "Sign-in was cancelled." };
       void hydrateLocaleIfUnset(receivedUser.preferred_language);
       setToken(receivedToken);

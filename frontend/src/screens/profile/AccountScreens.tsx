@@ -372,7 +372,7 @@ export function NotificationsScreen({ navigation }: any) {
                     {item.body}
                   </Text>
                   <Text size={11} color="#6B7280">
-                    {item.author_name || dict.portal.brandSubtitle} · {new Date(item.created_at).toLocaleDateString()}
+                    {item.author_name || dict.portal.brandSubtitle} · {formatLocalizedDate(item.created_at, locale, { includeYear: true })}
                   </Text>
                   <Button
                     title={dict.messages.read}

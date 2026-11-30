@@ -1194,7 +1194,7 @@ export const en = {
       adminEmailLabel: "Director’s sign-in email",
       adminEmailPh: "director@yourdaycare.com",
       adminPasswordLabel: "Create a password",
-      adminPasswordPh: "At least 6 characters",
+      adminPasswordPh: "At least 12 characters",
     },
     submittingBanner: "Submitting your application. Please keep this page open.",
     alreadyApplied: "Your subscription begins after approval. Already applied?",

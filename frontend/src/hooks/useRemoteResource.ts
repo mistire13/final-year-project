@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useRealtime } from "./useRealtime";
+import { DICTIONARIES, getActiveLocale, translateApiError } from "../i18n";
 
 function relevantResource(key: string, resource: string) {
   if (key.startsWith('attendance:')) return resource === 'attendance';
@@ -53,9 +54,13 @@ export function useRemoteResource<T>(
           refreshing: false,
           loaded: previous.key === key && previous.loaded,
           error:
-            typeof error?.response?.data?.message === "string"
-              ? error.response.data.message
-              : "Could not load these records. Check your connection and retry.",
+            typeof error?.response?.data?.error === "string"
+              ? translateApiError(error, DICTIONARIES[getActiveLocale()] || DICTIONARIES.en)
+              : typeof error?.response?.data?.message === "string"
+              ? translateApiError(error, DICTIONARIES[getActiveLocale()] || DICTIONARIES.en)
+              : (getActiveLocale() === "am"
+                  ? "መረጃዎቹን መጫን አልተቻለም። ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።"
+                  : "Could not load these records. Check your connection and retry."),
         }));
     }
   }, [key]);

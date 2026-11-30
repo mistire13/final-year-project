@@ -29,13 +29,13 @@ import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { getChildAttendance, AttendanceRecord } from "../../api/parentApi";
 import { useLanguage } from "../../context/LanguageContext";
-import { formatLocalizedDate, translateRelationship } from "../../i18n";
+import { formatLocalizedDate, formatLocalizedTime, translateRelationship } from "../../i18n";
 
 export function AttendanceHistoryScreen({ navigation, route }: any) {
   const { dict, locale, t } = useLanguage();
-  const { selectedChild:activeChild, childrenList } = useChild();
+  const { selectedChild: activeChild, childrenList } = useChild();
   const childId = route?.params?.childId || activeChild?.id;
-  const selectedChild=childrenList.find(c=>c.id===childId)||(activeChild?.id===childId?activeChild:null);
+  const selectedChild = childrenList.find(c => c.id === childId) || (activeChild?.id === childId ? activeChild : null);
   const childName = selectedChild?.full_name
     ? selectedChild.full_name.split(" ")[0]
     : dict.home.selectedChild;
@@ -79,11 +79,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
   const formatDate = (isoString?: string) =>
     isoString ? formatLocalizedDate(isoString, locale, { includeWeekday: true, includeYear: true }) : "";
 
-  const formatTime = (isoString?: string) => {
-    if (!isoString) return "";
-    const d = new Date(isoString);
-    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  };
+  const formatTime = (isoString?: string) => formatLocalizedTime(isoString, locale);
 
   const getEventBadge = (type: string) => {
     switch (type) {
@@ -162,7 +158,7 @@ export function AttendanceHistoryScreen({ navigation, route }: any) {
       {/* Child Card with Pickup Pass shortcut */}
       <Card tint="#F4F6EE" style={{ marginBottom: 18, padding: 16 }}>
         <View style={s.row}>
-          <Avatar source={selectedChild?.photo_url?{uri:selectedChild.photo_url}:undefined} initials={selectedChild?.full_name?.slice(0,2).toUpperCase()||'CH'} size={54} />
+          <Avatar source={selectedChild?.photo_url ? { uri: selectedChild.photo_url } : undefined} initials={selectedChild?.full_name?.slice(0, 2).toUpperCase() || 'CH'} size={54} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text size={18} weight="semibold" numberOfLines={2}>
               {selectedChild?.full_name || childName}

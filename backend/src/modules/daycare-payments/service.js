@@ -53,7 +53,7 @@ function createDaycarePayments(pool,options={}){
     await c.query('SELECT id FROM daycares WHERE id=$1 FOR UPDATE',[user.daycare_id]);
     for(const code of bankCodes){const a=input.accounts[code];if(!a.enabled)continue;if(a.account_holder.length<2)throw fail('Enter the exact account-holder name.');
       if(code==='telebirr'){const phone=telebirrPhone(a.account_number);if(!phone)throw fail('Enter a complete Ethiopian Telebirr phone number.');a.account_number=phone;}
-      else if(!/^\d{6,30}$/.test(a.account_number))throw fail('Enter the complete bank account number.');}
+      else{const cleanAccount=String(a.account_number||'').replace(/[\s-]/g,'');if(!/^\d{6,30}$/.test(cleanAccount))throw fail('Enter the complete bank account number.');a.account_number=cleanAccount;}}
     const before=(await c.query('SELECT * FROM daycare_payment_settings WHERE daycare_id=$1 FOR UPDATE',[user.daycare_id])).rows[0];
     if((before?.version??0)!==input.version)throw fail('Receiving settings changed. Refresh before saving.',409);
     const saved=(await c.query(`INSERT INTO daycare_payment_settings(daycare_id,accounts,updated_by) VALUES($1,$2,$3) ON CONFLICT(daycare_id) DO UPDATE SET accounts=EXCLUDED.accounts,updated_by=EXCLUDED.updated_by,version=daycare_payment_settings.version+1,updated_at=NOW() RETURNING *`,[user.daycare_id,JSON.stringify(input.accounts),user.id])).rows[0];
@@ -61,7 +61,7 @@ function createDaycarePayments(pool,options={}){
   });}
   async function receivingAccounts(user){await actor(pool,user);const row=(await pool.query('SELECT accounts FROM daycare_payment_settings WHERE daycare_id=$1',[user.daycare_id])).rows[0];return {accounts:bankCodes.filter(code=>row?.accounts?.[code]?.enabled).map(code=>({provider:code,institution:banks[code],account_holder:row.accounts[code].account_holder,account_number:row.accounts[code].account_number}))};}
   async function target(c,row,lock=false){
-    if(row.purpose==='invoice')return (await c.query(`SELECT i.*,c.full_name AS child_name FROM child_invoices i JOIN children c ON c.id=i.child_id AND c.daycare_id=i.daycare_id WHERE i.id=$1 AND i.daycare_id=$2 AND i.parent_id=$3 AND EXISTS(SELECT 1 FROM guardian_links g WHERE g.daycare_id=i.daycare_id AND g.child_id=i.child_id AND g.user_id=$3)${lock?' FOR UPDATE OF i':''}`,[row.invoice_id??row.target_id,row.daycare_id,row.parent_id])).rows[0];
+    if(row.purpose==='invoice')return (await c.query(`SELECT i.*,c.full_name AS child_name FROM child_invoices i JOIN children c ON c.id=i.child_id AND c.daycare_id=i.daycare_id WHERE i.id=$1 AND i.daycare_id=$2 AND EXISTS(SELECT 1 FROM guardian_links g WHERE g.daycare_id=i.daycare_id AND g.child_id=i.child_id AND g.user_id=$3)${lock?' FOR UPDATE OF i':''}`,[row.invoice_id??row.target_id,row.daycare_id,row.parent_id])).rows[0];
     return (await c.query(`SELECT * FROM orders WHERE id=$1 AND daycare_id=$2 AND parent_id=$3${lock?' FOR UPDATE':''}`,[row.order_id??row.target_id,row.daycare_id,row.parent_id])).rows[0];
   }
   async function lockTarget(c,row){await c.query(`SELECT id FROM ${row.purpose==='invoice'?'child_invoices':'orders'} WHERE id=$1 AND daycare_id=$2 FOR UPDATE`,[row.invoice_id??row.order_id,row.daycare_id]);}

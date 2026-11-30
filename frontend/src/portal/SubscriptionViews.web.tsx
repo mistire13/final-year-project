@@ -573,12 +573,12 @@ function PaymentReview() {
   };
   return <Card title={isAm ? 'የክፍያ ግምገማ' : 'Payment review'}>
     <p>{isAm ? 'ከማጽደቅዎ በፊት ክፍያውንና ተቀባይ ሂሳቡን በራስዎ ያረጋግጡ። የክፍያ ግምገማ የዴይኬር ማመልከቻውን አያጸድቅም።' : 'Independently verify the payment and receiving account before approving. Payment review does not approve the daycare application.'}</p>
-    <form className="j-form" onSubmit={e => { e.preventDefault(); setOffset(0); setQuery(search.trim()); }}><label>{isAm ? 'በኢሜይል፣ በደረሰኝ ቁጥር ወይም በክፍያ መለያ ይፈልጉ' : 'Search by email, reference, or payment ID'}<input value={search} maxLength={150} onChange={e => setSearch(e.target.value)} /></label><Button type="submit" disabled={loading}>{dict.common.search}</Button></form>
+    <form className="j-form j-payment-search" onSubmit={e => { e.preventDefault(); setOffset(0); setQuery(search.trim()); }}><label>{isAm ? 'በኢሜይል፣ በደረሰኝ ቁጥር ወይም በክፍያ መለያ ይፈልጉ' : 'Search by email, reference, or payment ID'}<input value={search} maxLength={150} onChange={e => setSearch(e.target.value)} /></label><Button type="submit" disabled={loading}>{dict.common.search}</Button></form>
     <Button variant="secondary" disabled={loading} onClick={() => void load()}>{isAm ? 'ክፍያዎችን አድስ' : 'Refresh payments'}</Button>
     {error && <p role="alert" className="j-error">{error}</p>}{notice && <p role="status">{notice}</p>}{loading ? <p role="status">{isAm ? 'ክፍያዎችን በመጫን ላይ…' : 'Loading payments…'}</p> : !items.length && <p>{isAm ? 'ምንም የክፍያ ሂደት አልተገኘም።' : 'No payment sessions found.'}</p>}
     {items.map(item => {
       const canResolve = (item.status === 'verified' && !item.application_id) || (item.status === 'consumed' && item.application_status === 'rejected');
-      const canRecover = !['consumed', 'rejected', 'resolved'].includes(item.status) && !item.application_id;
+      const canRecover = !['consumed', 'rejected', 'resolved', 'cancelled'].includes(item.status) && !item.application_id;
       return <section className="j-panel" key={item.id}>
         <h3>{item.email} · {translateStatus(item.status, dict)}</h3>
         <p>{item.terms?.name || item.terms?.code} · {item.amount} {item.currency} · {item.provider || (isAm ? 'መንገድ አልተመረጠም' : 'No provider submitted')}</p>

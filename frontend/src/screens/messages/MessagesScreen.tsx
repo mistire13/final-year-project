@@ -17,7 +17,7 @@ import {
 import { artwork } from "../../theme/assets";
 import { useRealtime } from "../../hooks/useRealtime";
 import { useLanguage } from "../../context/LanguageContext";
-import { formatLocalizedDate } from "../../i18n";
+import { formatLocalizedDate, formatLocalizedTime } from "../../i18n";
 import {
   getDirectMessages,
   getAnnouncements,
@@ -90,11 +90,7 @@ export function MessagesScreen({ navigation, route }: any) {
       (event.type === 'resource.changed' && event.resource === 'announcements')) void loadData();
   });
 
-  const formatTime = (iso?: string) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  };
+  const formatTime = (iso?: string) => formatLocalizedTime(iso, locale);
 
   // Build threads from contacts and database messages (F07 fix: dynamically target real daycare staff)
   const threads: ChatThreadSummary[] = [];

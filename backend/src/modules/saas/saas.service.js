@@ -58,8 +58,8 @@ const registerDaycare = async (data) => {
     admin_email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).optional(),
     adminPhone: Joi.string().trim().max(50).allow('').optional(),
     admin_phone: Joi.string().trim().max(50).allow('').optional(),
-    adminPassword: Joi.string().min(4).max(72).optional(),
-    admin_password: Joi.string().min(4).max(72).optional(),
+    adminPassword: require('../../config/password-policy').passwordSchema.optional(),
+    admin_password: require('../../config/password-policy').passwordSchema.optional(),
     requestedPlan: Joi.string().valid('standard', 'premium').optional(),
     requested_plan: Joi.string().valid('standard', 'premium').optional(),
     billingCycle: Joi.string().valid('monthly', 'six_month', 'annual').optional(),
@@ -94,8 +94,8 @@ const registerDaycare = async (data) => {
   if (!adminEmail || !adminEmail.trim()) {
     throw Object.assign(new Error('Administrator email is required.'), { statusCode: 422, status: 422 });
   }
-  if (!adminPassword || adminPassword.length < 4) {
-    throw Object.assign(new Error('Administrator password must be at least 4 characters.'), { statusCode: 422, status: 422 });
+  if (!adminPassword || adminPassword.length < 12) {
+    throw Object.assign(new Error('Administrator password must be at least 12 characters.'), { statusCode: 422, status: 422 });
   }
   if (Buffer.byteLength(adminPassword, 'utf8') > 72) {
     throw Object.assign(new Error('Password must be at most 72 UTF-8 bytes.'), { statusCode: 422, status: 422 });

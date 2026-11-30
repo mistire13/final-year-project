@@ -40,6 +40,7 @@ import { useRealtime } from "../../hooks/useRealtime";
 import { useLanguage } from "../../context/LanguageContext";
 import {
   formatLocalizedDate,
+  formatLocalizedTime,
   translateMealType,
   translateMood,
   translatePortion,
@@ -104,11 +105,7 @@ export function HomeScreen({ navigation }: any) {
   const dismissedHealthNoticesRef = useRef<number[]>([]);
   const healthRecordsListRef = useRef<HealthRecord[]>([]);
 
-  const formatEventTime = (isoString?: string) => {
-    if (!isoString) return "";
-    const d = new Date(isoString);
-    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  };
+  const formatEventTime = (isoString?: string) => formatLocalizedTime(isoString, locale);
 
   const requestRevision = useRef(0);
   const loadDashboardData = useCallback(async () => {

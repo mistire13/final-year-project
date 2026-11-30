@@ -9,6 +9,7 @@ dist/
 web-build/
 expo-env.d.ts
 public/*.apk
+!public/Ankelba-Parent-v1.0.0.apk
 
 # Native
 .kotlin/

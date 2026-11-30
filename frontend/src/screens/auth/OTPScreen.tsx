@@ -56,6 +56,7 @@ export function OTPScreen({ navigation, route }: any) {
       setSuccess(true);
     } catch (err: any) {
       const msg =
+        err?.response?.data?.error ||
         err?.response?.data?.message ||
         err?.message ||
         "Invalid or expired verification code. Request a new code.";
@@ -213,7 +214,7 @@ export function OTPScreen({ navigation, route }: any) {
               try {
                 const { data } = await apiClient.post('/email/request-code', { email: initialEmail, purpose: 'reset' });
                 setRequestId(data.request_id); setToken(''); setResendAt(Date.now() + data.resend_after * 1000);
-              } catch (e: any) { setError(translateApiError(e?.response?.data?.message || dict.errors.serverError, dict)); }
+              } catch (e: any) { setError(translateApiError(e, dict)); }
               finally { setBusy(false); }
             }} />}
 

@@ -377,8 +377,8 @@ export function AttendanceChart({
         ariaLabel={isAm
           ? `በ${days} ቀናት ውስጥ የዕለት መገኘት`
           : `Daily attendance across ${days} days: ${summary.points
-              .map((p) => `${p.day}: ${p.attended} attended, ${p.absent} absent`)
-              .join('; ')}`}
+            .map((p) => `${p.day}: ${p.attended} attended, ${p.absent} absent`)
+            .join('; ')}`}
       />
     </div>
   );
@@ -415,20 +415,20 @@ export function CenterOverviewChart({
   const heading =
     metric === 'growth'
       ? {
-          title: isAm ? 'የማዕከሉ እድገት' : 'Center growth',
-          subtitle: isAm ? `ያለፉት ${days} ቀናት · የተመዘገቡ ልጆች እና የተያያዙ ቤተሰቦች` : `Last ${days} days · Enrolled children & linked families`,
-        }
+        title: isAm ? 'የማዕከሉ እድገት' : 'Center growth',
+        subtitle: isAm ? `ያለፉት ${days} ቀናት · የተመዘገቡ ልጆች እና የተያያዙ ቤተሰቦች` : `Last ${days} days · Enrolled children & linked families`,
+      }
       : metric === 'attendance'
         ? {
-            title: isAm ? 'የመገኘት አዝማሚያዎች' : 'Attendance trends',
-            subtitle: isAm ? `ያለፉት ${days} ቀናት · የዕለት መገኘት እና የቀሩ ልጆች` : `Last ${days} days · Daily check-ins & absences`,
-          }
+          title: isAm ? 'የመገኘት አዝማሚያዎች' : 'Attendance trends',
+          subtitle: isAm ? `ያለፉት ${days} ቀናት · የዕለት መገኘት እና የቀሩ ልጆች` : `Last ${days} days · Daily check-ins & absences`,
+        }
         : {
-            title: isAm ? 'የዕለት እንክብካቤ ሪፖርቶች' : 'Daily care reports',
-            subtitle: isAm
-              ? `ያለፉት ${days} ቀናት · ${reports.totalSubmitted} ሪፖርቶች ተልከዋል (${reports.averageCompletionRate}% አማካይ)`
-              : `Last ${days} days · ${reports.totalSubmitted} reports submitted (${reports.averageCompletionRate}% avg completion)`,
-          };
+          title: isAm ? 'የዕለት እንክብካቤ ሪፖርቶች' : 'Daily care reports',
+          subtitle: isAm
+            ? `ያለፉት ${days} ቀናት · ${reports.totalSubmitted} ሪፖርቶች ተልከዋል (${reports.averageCompletionRate}% አማካይ)`
+            : `Last ${days} days · ${reports.totalSubmitted} reports submitted (${reports.averageCompletionRate}% avg completion)`,
+        };
 
   const growthMax = Math.max(
     4,
@@ -473,17 +473,17 @@ export function CenterOverviewChart({
       },
       ...(showCapacityLine
         ? [
-            {
-              label: isAm ? `አቅም (${growth.capacity})` : `Capacity (${growth.capacity})`,
-              data: growth.points.map(() => growth.capacity as number),
-              borderColor: '#d97706',
-              borderDash: [6, 5],
-              fill: false,
-              pointRadius: 0,
-              pointHoverRadius: 0,
-              borderWidth: 1.5,
-            },
-          ]
+          {
+            label: isAm ? `አቅም (${growth.capacity})` : `Capacity (${growth.capacity})`,
+            data: growth.points.map(() => growth.capacity as number),
+            borderColor: '#d97706',
+            borderDash: [6, 5],
+            fill: false,
+            pointRadius: 0,
+            pointHoverRadius: 0,
+            borderWidth: 1.5,
+          },
+        ]
         : []),
     ],
   };

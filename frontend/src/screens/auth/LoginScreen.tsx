@@ -43,10 +43,7 @@ export function LoginScreen({ navigation, route }: any) {
       setError(locale === "am" ? "እባክዎ የይለፍ ቃልዎን ያስገቡ።" : "Please enter your password.");
       return;
     }
-    if (password.length < 4) {
-      setError(locale === "am" ? "የይለፍ ቃሉ ቢያንስ 4 ፊደል መሆን አለበት።" : "Password must be at least 4 characters.");
-      return;
-    }
+
 
     setBusy(true);
     setError("");
@@ -62,7 +59,11 @@ export function LoginScreen({ navigation, route }: any) {
           try {
             await Linking.openURL(url);
           } catch {
-            setError(`Super Admin Console is web-based. Open ${url} in your browser.`);
+            setError(
+              locale === "am"
+                ? `የዋና አስተዳዳሪ (Super Admin) መቆጣጠሪያ በድር ብራውዘር ላይ ይገኛል። በብራውዘርዎ ${url} ይክፈቱ።`
+                : `Super Admin Console is web-based. Open ${url} in your browser.`,
+            );
           }
         }
         return;
@@ -104,7 +105,7 @@ export function LoginScreen({ navigation, route }: any) {
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back to welcome"
+          accessibilityLabel={dict.common.back}
           onPress={() => navigation.navigate("Splash")}
           style={{
             flexDirection: "row",
@@ -167,7 +168,7 @@ export function LoginScreen({ navigation, route }: any) {
         />
         <IconButton
           icon={visible ? Eye : EyeSlash}
-          label={visible ? "Hide password" : "Show password"}
+          label={visible ? (locale === "am" ? "የይለፍ ቃል ደብቅ" : "Hide password") : (locale === "am" ? "የይለፍ ቃል አሳይ" : "Show password")}
           onPress={() => setVisible(!visible)}
         />
       </View>

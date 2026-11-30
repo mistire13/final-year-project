@@ -3,16 +3,24 @@ import {View} from 'react-native';
 import {launchImageLibraryAsync} from 'expo-image-picker';
 import {Card,Text,Button,Field,Notice} from '../../components/design/System';
 import {useLanguage} from '../../context/LanguageContext';
-import {formatCurrencyETB, getActiveLocale, translateStatus} from '../../i18n';
+import {formatCurrencyETB, getActiveLocale, translateApiError, DICTIONARIES} from '../../i18n';
 import {receivingAccounts,receiptRequests,createReceiptRequest,getReceiptRequest,verifyDaycareReceipt} from '../../api/daycarePayments';
 import {receiptStatusLabel} from '../../types/daycarePayments';
 import type {DaycareReceivingAccount,DaycareReceiptRequest,ReceiptProvider,ReceiptPurpose} from '../../types/daycarePayments';
-const failure=(error:any)=>error?.response?.data?.error||error?.response?.data?.message||'Could not check this payment. Retry the saved request; do not pay again.';
+const failure=(error:any)=>{
+  const locale = getActiveLocale();
+  const dict = DICTIONARIES[locale] || DICTIONARIES.en;
+  const raw = error?.response?.data?.error || error?.response?.data?.message || error?.message;
+  if (typeof raw === 'string' && raw.trim()) return translateApiError(error, dict);
+  return locale === 'am'
+    ? 'ይህን ክፍያ ማረጋገጥ አልተቻለም። የተቀመጠውን ጥያቄ እንደገና ይሞክሩ፤ በድጋሚ አይክፈሉ።'
+    : 'Could not check this payment. Retry the saved request; do not pay again.';
+};
 const requestKey=()=>`receipt_${globalThis.crypto?.randomUUID?.()||`${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
 const amount=(value:string|number)=>formatCurrencyETB(value, getActiveLocale());
 const maxScreenshotLength=Math.ceil((4*1024*1024)/3)*4;
 
-export default function ReceiptPaymentCard({purpose,targetId,onApplied}:{purpose:ReceiptPurpose;targetId:number;onApplied?:()=>void}){
+export default function ReceiptPaymentCard({purpose,targetId,initialProvider,onApplied}:{purpose:ReceiptPurpose;targetId:number;initialProvider?:ReceiptProvider;onApplied?:()=>void}){
   const {dict, locale}=useLanguage();
   const isAm = locale === 'am';
   const [accounts,setAccounts]=useState<DaycareReceivingAccount[]>([]),[provider,setProvider]=useState<ReceiptProvider|null>(null);
@@ -31,12 +39,18 @@ export default function ReceiptPaymentCard({purpose,targetId,onApplied}:{purpose
     try{
       // Recover saved proof even when the daycare has disabled its current accounts.
       const saved=await receiptRequests(purpose,targetId);if(!active.current||generation.current!==current)return;
-      const existing=saved.find(value=>!['rejected','expired','resolved'].includes(value.status))||saved[0];
+      const existing=saved.find(value=>!['rejected','expired','resolved'].includes(value.status))
+        || saved.find(value=>value.status==='expired'&&!!(value.submitted_reference||value.payment_reference||value.reference));
       if(existing){accept(existing);setReference(existing.submitted_reference||existing.payment_reference||existing.reference||'');}
-      else{const options=await receivingAccounts();if(!active.current||generation.current!==current)return;setAccounts(options);setProvider(options[0]?.provider||null);}
+      else{
+        const options=await receivingAccounts();if(!active.current||generation.current!==current)return;
+        setAccounts(options);
+        const preferred = initialProvider && options.some(o => o.provider === initialProvider) ? initialProvider : options[0]?.provider;
+        setProvider(preferred||null);
+      }
     }
     catch(value){if(active.current&&generation.current===current)setError(failure(value));}finally{if(active.current&&generation.current===current)setLoading(false);}
-  },[purpose,targetId,accept]);
+  },[purpose,targetId,initialProvider,accept]);
   useEffect(()=>{active.current=true;generation.current++;working.current=false;key.current=requestKey();applied.current=null;setRequest(null);setReference('');setSuffix('');setImage(null);setPicking(false);setProvider(null);setAccounts([]);setBusy(false);setNotice('');void load();return()=>{active.current=false;generation.current++;};},[load]);
   const action=async(work:()=>Promise<DaycareReceiptRequest>,fromImage=false)=>{
     if(working.current)return;const current=generation.current;working.current=true;setBusy(true);setError('');setNotice('');
@@ -65,9 +79,10 @@ export default function ReceiptPaymentCard({purpose,targetId,onApplied}:{purpose
     setPicking(true);
     setError('');
     try{
-      const result=await launchImageLibraryAsync({mediaTypes:['images'],base64:true});
+      const result=await launchImageLibraryAsync({mediaTypes:['images'],base64:true,quality:0.75});
       if(!active.current||generation.current!==current||result.canceled)return;
-      const photo=result.assets[0]?.base64;
+      const rawPhoto=result.assets[0]?.base64;
+      const photo=rawPhoto?rawPhoto.replace(/^data:image\/(?:png|jpe?g);base64,/i,'').replace(/\s+/g,''):'';
       if(!photo||photo.length>maxScreenshotLength){
         setError(isAm ? 'ከ4 MB ያልበለጠ JPEG ወይም PNG ፎቶ ይምረጡ።' : 'Choose a JPEG or PNG screenshot up to 4 MB.');
         return;
@@ -92,7 +107,7 @@ export default function ReceiptPaymentCard({purpose,targetId,onApplied}:{purpose
         <Button title={busy?dict.checkout.preparingPayment:(isAm?'የክፍያ ዝርዝርና ሂሳብ ቁጥር አሳይ':'Show amount and receiving details')} disabled={busy||!provider} onPress={()=>{if(provider)void action(()=>createReceiptRequest(purpose,targetId,provider,key.current));}}/>
       </>}
     </>:<>
-      <View style={{gap:6,marginVertical:8}}><Text size={26} weight="bold">{amount(request.amount)}</Text><Text weight="semibold">{request.expected.institution}</Text><Text>{dict.checkout.accountHolder}: {request.expected.account_holder}</Text><Text selectable>{dict.checkout.receivingAccount}: {request.expected.account_number}</Text><Text>{receiptStatusLabel(request.status)}</Text></View>
+      <View style={{gap:6,marginVertical:8}}><Text size={26} weight="bold">{amount(request.amount)}</Text><Text weight="semibold">{request.expected.institution}</Text><Text>{dict.checkout.accountHolder}: {request.expected.account_holder}</Text><Text selectable>{dict.checkout.receivingAccount}: {request.expected.account_number}</Text><Text>{receiptStatusLabel(request.status, locale)}</Text></View>
       {request.status==='expired'&&<Notice>{dict.checkout.sessionExpiredBody}</Notice>}
       {!closed&&<>
         <Notice>{dict.checkout.paymentPendingMsg}</Notice>
@@ -121,7 +136,7 @@ export default function ReceiptPaymentCard({purpose,targetId,onApplied}:{purpose
           {request.provider==='abyssinia'&&<Field label={dict.checkout.suffixLabel} value={suffix} onChangeText={setSuffix} keyboardType="number-pad" maxLength={5} editable={!busy&&!picking}/>}
           <Button title={image?(isAm?'ሌላ ፎቶ ምረጥ':'Choose another screenshot'):(isAm?'የደረሰኝ ፎቶ አስገባ':'Upload payment screenshot')} variant="outline" disabled={busy||picking} onPress={()=>void chooseScreenshot()}/>
           {image&&<Text size={13}>{isAm ? 'ፎቶው ዝግጁ ነው፤ አንቀልባ የደረሰኝ ቁጥሩን በራሱ ያነባል።' : 'Screenshot ready. Ankelba reads the receipt reference automatically.'}</Text>}
-          <Button title={busy?dict.checkout.checkingPaymentBtn:dict.checkout.verifyPaymentBtn} disabled={busy||picking||(!image&&!reference.trim())||(request.provider==='abyssinia'&&(!image||!!suffix)&&!/^\d{5}$/.test(suffix))} onPress={()=>void action(()=>verifyDaycareReceipt(request,reference,suffix,image??undefined),!!image)}/>
+          <Button title={busy?dict.checkout.checkingPaymentBtn:dict.checkout.verifyPaymentBtn} disabled={busy||picking||(!image&&!reference.trim())||(request.provider==='abyssinia'&&(!image||!!suffix.trim())&&!/^\d{5}$/.test(suffix.trim()))} onPress={()=>void action(()=>verifyDaycareReceipt(request,reference,suffix,image??undefined),!!image)}/>
         </>}
         <Button title={dict.checkout.refreshStatus} variant="outline" disabled={busy} onPress={()=>void action(()=>getReceiptRequest(request.id))}/>
       </>}

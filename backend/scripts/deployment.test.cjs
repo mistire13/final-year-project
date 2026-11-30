@@ -107,6 +107,15 @@ test('production CORS allows same-origin web assets/API and rejects foreign API 
     req.end();
   });
   const publicHost = 'ankelba.ethiodeploy.app';
+  assert.equal((await send('/readyz', {})).status, 503);
+  const standby = await send('/api/auth/me', {});
+  assert.equal(standby.status, 503);
+  assert.equal(standby.headers['retry-after'], '2');
+  assert.equal((await send('/healthz', {})).status, 200);
+  // The server sets this only after obtaining its database lease.
+  app.locals.instanceReady = true;
+  assert.equal((await send('/readyz', {})).status, 200);
+
 
   const sameOriginFont = await send('/assets/font.ttf', { Host: publicHost, Origin: `https://${publicHost}` });
   assert.equal(sameOriginFont.status, 200);
@@ -122,4 +131,48 @@ test('production CORS allows same-origin web assets/API and rejects foreign API 
 
   const foreignApi = await send('/api/auth/me', { Host: publicHost, Origin: 'https://evil.example.com' });
   assert.equal(foreignApi.status, 403);
+});
+
+test('Android APK download streams with attachment, no-transform, and Range support', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ankelba-apk-'));
+  fs.writeFileSync(path.join(directory, 'index.html'), '<html>apk fixture</html>');
+  fs.writeFileSync(path.join(directory, 'Ankelba-Parent-v1.0.0.apk'), 'PK0304SYNTHETIC_APK_BYTES');
+  const prevUrl = process.env.ANDROID_APK_URL;
+  delete process.env.ANDROID_APK_URL;
+
+  const app = express();
+  app.use(frontendRouter(directory));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    if (prevUrl === undefined) delete process.env.ANDROID_APK_URL;
+    else process.env.ANDROID_APK_URL = prevUrl;
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const infoRes = await fetch(`${base}/app-release.json`);
+  assert.equal(infoRes.status, 200);
+  const info = await infoRes.json();
+  assert.equal(info.available, true);
+  assert.equal(info.sizeBytes, 25);
+
+  const apkRes = await fetch(`${base}/Ankelba-Parent-v1.0.0.apk`);
+  assert.equal(apkRes.status, 200);
+  assert.equal(apkRes.headers.get('content-type'), 'application/vnd.android.package-archive');
+  assert.equal(apkRes.headers.get('content-disposition'), 'attachment; filename="Ankelba-Parent-v1.0.0.apk"');
+  assert.match(apkRes.headers.get('cache-control') || '', /no-transform/);
+  assert.equal(apkRes.headers.get('accept-ranges'), 'bytes');
+  assert.equal(await apkRes.text(), 'PK0304SYNTHETIC_APK_BYTES');
+
+  const rangeRes = await fetch(`${base}/download/apk`, { headers: { Range: 'bytes=0-5' } });
+  assert.equal(rangeRes.status, 206);
+  assert.equal(rangeRes.headers.get('content-range'), 'bytes 0-5/25');
+  assert.equal(await rangeRes.text(), 'PK0304');
+
+  process.env.ANDROID_APK_URL = 'https://cdn.example.com/Ankelba-Parent-v1.0.0.apk';
+  const redirectRes = await fetch(`${base}/Ankelba-Parent-v1.0.0.apk`, { redirect: 'manual' });
+  assert.equal(redirectRes.status, 302);
+  assert.equal(redirectRes.headers.get('location'), 'https://cdn.example.com/Ankelba-Parent-v1.0.0.apk');
 });

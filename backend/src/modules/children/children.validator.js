@@ -1,4 +1,5 @@
 'use strict';
+const { passwordSchema } = require('../../config/password-policy');
 /**
  * src/modules/children/children.validator.js
  * Validation schemas for child profile registration, updates, and guardian linking.
@@ -83,7 +84,7 @@ const enrollFamilySchema = Joi.object({
     email: Joi.string().trim().email({tlds:{allow:false}}).lowercase().when('id', { is: Joi.exist(), then: Joi.optional(), otherwise: Joi.required() }),
     phone: Joi.string().trim().max(50).allow('', null),
     photo_url: require('../users/portrait.schema'),
-    password: Joi.string().min(8).when('id', { is: Joi.exist(), then: Joi.optional(), otherwise: Joi.required() }),
+    password: passwordSchema.when('id', { is: Joi.exist(), then: Joi.optional(), otherwise: Joi.required() }),
     relationship: Joi.string().trim().max(80).default('Parent'),
   }).required(),
   child: Joi.object({

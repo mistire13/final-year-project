@@ -51,3 +51,15 @@ The free tier has limited memory. Receipt OCR can need more memory than ordinary
 The old Render configuration contained embedded secrets. They have been removed from the working configuration; rotate previously published credentials at their original providers. Removing values does not erase Git history.
 
 Reference: https://ethiodeploy.com/docs/deploys and https://ethiodeploy.com/docs/addons
+
+## Single-instance operation and readiness
+
+Configure exactly **one replica**. Production acquires a PostgreSQL session advisory lock before enabling API requests, realtime connections, or background workers. A second container waits up to three minutes, then exits if the first remains active. Loss of the dedicated database connection stops the active process. Keep direct PostgreSQL connections (no transaction-pooling proxy) so the session lock remains attached to the application.
+
+`/healthz` remains the liveness endpoint during rolling deployment. `/readyz` returns 200 only after activation; standby API requests return 503 with Retry-After. Brief API unavailability is possible while the platform replaces the old container. This guard does not provide multi-instance support or durable realtime delivery.
+
+Payments continue through receipt verification; online checkout is intentionally unavailable. Visitors can cancel an unpaid pending payment session after acknowledging they have not paid. Submitted receipts and verified payments require review and cannot be cancelled this way.
+
+New account and password-reset flows require at least 12 characters and no more than 72 UTF-8 bytes. Existing passwords can still be used to sign in. The alternative session/CSRF authentication module remains disabled; no migration to it is included.
+
+Frontend checks: `npm --prefix frontend test` includes payment cancellation eligibility, i18n, image handling, and scanner behavior. These are unit tests, not a complete browser end-to-end suite. The payment-review layout was also checked manually at desktop and phone widths in English and Amharic.

@@ -66,6 +66,7 @@ export const portalApi = {
   async createPaymentIntent(body: unknown) { return (await portalClient.post('/saas/payment-intents',body)).data; },
   async verifyPaymentIntent(id: number | string, body: unknown) { return (await portalClient.post(`/saas/payment-intents/${id}/verify`,body,{timeout:90000})).data; },
   async paymentIntentStatus(id: number | string, token: string) { return (await portalClient.post(`/saas/payment-intents/${id}/status`,{token})).data; },
+  async cancelPaymentIntent(id: string, token: string) { return (await portalClient.post(`/saas/payment-intents/${id}/cancel`,{token,acknowledge_unpaid:true})).data; },
   async extractReceiptReference(id: number | string, token: string, file: File) { return (await portalClient.post(`/saas/payment-intents/${id}/ocr`,file,{headers:{'Content-Type':file.type,'x-payment-token':token},timeout:90000})).data; },
   async createRenewalIntent(provider:'telebirr'|'cbe'|'abyssinia') { return (await portalClient.post('/saas/subscription/payment-intents',{provider})).data; },
   async resumeRenewalIntent(id: number | string, token: string) { return (await portalClient.post(`/saas/subscription/payment-intents/${id}/resume`,{token})).data; },

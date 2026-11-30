@@ -9,7 +9,7 @@ let lastPingTime = 0;
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 
 function resolveHealthUrl(): string {
-  const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'https://ankelba-api.onrender.com/api';
+  const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'https://ankelba.ethiodeploy.app/api';
   return apiUrl.replace(/\/api\/?$/, '') + '/health';
 }
 

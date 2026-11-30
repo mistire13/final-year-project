@@ -26,6 +26,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useRealtime } from "../../hooks/useRealtime";
 import { sendTyping } from "../../services/realtime";
 import { useLanguage } from "../../context/LanguageContext";
+import { formatLocalizedTime } from "../../i18n";
 
 export function CaregiverChatScreen({ navigation, route }: any) {
   const { dict, locale } = useLanguage();
@@ -34,7 +35,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
   const validRecipient = Number.isSafeInteger(recipientId) && recipientId > 0;
   const [recipientRole,setRecipientRole]=useState<string | undefined>(route.params?.recipientRole);
   const isOffice = recipientRole === "admin";
-  const recipientName: string = route.params?.recipientName || "Daycare staff";
+  const recipientName: string = route.params?.recipientName || dict.tabs.Staff;
 
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<DirectMessage[]>([]);
@@ -157,11 +158,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
     }
   };
 
-  const formatMessageTime = (isoString?: string) => {
-    if (!isoString) return "";
-    const date = new Date(isoString);
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  };
+  const formatMessageTime = (isoString?: string) => formatLocalizedTime(isoString, locale);
 
   return (
     <Page
@@ -172,7 +169,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
         <View style={[s.row, { paddingVertical: 14, paddingHorizontal: 16, gap: 10 }]}>
           <IconButton
             icon={ArrowLeft}
-            label="Go back"
+            label={dict.common.back}
             onPress={() => navigation.goBack()}
           />
           <Avatar
@@ -198,7 +195,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
           </View>
           <IconButton
             icon={ArrowsClockwise}
-            label="Refresh messages"
+            label={dict.common.retry}
             onPress={() => {
               setRefreshing(true);
               void loadMessages().finally(() => setRefreshing(false));
@@ -242,7 +239,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Send message"
+              accessibilityLabel={locale === "am" ? "መልእክት ላክ" : "Send message"}
               disabled={!input.trim() || sending}
               onPress={handleSend}
               style={{

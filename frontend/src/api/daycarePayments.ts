@@ -11,8 +11,9 @@ export async function verifyDaycareReceipt(
   image?: string,
 ): Promise<DaycareReceiptRequest> {
   const proof = image ? { image } : { reference: reference.trim() };
-  const accountSuffix = request.provider === 'abyssinia' && (suffix.trim() || !image)
-    ? { suffix: suffix.trim() }
+  const cleanSuffix = suffix.trim();
+  const accountSuffix = request.provider === 'abyssinia' && cleanSuffix
+    ? { suffix: cleanSuffix }
     : {};
   const { data } = await apiClient.post(
     `/daycare-payments/requests/${encodeURIComponent(request.id)}/verify`,

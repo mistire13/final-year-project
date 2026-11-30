@@ -18,7 +18,7 @@ import { artwork } from "../../theme/assets";
 import { requestPickupGuardian } from "../../api/parentApi";
 import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";
-import { translateRelationship } from "../../i18n";
+import { translateApiError, translateRelationship } from "../../i18n";
 import { contactError } from "../../utils/contact";
 
 export function AddGuardianScreen({ navigation }: any) {
@@ -43,7 +43,7 @@ export function AddGuardianScreen({ navigation }: any) {
     try {
       await requestPickupGuardian(selectedChild.id, {name:name.trim(),phone:phone.trim(),email:email.trim(),relationship:relation,request_key:requestKey.current});
       setSent(true);
-    } catch (err: any) { setError(err?.response?.data?.message || err.message || (locale === "am" ? "ጥያቄውን መላክ አልተቻለም፤ እባክዎ ደግመው ይሞክሩ።" : "Request could not be sent. Please try again.")); }
+    } catch (err: any) { setError(translateApiError(err, dict) || (locale === "am" ? "ጥያቄውን መላክ አልተቻለም፤ እባክዎ ደግመው ይሞክሩ።" : "Request could not be sent. Please try again.")); }
     finally { setSaving(false); }
   };
   return (

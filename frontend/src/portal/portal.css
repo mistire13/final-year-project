@@ -2814,3 +2814,19 @@ html.lang-am .ankelba-portal .p-stat b {
 .ankelba-portal .email-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .ankelba-portal.email-access p, .ankelba-portal .email-verification-form { overflow-wrap: anywhere; }
 .ankelba-portal .email-verification-form { margin-top: 16px; max-width: 520px; }
+
+/* Headers grow with translated labels and browser zoom instead of clipping. */
+.ankelba-portal .p-topbar { height: auto; min-height: 72px; padding-block: 12px; flex-wrap: wrap; }
+.ankelba-portal .p-breadcrumb { flex: 1 1 280px; min-width: 0; flex-wrap: wrap; line-height: 1.5; overflow-wrap: anywhere; }
+.ankelba-portal .p-top-actions { flex-wrap: wrap; row-gap: 12px; }
+.ankelba-portal .p-operator-actions { flex: 1 1 380px; justify-content: flex-end; margin-left: auto; gap: 12px; }
+.ankelba-portal .p-operator-actions > * { max-width: 100%; }
+.ankelba-portal .journey { display: grid; gap: 20px; min-width: 0; }
+.ankelba-portal .journey .j-actions { row-gap: 12px; }
+.ankelba-portal .j-payment-search { grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-bottom: 16px; }
+.ankelba-portal .journey :is(input, select, textarea, label, .j-panel) { min-width: 0; max-width: 100%; }
+.ankelba-portal .journey .j-panel { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .ankelba-portal .p-operator-actions { flex-basis: 100%; justify-content: flex-start; }
+  .ankelba-portal .j-payment-search { grid-template-columns: minmax(0, 1fr); }
+}

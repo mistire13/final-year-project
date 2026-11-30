@@ -5,10 +5,20 @@ const MAX_IMAGE_BYTES=4*1024*1024;
 const MAX_IMAGE_BASE64=Math.ceil(MAX_IMAGE_BYTES/3)*4;
 
 function readReceiptImage(value) {
-  const bytes=Buffer.from(value,'base64');
-  if(bytes.length>MAX_IMAGE_BYTES||bytes.toString('base64')!==value)return null;
-  if(bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')))return {bytes,type:'image/png'};
-  if(bytes.subarray(0,3).equals(Buffer.from('ffd8ff','hex')))return {bytes,type:'image/jpeg'};
+  if (typeof value !== 'string') return null;
+  const stripped = value
+    .trim()
+    .replace(/^data:image\/(?:png|jpe?g);base64,/i, '')
+    .replace(/\s+/g, '');
+  if (!stripped || stripped.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(stripped)) {
+    return null;
+  }
+  const padLength = (4 - (stripped.length % 4)) % 4;
+  const padded = stripped + '='.repeat(padLength);
+  const bytes = Buffer.from(padded, 'base64');
+  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES || bytes.toString('base64') !== padded) return null;
+  if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return { bytes, type: 'image/png' };
+  if (bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return { bytes, type: 'image/jpeg' };
   return null;
 }
 
@@ -33,9 +43,11 @@ function extractedReceipt(proof, provider, suppliedSuffix) {
 
 function telebirrDate(value) {
   if(typeof value!=='string')return value;
-  const parts=/^(\d{2})-(\d{2})-(\d{4}) (\d{2}:\d{2}:\d{2})$/.exec(value.trim());
+  const trimmed=value.trim();
+  const parts=/^(\d{2})[-/](\d{2})[-/](\d{4})(?:\s+(\d{2}:\d{2}(?::\d{2})?))?$/.exec(trimmed);
   if(!parts)return value;
-  const [,day,month,year,time]=parts;
+  const [,day,month,year,rawTime]=parts;
+  const time=rawTime?(rawTime.length===5?`${rawTime}:00`:rawTime):'00:00:00';
   const local=`${year}-${month}-${day}T${time}`;
   const timestamp=Date.parse(local+'+03:00');
   return Number.isFinite(timestamp)&&new Date(timestamp+10800000).toISOString().startsWith(local)
@@ -65,7 +77,9 @@ function providerReceipt(result, provider) {
       normalized.settledAmount=settled[1].replaceAll(',','');
       normalized.currency=data.currency??data.currencyCode??'ETB';
     }
-    if(data.paymentDate!=null)normalized.paymentDate=telebirrDate(data.paymentDate);
+  }
+  for(const key of ['paymentDate','transactionDate','paidAt','date','timestamp','dateTime']){
+    if(normalized[key]!=null)normalized[key]=telebirrDate(normalized[key]);
   }
   const currency=normalized.currency??normalized.currencyCode;
   if(typeof currency==='string'&&/^(etb|birr)$/i.test(currency.trim()))normalized.currency='ETB';

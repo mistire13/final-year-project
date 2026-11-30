@@ -24,6 +24,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { contactError } from "../../utils/contact";
 import { updateMyProfile } from "../../api/parentApi";
+import { translateApiError } from "../../i18n";
 
 export function ParentProfileScreen({ navigation }: any) {
   const { user, refreshUser } = useAuth();
@@ -41,7 +42,7 @@ export function ParentProfileScreen({ navigation }: any) {
   const [success, setSuccess] = useState(false);
   const [message, setMessage] = useState("");
 
-  useEffect(()=>{apiClient.get('/notifications/preferences').then(({data})=>{setCuisine(data.food?.cuisine||'');setHouseholdDiet(data.food?.diet||'');setAiConsent(data.food?.ai_consent??false);}).catch(()=>setMessage('Food preferences could not be loaded. Please reconnect before editing.'));},[]);
+  useEffect(()=>{apiClient.get('/notifications/preferences').then(({data})=>{setCuisine(data.food?.cuisine||'');setHouseholdDiet(data.food?.diet||'');setAiConsent(data.food?.ai_consent??false);}).catch(()=>setMessage(locale === "am" ? "የምግብ ምርጫዎችን መጫን አልተቻለም። ከማስተካከልዎ በፊት ግንኙነትዎን ያረጋግጡ።" : "Food preferences could not be loaded. Please reconnect before editing."));},[locale]);
   const handleSave = async () => {
     const valErr = contactError(name, phone, email, true);
     if (valErr) {
@@ -63,11 +64,11 @@ export function ParentProfileScreen({ navigation }: any) {
       });
       await refreshUser();
       setSuccess(true);
-      setMessage("Your profile and food preferences have been saved successfully.");
+      setMessage(locale === "am" ? "መገለጫዎ እና የምግብ ምርጫዎችዎ በተሳካ ሁኔታ ተቀምጠዋል።" : "Your profile and food preferences have been saved successfully.");
     } catch (err: any) {
       setSuccess(false);
-      const msg = err?.response?.data?.error || err?.message || "Could not update profile. Please try again.";
-      setMessage(msg);
+      const msg = err?.response?.data?.error || err?.response?.data?.message || err?.message;
+      setMessage(msg ? translateApiError(err, dict) : (locale === "am" ? "መገለጫዎን ማዘመን አልተቻለም። እባክዎ እንደገና ይሞክሩ።" : "Could not update profile. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -92,16 +93,16 @@ export function ParentProfileScreen({ navigation }: any) {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-        setMessage("Your account and child data has been exported successfully.");
+        setMessage(locale === "am" ? "የእርስዎ እና የልጅዎ መረጃ በተሳካ ሁኔታ ወርዷል።" : "Your account and child data has been exported successfully.");
         setSuccess(true);
       } else {
         await Share.share({
-          title: "Ankelba Data Export",
+          title: locale === "am" ? "የአንቀልባ መረጃ" : "Ankelba Data Export",
           message: jsonStr,
         });
       }
     } catch {
-      setMessage("Could not export data. Please try again.");
+      setMessage(locale === "am" ? "መረጃውን ማውረድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።" : "Could not export data. Please try again.");
     }
   };
 

@@ -2,7 +2,7 @@ import { NativeModules, Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 // Default production backend host
-const FALLBACK_HOST = 'ankelba-api.onrender.com';
+const PRODUCTION_ORIGIN = 'https://ankelba.ethiodeploy.app';
 
 /**
  * Resolves the host IP or domain of the dev server / host machine.
@@ -82,6 +82,9 @@ export const getApiBaseUrl = (): string => {
     return envUrl;
   }
   const host = getDevServerHost();
+  if ((host === 'localhost' || host === '127.0.0.1') && typeof __DEV__ !== 'undefined' && !__DEV__) {
+    return `${PRODUCTION_ORIGIN}/api`;
+  }
   return `http://${host}:5000/api`;
 };
 
@@ -93,6 +96,13 @@ export const getWebPortalUrl = (path: string): string => {
   if (Platform.OS === 'web') {
     return cleanPath;
   }
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (envUrl && /^https?:\/\//i.test(envUrl)) {
+    return `${envUrl.replace(/\/api\/?$/, '').replace(/\/+$/, '')}${cleanPath}`;
+  }
   const host = getDevServerHost();
+  if ((host === 'localhost' || host === '127.0.0.1') && typeof __DEV__ !== 'undefined' && !__DEV__) {
+    return `${PRODUCTION_ORIGIN}${cleanPath}`;
+  }
   return `http://${host}:8081${cleanPath}`;
 };

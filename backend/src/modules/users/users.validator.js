@@ -13,7 +13,7 @@ const qualificationsSchema = Joi.alternatives().try(
 const createUserSchema = Joi.object({
   name:     Joi.string().trim().max(150).required(),
   email:    Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(255).required(),
-  password: Joi.string().min(8).max(128).required(),
+  password: require('../../config/password-policy').passwordSchema.required(),
   role:     Joi.string().valid('caregiver', 'parent').required(),
   phone:    Joi.string().trim().max(50).allow('', null),
   photo_url: require('./portrait.schema'),

@@ -74,7 +74,7 @@ export type RootStackParamList = {
   DaycareStore: undefined;
   ShoppingCart: undefined;
   Checkout: undefined;
-  PaymentVerification: { orderId?: number; orderRef?: string; totalAmount?: number } | undefined;
+  PaymentVerification: { orderId?: number; orderRef?: string; totalAmount?: number; initialError?: string; initialProvider?: 'cbe' | 'abyssinia' | 'telebirr' } | undefined;
   OrderConfirmation: { orderRef?: string; totalAmount?: number; paymentVerified?: boolean } | undefined;
   EventDetail: { eventId?: number } | undefined;
   Orders: undefined;

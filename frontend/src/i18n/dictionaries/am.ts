@@ -1196,7 +1196,7 @@ export const am: TranslationDictionary = {
       adminEmailLabel: "የኃላፊው መግቢያ ኢሜይል",
       adminEmailPh: "director@yourdaycare.com",
       adminPasswordLabel: "የይለፍ ቃል ይፍጠሩ",
-      adminPasswordPh: "ቢያንስ 6 ፊደላት/ቁጥሮች",
+      adminPasswordPh: "ቢያንስ 12 ፊደላት/ቁጥሮች",
     },
     submittingBanner: "ማመልከቻዎ እየተላከ ነው፤ እባክዎ ገጹን አይዝጉት።",
     alreadyApplied: "አባልነትዎ ማመልከቻው ከጸደቀ በኋላ ይጀምራል። ቀድመው አመልክተዋል?",

@@ -620,8 +620,8 @@ export default function Portal() {
           )
         )
           throw Error(isAm ? "ይህ ኢሜይል ቀድሞ ተመዝግቧል።" : "This email is already registered.");
-        if (!preview && !row.id && String(values.password || "").length < 8)
-          throw Error(isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር ያለው ጊዜያዊ የይለፍ ቃል ይጠቀሙ።" : "Use a temporary password of at least 8 characters.");
+        if (!preview && !row.id && String(values.password || "").length < 12)
+          throw Error(isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር ያለው ጊዜያዊ የይለፍ ቃል ይጠቀሙ።" : "Use a temporary password of at least 12 characters.");
         const body: any = {
           name: values.name.trim(),
           email: values.email.trim().toLowerCase(),
@@ -669,8 +669,8 @@ export default function Portal() {
           throw Error(isAm ? "የልጁ ስም እና የተወለደበት ቀን ያስፈልጋል።" : "Child name and birth date are required.");
         if (values.child_dob > today())
           throw Error(dict.portal.pages.dobInFutureError);
-        if (!preview && String(values.parent_password || "").length < 8)
-          throw Error(isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር ያለው የወላጅ መተግበሪያ የይለፍ ቃል ያዘጋጁ።" : "Set a parent app password of at least 8 characters.");
+        if (!preview && String(values.parent_password || "").length < 12)
+          throw Error(isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር ያለው የወላጅ መተግበሪያ የይለፍ ቃል ያዘጋጁ።" : "Set a parent app password of at least 12 characters.");
 
         let assignedGroupId = num(values.child_group_id);
         if (values.new_group_name?.trim()) {
@@ -1818,7 +1818,7 @@ function PortalModal({
       fields.push(
         field("password", isAm ? "ጊዜያዊ የይለፍ ቃል" : "Temporary account password", "password", true, {
           wide: true,
-          hint: isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር። ለአስተማሪው በጥንቃቄ ያጋሩ።" : "At least 8 characters. Share securely with the caregiver.",
+          hint: isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር። ለአስተማሪው በጥንቃቄ ያጋሩ።" : "At least 12 characters. Share securely with the caregiver.",
         }),
       );
   } else if (kind === "user") {
@@ -1833,7 +1833,7 @@ function PortalModal({
       fields.push(
         field("password", isAm ? "ጊዜያዊ የይለፍ ቃል" : "Temporary password", "password", true, {
           wide: true,
-          hint: isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር። ለባለቤቱ በጥንቃቄ ይስጡ።" : "At least 8 characters. Share securely with the account owner.",
+          hint: isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር። ለባለቤቱ በጥንቃቄ ይስጡ።" : "At least 12 characters. Share securely with the account owner.",
         }),
       );
   } else if (kind === "child") {
@@ -2545,8 +2545,8 @@ function FamilyEnrollmentModal({
                 <PasswordInput
                   type="password"
                   required={!preview}
-                  minLength={8}
-                  placeholder={isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር (ለምሳሌ Welcome123!)" : "At least 8 characters (e.g., Welcome123!)"}
+                  minLength={12}
+                  placeholder={isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር (ለምሳሌ Welcome2026!)" : "At least 12 characters (e.g., Welcome2026!)"}
                   value={formData.parent_password}
                   name="parent_password"
                   onInput={(e) => handleChange("parent_password", e.currentTarget.value)}

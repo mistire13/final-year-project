@@ -4,8 +4,10 @@ import { Platform } from 'react-native';
 
 import { getApiBaseUrl } from '../utils/host';
 import { getActiveLocale } from '../i18n';
+import type { UserProfileMe } from '../types';
 
 const TOKEN_KEY = 'ankelba_auth_token';
+const USER_KEY = 'ankelba_auth_user';
 const sessionExpiredListeners = new Set<() => void>();
 export function onSessionExpired(listener: () => void): () => void {
   sessionExpiredListeners.add(listener);
@@ -14,11 +16,23 @@ export function onSessionExpired(listener: () => void): () => void {
 
 export const apiClient = axios.create({
   baseURL: getApiBaseUrl(),
-  timeout: 15000,
+  timeout: 25000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+function compactUserSnapshot(user: UserProfileMe): UserProfileMe {
+  return {
+    ...user,
+    linked_children: Array.isArray(user.linked_children)
+      ? user.linked_children.map((child) => ({
+          ...child,
+          photo_url: typeof child.photo_url === 'string' && child.photo_url.startsWith('data:') ? undefined : child.photo_url,
+        }))
+      : user.linked_children,
+  };
+}
 
 // Secure Token Management
 export const tokenStorage = {
@@ -45,12 +59,40 @@ export const tokenStorage = {
     }
   },
 
+  async getUser(): Promise<UserProfileMe | null> {
+    try {
+      const raw = Platform.OS === 'web'
+        ? localStorage.getItem(USER_KEY)
+        : await SecureStore.getItemAsync(USER_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && typeof parsed.id === 'number' ? parsed as UserProfileMe : null;
+    } catch {
+      return null;
+    }
+  },
+
+  async setUser(user: UserProfileMe): Promise<void> {
+    try {
+      const serialized = JSON.stringify(compactUserSnapshot(user));
+      if (Platform.OS === 'web') {
+        localStorage.setItem(USER_KEY, serialized);
+      } else {
+        await SecureStore.setItemAsync(USER_KEY, serialized);
+      }
+    } catch {
+      // Cache persistence is best-effort; tokenStorage remains authoritative.
+    }
+  },
+
   async clearToken(): Promise<void> {
     try {
       if (Platform.OS === 'web') {
         localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
       } else {
         await SecureStore.deleteItemAsync(TOKEN_KEY);
+        await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
       }
     } catch (e) {
       console.error('Failed to clear auth token', e);

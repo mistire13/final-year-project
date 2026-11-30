@@ -142,4 +142,7 @@ test('i18n helpers localize statuses, ETB currency, dates, and API errors for en
 
   assert.equal(i18n.translateStatus('present', am), am.common.status.present);
   assert.equal(i18n.translateApiError({ response: { status: 401 } }, am), am.errors.unauthorized);
+  assert.equal(i18n.translateApiError({ response: { status: 400, data: { error: 'Invalid credentials' } } }, am), am.errors.invalidCredentials);
+  assert.match(i18n.formatLocalizedTime('2026-11-29T09:15:00', 'am'), /(ጠዋት|ከሰዓት)/);
+  assert.match(i18n.formatLocalizedTime('2026-11-29T09:15:00', 'en'), /(AM|PM)/);
 });

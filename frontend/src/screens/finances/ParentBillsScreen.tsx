@@ -20,7 +20,7 @@ import {paymentProvenanceLabel} from '../../types/daycarePayments';
 import {invoiceIsOverdue} from '../../utils/billingDates';
 import {useRemoteResource} from '../../hooks/useRemoteResource';
 import { useLanguage } from "../../context/LanguageContext";
-import { translateStatus } from "../../i18n";
+import { formatLocalizedDate, translateStatus } from "../../i18n";
 
 export function ParentBillsScreen({ navigation }: any) {
   const { dict, locale } = useLanguage();
@@ -335,13 +335,13 @@ export function ParentBillsScreen({ navigation }: any) {
 
                   <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
                     <Text size={12} color="#777">{isAm ? "የተከፈለበት ቀን፦" : "Payment Date:"}</Text>
-                    <Text size={12}>{new Date(selectedReceipt.receipt.verified_at).toLocaleDateString()}</Text>
+                    <Text size={12}>{formatLocalizedDate(selectedReceipt.receipt.verified_at, locale, { includeYear: true })}</Text>
                   </View>
 
                   <View style={[s.between, { flexWrap: "wrap", marginBottom: 6 }]}>
                     <Text size={12} color="#777">{isAm ? "የክፍያ መንገድ፦" : "Method:"}</Text>
-                    <Text size={12} weight="semibold" style={{ textTransform: "capitalize" }}>
-                      {selectedReceipt.receipt.payment_method?.replace(/_/g, " ")}
+                    <Text size={12} weight="semibold">
+                      {translateStatus(selectedReceipt.receipt.payment_method, dict)}
                     </Text>
                   </View>
 

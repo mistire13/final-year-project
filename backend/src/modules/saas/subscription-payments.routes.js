@@ -18,6 +18,7 @@ const run = fn => async (req, res, next) => { try { res.json(await fn(req)); } c
 router.get('/payment-settings', limited, run(() => service.publicSettings()));
 router.post('/payment-intents', limited, run(req => service.create(req.body)));
 router.post('/payment-intents/:id/status', limited, id, run(req => service.status(req.params.id,req.body)));
+router.post('/payment-intents/:id/cancel', limited, id, run(req => service.cancel(req.params.id,req.body)));
 router.post('/payment-intents/:id/verify', limited, id, run(req => service.verify(req.params.id,req.body)));
 router.post('/payment-intents/:id/ocr', limited, id,
   express.raw({ type: ['image/png','image/jpeg'], limit:'3mb' }), run(async req => {

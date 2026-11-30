@@ -313,6 +313,18 @@ function createPaymentService(pool, options = {}) {
       return { ...safeIntent(row), token };
     });
   }
+  async function cancel(id, body) {
+    const { token } = validate(statusSchema.append({ acknowledge_unpaid: Joi.boolean().valid(true).required() }), body);
+    return transaction(pool, async c => {
+      const item = (await c.query('SELECT * FROM subscription_payment_intents WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      if (!item || !verifySecret(token, item.secret_hash)) throw fail('Payment session could not be found.', 404);
+      if (item.daycare_id || item.application_id) throw fail('This session requires operator assistance.', 409);
+      if (item.status === 'cancelled') return safeIntent(item);
+      if (item.status !== 'pending' || item.payment_reference) throw fail('A submitted or verified payment cannot be cancelled. Contact support if you have paid.', 409);
+      const row = (await c.query("UPDATE subscription_payment_intents SET status='cancelled',version=version+1,updated_at=NOW() WHERE id=$1 RETURNING *", [id])).rows[0];
+      return safeIntent(row);
+    });
+  }
   async function status(id, body) {
     const { token } = validate(statusSchema, body);
     let row = (await pool.query('SELECT * FROM subscription_payment_intents WHERE id=$1', [id])).rows[0];
@@ -334,7 +346,7 @@ function createPaymentService(pool, options = {}) {
     const {token}=validate(statusSchema,body);
     const row=(await pool.query('SELECT * FROM subscription_payment_intents WHERE id=$1 AND daycare_id=$2',[id,daycareId])).rows[0];
     if (!row || !verifySecret(token,row.secret_hash)) throw fail('Payment session could not be found.',404);
-    if (['consumed','rejected','resolved'].includes(row.status)) throw fail('This payment session cannot be resumed.',409);
+    if (['consumed','rejected','resolved','cancelled'].includes(row.status)) throw fail('This payment session cannot be resumed.',409);
     return safeIntent(row);
   }
   async function verify(id, body) {
@@ -344,7 +356,7 @@ function createPaymentService(pool, options = {}) {
       const item = (await c.query('SELECT * FROM subscription_payment_intents WHERE id=$1 FOR UPDATE', [id])).rows[0];
       if (!item || !verifySecret(input.token,item.secret_hash)) throw fail('Payment session could not be found.', 404);
       if (item.status === 'verified' || item.status === 'consumed') return item;
-      if (['rejected','resolved'].includes(item.status)) throw fail('This payment requires operator assistance.', 409);
+      if (['rejected','resolved','cancelled'].includes(item.status)) throw fail('This payment requires operator assistance.', 409);
       if(!providers.includes(item.terms?.recipient_provider))throw fail('This is a payment for a previous payment method. Contact support for review; do not pay again.',409);
       if(item.terms.recipient_provider!==input.provider||item.provider!==input.provider)throw fail('The payment method does not match this payment session.',409);
       if (new Date(item.expires_at).getTime() + 60000 <= Date.now()) throw fail('This payment session has expired. Contact support if you already paid.', 409);
@@ -478,7 +490,7 @@ function createPaymentService(pool, options = {}) {
       const item = (await c.query('SELECT * FROM subscription_payment_intents WHERE id=$1 FOR UPDATE',[id])).rows[0];
       if (!item) throw fail('Payment session not found.',404);
       if (item.version !== input.version) throw fail('Payment changed in another view. Refresh and review again.',409);
-      if (['consumed','rejected','resolved'].includes(item.status)) throw fail('This payment session cannot be recovered.',409);
+      if (['consumed','rejected','resolved','cancelled'].includes(item.status)) throw fail('This payment session cannot be recovered.',409);
       const token = crypto.randomBytes(32).toString('base64url');
       await c.query(`UPDATE subscription_payment_intents SET secret_hash=$2,
         expires_at=NOW()+INTERVAL '30 days',version=version+1,updated_at=NOW() WHERE id=$1 RETURNING *`,
@@ -496,6 +508,6 @@ function createPaymentService(pool, options = {}) {
       return { message:'Recovery link sent to the payment session email address.' };
     });
   }
-  return { create, createRenewal, status, resumeRenewal, verify, list, review, recover, resolve, getSettings, updateSettings, publicSettings };
+  return { create, createRenewal, cancel, status, resumeRenewal, verify, list, review, recover, resolve, getSettings, updateSettings, publicSettings };
 }
 module.exports = { createPaymentService, verifySecret, secretHash, matchesVerifiedPayment, lookupVeritas, canonicalReference, telebirrPhone };

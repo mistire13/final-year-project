@@ -24,6 +24,7 @@ frontend/design/**
 !frontend/design/figma-exports/ankelba-symbol.png
 **/*.zip
 **/*.apk
+!frontend/public/Ankelba-Parent-v1.0.0.apk
 **/*.idsig
 **/*.log
 **/*.pem

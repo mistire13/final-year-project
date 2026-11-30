@@ -76,13 +76,23 @@ export function formatLocalizedDate(
   if (options?.includeWeekday) base = `${weekday}, ${base}`;
 
   if (options?.includeTime) {
-    const h = date.getHours();
-    const m = String(date.getMinutes()).padStart(2, "0");
-    const period = h >= 12 ? (locale === "am" ? "ከሰዓት" : "PM") : (locale === "am" ? "ጠዋት" : "AM");
-    const h12 = h % 12 || 12;
-    return `${base} · ${h12}:${m} ${period}`;
+    return `${base} · ${formatLocalizedTime(date, locale)}`;
   }
   return base;
+}
+
+export function formatLocalizedTime(
+  input: Date | string | number | null | undefined,
+  locale: Locale,
+): string {
+  if (input === null || input === undefined || input === "") return "";
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return String(input);
+  const h = date.getHours();
+  const m = String(date.getMinutes()).padStart(2, "0");
+  const period = h >= 12 ? (locale === "am" ? "ከሰዓት" : "PM") : (locale === "am" ? "ጠዋት" : "AM");
+  const h12 = h % 12 || 12;
+  return `${h12}:${m} ${period}`;
 }
 
 export function formatCurrencyETB(

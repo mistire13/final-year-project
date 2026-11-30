@@ -28,7 +28,7 @@ export function clearApplicationPayment() {
   try {
     window.sessionStorage.removeItem(storageKey);
     window.sessionStorage.removeItem('ankelba_payment_resume');
-  } catch {}
+  } catch { }
 }
 
 export default function SubscriptionPayment({ onPaid, resume, selection, onSession, onBusyChange }: {
@@ -45,7 +45,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   const [reference, setReference] = useState('');
   const [suffix, setSuffix] = useState('');
   const [bank, setBank] = useState('cbe');
-  const [accounts, setAccounts] = useState<{provider:string;institution:string;account_holder:string;account_number:string}[]>([]);
+  const [accounts, setAccounts] = useState<{ provider: string; institution: string; account_holder: string; account_number: string }[]>([]);
   const [accountsLoading, setAccountsLoading] = useState(true);
   const [accountsError, setAccountsError] = useState('');
   const [accountsAttempt, setAccountsAttempt] = useState(0);
@@ -101,8 +101,8 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
           portalApi.paymentIntentStatus(parsed.id, parsed.token).then(value => {
             const fresh = { ...parsed, ...value, token: parsed.token };
             setSession(fresh);
-            try { window.sessionStorage.setItem(storageKey, JSON.stringify(fresh)); } catch {}
-          }).catch(reason => { if(reason?.response?.status===404)setRestoreMissing(true); });
+            try { window.sessionStorage.setItem(storageKey, JSON.stringify(fresh)); } catch { }
+          }).catch(reason => { if (reason?.response?.status === 404) setRestoreMissing(true); });
         }
       }
     } catch {
@@ -119,8 +119,8 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
         try {
           window.sessionStorage.setItem(storageKey, JSON.stringify(restored));
           window.sessionStorage.removeItem('ankelba_payment_resume');
-        } catch {}
-      }).catch(e => {setError(apiError(e));if(e?.response?.status===404)setRestoreMissing(true);}).finally(() => setBusy(false));
+        } catch { }
+      }).catch(e => { setError(apiError(e)); if (e?.response?.status === 404) setRestoreMissing(true); }).finally(() => setBusy(false));
     }
   }, [resume, restoreAttempt]);
 
@@ -164,7 +164,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
 
   const save = (value: PaymentSession) => {
     setSession(value);
-    try { window.sessionStorage.setItem(storageKey, JSON.stringify(value)); } catch {}
+    try { window.sessionStorage.setItem(storageKey, JSON.stringify(value)); } catch { }
   };
 
   const copyToClipboard = (text: string, field: 'amount' | 'account') => {
@@ -174,7 +174,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
         setCopiedField(field);
         setTimeout(() => setCopiedField(null), 2000);
       }
-    } catch {}
+    } catch { }
   };
 
   const start = async (event: React.FormEvent) => {
@@ -212,7 +212,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
         setShowCelebration(true);
       }
     } catch (e) {
-      setError(apiError(e));if((e as any)?.response?.status===404)setRestoreMissing(true);
+      setError(apiError(e)); if ((e as any)?.response?.status === 404) setRestoreMissing(true);
     } finally {
       requestInFlight.current = false;
       setBusy(false);
@@ -245,7 +245,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
       setShowCelebration(false);
       onSession?.(null);
     } catch (e) {
-      setError(apiError(e));if((e as any)?.response?.status===404)setRestoreMissing(true);
+      setError(apiError(e)); if ((e as any)?.response?.status === 404) setRestoreMissing(true);
     } finally {
       requestInFlight.current = false;
       setBusy(false);
@@ -269,11 +269,11 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   const timerFormatted = `${String(timerMinutes).padStart(2, '0')}:${String(timerSeconds).padStart(2, '0')}`;
   const isExpiringSoon = timeLeft !== null && timeLeft <= 120;
 
-  if(restoreMissing)return <div className="journey">
+  if (restoreMissing) return <div className="journey">
     <div className="j-panel" role="alert"><h2>{co.sessionUnavailableTitle}</h2>
       <p>{co.sessionUnavailableBody}</p>
-      <button type="button" className="saas-btn saas-btn-primary" disabled={busy} onClick={()=>{
-        clearApplicationPayment();recoverySession.current=null;setSession(null);setRestoreMissing(false);setError('');onSession?.(null);
+      <button type="button" className="saas-btn saas-btn-primary" disabled={busy} onClick={() => {
+        clearApplicationPayment(); recoverySession.current = null; setSession(null); setRestoreMissing(false); setError(''); onSession?.(null);
       }}>{co.returnToPricing}</button>
     </div>
   </div>;
@@ -318,8 +318,8 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                 {busy
                   ? co.restoringSession
                   : recoverySession.current
-                  ? co.restoreFailed
-                  : co.choosePackageFirst}
+                    ? co.restoreFailed
+                    : co.choosePackageFirst}
               </p>
               {!busy && recoverySession.current && (
                 <button
@@ -483,7 +483,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               </button>
             </div>
           ) : !supportedBank ? (
-            <div className="j-panel" role="status"><p>{co.previousMethodNotice}</p><button type="button" className="saas-btn saas-btn-ghost" disabled={busy} onClick={()=>void refresh(false)}>{co.refreshStatus}</button></div>
+            <div className="j-panel" role="status"><p>{co.previousMethodNotice}</p><button type="button" className="saas-btn saas-btn-ghost" disabled={busy} onClick={() => void refresh(false)}>{co.refreshStatus}</button></div>
           ) : session.status === 'consumed' ? (
             <p>{co.alreadyConsumed}</p>
           ) : (
@@ -491,22 +491,22 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               <form className="j-form" aria-busy={busy} onSubmit={e => { e.preventDefault(); void refresh(true); }}>
                 {boundBank !== 'cbe' && <ReceiptReference id={session.id} token={session.token} onReference={setReference} />}
                 <label>
-                  {boundBank==='cbe'?co.cbeRefLabel:isTelebirr ? co.telebirrRefLabel : co.txRefLabel}
+                  {boundBank === 'cbe' ? co.cbeRefLabel : isTelebirr ? co.telebirrRefLabel : co.txRefLabel}
                   <input
                     required
                     type="text"
                     value={reference}
                     onChange={e => setReference(e.target.value)}
                     autoComplete="off"
-                    placeholder={isTelebirr ? co.telebirrPlaceholder : boundBank==='cbe'?co.cbePlaceholder:co.boaPlaceholder}
-                    maxLength={boundBank==='cbe'?2048:150}
+                    placeholder={isTelebirr ? co.telebirrPlaceholder : boundBank === 'cbe' ? co.cbePlaceholder : co.boaPlaceholder}
+                    maxLength={boundBank === 'cbe' ? 2048 : 150}
                   />
                 </label>
-                {boundBank==='cbe'&&<p className="j-muted">{co.cbeHint}</p>}
-                {boundBank==='abyssinia' && (
+                {boundBank === 'cbe' && <p className="j-muted">{co.cbeHint}</p>}
+                {boundBank === 'abyssinia' && (
                   <>
                     <label>{co.suffixLabel}
-                      <input inputMode="numeric" autoComplete="off" value={suffix} required pattern="[0-9]{5}" maxLength={5} onChange={event=>setSuffix(event.target.value)}/>
+                      <input inputMode="numeric" autoComplete="off" value={suffix} required pattern="[0-9]{5}" maxLength={5} onChange={event => setSuffix(event.target.value)} />
                     </label>
                     <p className="j-muted">{co.suffixHint}</p>
                   </>

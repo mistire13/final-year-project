@@ -1,12 +1,39 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import "./download.css";
 import { useLanguage } from "../context/LanguageContext";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
 
+function formatApkSize(bytes: number | null, fallback = "65.9 MB"): string {
+  if (!bytes || bytes <= 0) return fallback;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function DownloadPage() {
   const { dict, locale } = useLanguage();
+  const [downloadHref, setDownloadHref] = useState("/Ankelba-Parent-v1.0.0.apk");
+  const [sizeText, setSizeText] = useState("65.9 MB");
+  const [apkAvailable, setApkAvailable] = useState(true);
+  const [isExternal, setIsExternal] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/app-release.json", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((info) => {
+        if (!active || !info) return;
+        if (typeof info.available === "boolean") setApkAvailable(info.available);
+        if (typeof info.downloadUrl === "string" && info.downloadUrl) setDownloadHref(info.downloadUrl);
+        if (typeof info.external === "boolean") setIsExternal(info.external);
+        if (typeof info.sizeBytes === "number" && info.sizeBytes > 0) {
+          setSizeText(formatApkSize(info.sizeBytes));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   return (
     <div className="download-page">
       <header className="download-header">
@@ -36,18 +63,25 @@ export default function DownloadPage() {
               {dict.landing.heroSubtitle}
             </p>
             <div className="download-action-group">
-              <a
-                href="/Ankelba-Parent-v1.0.0.apk"
-                download="Ankelba-Parent-v1.0.0.apk"
-                className="btn-download-primary"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-                {locale === "am" ? "የአንድሮይድ መተግበሪያ አውርድ (APK)" : "Download Android APK"}
-              </a>
+              {apkAvailable ? (
+                <a
+                  href={downloadHref}
+                  download={isExternal ? undefined : "Ankelba-Parent-v1.0.0.apk"}
+                  rel={isExternal ? "noopener noreferrer" : undefined}
+                  className="btn-download-primary"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  {locale === "am" ? "የአንድሮይድ መተግበሪያ አውርድ (APK)" : "Download Android APK"}
+                </a>
+              ) : (
+                <span className="btn-download-primary" style={{ opacity: 0.65, cursor: "not-allowed" }}>
+                  {locale === "am" ? "የአንድሮይድ ፋይል በመዘጋጀት ላይ ነው" : "APK package is being published"}
+                </span>
+              )}
               <a href="/" className="btn-download-secondary">
                 {dict.common.back}
               </a>
@@ -66,11 +100,11 @@ export default function DownloadPage() {
             </div>
             <div className="download-spec-row">
               <span className="download-spec-label">{dict.landing.downloadPage.sizeLabel}</span>
-              <span className="download-spec-value">~84 MB</span>
+              <span className="download-spec-value">{sizeText}</span>
             </div>
             <div className="download-spec-row">
               <span className="download-spec-label">{dict.landing.downloadPage.archLabel}</span>
-              <span className="download-spec-value">ARM64 & x86_64</span>
+              <span className="download-spec-value">ARM64, ARMv7 & x86_64</span>
             </div>
             <div className="download-spec-row">
               <span className="download-spec-label">{dict.landing.downloadPage.compatLabel}</span>

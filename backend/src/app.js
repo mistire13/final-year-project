@@ -43,6 +43,12 @@ const subscriptionAccess = require('./middleware/subscription-access')
   .createSubscriptionAccess(subscriptionDb.control || subscriptionDb);
 
 const app = express();
+app.locals.instanceReady = process.env.NODE_ENV !== 'production';
+app.get('/readyz', (req, res) => res.status(app.locals.instanceReady ? 200 : 503).json({ ready: app.locals.instanceReady }));
+app.use('/api', (req, res, next) => {
+  if (app.locals.instanceReady) return next();
+  res.set('Retry-After', '2').status(503).json({ error: 'Application is starting. Please retry shortly.' });
+});
 if (process.env.TRUST_PROXY_HOPS) {
   const hops = Number(process.env.TRUST_PROXY_HOPS);
   if (!Number.isInteger(hops) || hops < 1) throw new Error('TRUST_PROXY_HOPS must be a positive integer.');

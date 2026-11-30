@@ -36,7 +36,7 @@ function validateNewPassword(value) {
 
 async function publicProfile(user) {
   const result = {
-    id: user.id, name: user.name, email: user.email, phone:user.phone || null, role: user.role, status: user.status,
+    id: user.id, name: user.name, email: user.email, phone: user.phone || null, role: user.role, status: user.status,
     daycare_id: user.daycare_id, daycare_name: user.daycare_name, daycare_status: user.daycare_status,
     subscription_plan: user.subscription_plan, trial_ends_at: user.trial_ends_at,
     profile_complete: user.profile_complete,
@@ -53,14 +53,14 @@ async function publicProfile(user) {
 
 const login = async (email, password) => {
   const normalizedEmail = emailValue(email);
-  rejectSharedOperatorCredential(normalizedEmail,password);
+  rejectSharedOperatorCredential(normalizedEmail, password);
   const user = await security.findAccount(control, { email: normalizedEmail });
   if (!user || typeof password !== 'string' || !await bcrypt.compare(password, user.password_hash)) {
     throw failure(401, 'Invalid credentials');
   }
   if (!security.activeAccount(user)) throw failure(403, 'Account or daycare is inactive or unavailable');
   const token = jwt.sign({ userId: user.id, role: user.role, daycareId: user.daycare_id, auth_state: security.authState(user) },
-    process.env.JWT_SECRET, { algorithm: 'HS256', audience: 'ankelba-legacy', expiresIn: process.env.JWT_EXPIRES_IN || '24h' });
+    process.env.JWT_SECRET, { algorithm: 'HS256', audience: 'ankelba-legacy', expiresIn: process.env.JWT_EXPIRES_IN || (user.role === 'parent' ? '30d' : '24h') });
   logger.info(`User ${user.id} (${user.role}) authenticated`);
   return { token, user: await publicProfile(user) };
 };
@@ -148,11 +148,11 @@ const register = async () => {
 };
 
 const logout = async userId => security.transaction(control, async client => {
-  const account = await security.lockAccount(client, {id:userId});
+  const account = await security.lockAccount(client, { id: userId });
   if (!account) return;
-  const modern = (await client.query("SELECT to_jsonb(u) ? 'security_revision' AS modern FROM users u WHERE id=$1",[userId])).rows[0].modern;
-  if (modern) await client.query('UPDATE users SET security_revision=$2,updated_at=clock_timestamp() WHERE id=$1',[userId,crypto.randomUUID()]);
-  else await client.query('UPDATE users SET updated_at=clock_timestamp() WHERE id=$1',[userId]);
+  const modern = (await client.query("SELECT to_jsonb(u) ? 'security_revision' AS modern FROM users u WHERE id=$1", [userId])).rows[0].modern;
+  if (modern) await client.query('UPDATE users SET security_revision=$2,updated_at=clock_timestamp() WHERE id=$1', [userId, crypto.randomUUID()]);
+  else await client.query('UPDATE users SET updated_at=clock_timestamp() WHERE id=$1', [userId]);
 });
 
 const updatePreferredLanguage = async (userId, lang) => {

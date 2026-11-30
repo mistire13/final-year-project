@@ -133,5 +133,56 @@ test('daycare receipts use strict evidence, preserve money through races and sha
     })});
     assert.equal((await telebirr.verify(r.id,proof(r,'SyntheticLocalDate'),parent)).status,'applied');
   });
+
+  await t.test('mobile receipt images accept base64 line breaks or data-URI prefixes while rejecting invalid bytes', () => {
+    const { readReceiptImage } = require('../src/modules/daycare-payments/receipt-evidence');
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d', 'hex');
+    const wrapped = pngBytes.toString('base64').replace(/(.{4})/g, '$1\r\n');
+    const dataUri = `data:image/png;base64,${pngBytes.toString('base64')}`;
+    assert.equal(readReceiptImage(wrapped)?.type, 'image/png');
+    assert.equal(readReceiptImage(dataUri)?.type, 'image/png');
+    assert.equal(readReceiptImage('not-valid-base64!!!'), null);
+  });
+
+  await t.test('linked co-guardians can pay monthly invoices online and formatted Telebirr / spaced bank accounts verify cleanly', async () => {
+    const spaced = base();
+    spaced.cbe.account_number = '1000 0000-00001';
+    spaced.telebirr.account_number = '+251 911-234-567';
+    const current = await svc.settings(admin);
+    const saved = await svc.saveSettings({ version: current.version, accounts: spaced, reason: 'Verify spaced bank account normalization for daycare receipts' }, admin);
+    assert.equal(saved.accounts.cbe.account_number, '1000000000001');
+    assert.equal(saved.accounts.telebirr.account_number, '251911234567');
+
+    const coGuardian = await addUser(dc, 'parent', 'Co Guardian Parent');
+    await db('guardian_links').insert({ daycare_id: dc.id, child_id: child.id, user_id: coGuardian.id, relationship: 'Father', created_by: admin.id, pickup_authorized: true });
+    const [unassignedInvoice] = await db('child_invoices').insert({
+      daycare_id: dc.id, child_id: child.id, parent_id: null, invoice_type: 'care_fee',
+      billing_period: '2026-12', title: 'Monthly Care Fee Co-Guardian', amount: 100, amount_paid: 0,
+      due_date: '2026-12-10', status: 'pending', created_at: new Date(Date.now() - 86400000),
+    }).returning('*');
+
+    const req = await svc.create({ purpose: 'invoice', target_id: unassignedInvoice.id, provider: 'telebirr', request_key: crypto.randomUUID() }, coGuardian);
+    const asAddis = new Date(Date.now() - 3600000 + 10800000).toISOString();
+    const date = `${asAddis.slice(8, 10)}-${asAddis.slice(5, 7)}-${asAddis.slice(0, 4)} ${asAddis.slice(11, 19)}`;
+    const telebirr = createDaycarePayments(pool, {
+      lookup: async ({ reference }) => ({
+        available: true,
+        result: {
+          success: true,
+          data: {
+            payerName: coGuardian.name,
+            creditedPartyName: 'Synthetic Receiver',
+            creditedPartyAccountNo: '0911234567',
+            settledAmount: '100.00 Birr',
+            transactionStatus: 'Completed',
+            receiptNo: reference,
+            transactionDate: date,
+          },
+        },
+      }),
+    });
+    const applied = await telebirr.verify(req.id, { version: req.version, reference: 'COGUARDIANTELEBIRR01' }, coGuardian);
+    assert.equal(applied.status, 'applied');
+  });
  });
 });
