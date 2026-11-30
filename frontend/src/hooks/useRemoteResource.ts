@@ -71,9 +71,9 @@ export function useRemoteResource<T>(
     };
   }, [refresh]);
   useRealtime(event => {
-    // A disconnect may have hidden changes; fetch current server state on
-    // every successful connection as well as on relevant invalidations.
-    if (event.type === 'ready' || (event.type === 'resource.changed' && relevantResource(key, event.resource))) void refresh();
+    // A disconnect may have hidden changes; reconcile server state on reconnect
+    // or relevant invalidations without duplicating the initial mount fetch.
+    if ((event.type === 'ready' && event.reconnected) || (event.type === 'resource.changed' && relevantResource(key, event.resource))) void refresh();
   });
   useEffect(() => {
     const listener = AppState.addEventListener("change", state => {

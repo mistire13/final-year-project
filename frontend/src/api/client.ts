@@ -34,6 +34,44 @@ function compactUserSnapshot(user: UserProfileMe): UserProfileMe {
   };
 }
 
+const PUBLIC_AUTH_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/saas/application-status',
+];
+
+function normalizedPath(url?: string): string {
+  return String(url || '').split(/[?#]/)[0].replace(/\/+$/, '');
+}
+
+export function isPublicAuthPath(url?: string): boolean {
+  const path = normalizedPath(url);
+  return PUBLIC_AUTH_PATHS.some((entry) => path === entry || path.endsWith(entry));
+}
+
+export function isCredentialCheck401(error: any): boolean {
+  const url = error?.config?.url;
+  if (isPublicAuthPath(url)) return true;
+  const path = normalizedPath(url);
+  if (path === '/auth/change-password' || path.endsWith('/auth/change-password')) {
+    const serverMsg = String(error?.response?.data?.error || error?.response?.data?.message || '').toLowerCase();
+    return serverMsg.includes('current password');
+  }
+  return false;
+}
+
+// Native SecureStore reads bridge to Android Keystore asynchronously; keep an
+// epoch-guarded in-memory cache so parallel API calls do not re-decrypt the
+// token on every request while preserving web localStorage reactivity.
+let memoryToken: string | null | undefined;
+let memoryUser: UserProfileMe | null | undefined;
+let tokenEpoch = 0;
+let userEpoch = 0;
+let inflightTokenRead: Promise<string | null> | null = null;
+let inflightUserRead: Promise<UserProfileMe | null> | null = null;
+
 // Secure Token Management
 export const tokenStorage = {
   async getToken(): Promise<string | null> {
@@ -41,7 +79,24 @@ export const tokenStorage = {
       if (Platform.OS === 'web') {
         return localStorage.getItem(TOKEN_KEY);
       }
-      return await SecureStore.getItemAsync(TOKEN_KEY);
+      if (memoryToken !== undefined) {
+        return memoryToken;
+      }
+      if (!inflightTokenRead) {
+        const readEpoch = tokenEpoch;
+        inflightTokenRead = SecureStore.getItemAsync(TOKEN_KEY)
+          .then((stored) => {
+            if (tokenEpoch === readEpoch) {
+              memoryToken = stored ?? null;
+            }
+            return memoryToken ?? null;
+          })
+          .catch(() => (tokenEpoch === readEpoch ? (memoryToken = null) : (memoryToken ?? null)))
+          .finally(() => {
+            inflightTokenRead = null;
+          });
+      }
+      return await inflightTokenRead;
     } catch {
       return null;
     }
@@ -49,9 +104,11 @@ export const tokenStorage = {
 
   async setToken(token: string): Promise<void> {
     try {
+      tokenEpoch++;
       if (Platform.OS === 'web') {
         localStorage.setItem(TOKEN_KEY, token);
       } else {
+        memoryToken = token;
         await SecureStore.setItemAsync(TOKEN_KEY, token);
       }
     } catch (e) {
@@ -61,12 +118,41 @@ export const tokenStorage = {
 
   async getUser(): Promise<UserProfileMe | null> {
     try {
-      const raw = Platform.OS === 'web'
-        ? localStorage.getItem(USER_KEY)
-        : await SecureStore.getItemAsync(USER_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' && typeof parsed.id === 'number' ? parsed as UserProfileMe : null;
+      if (Platform.OS === 'web') {
+        const raw = localStorage.getItem(USER_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && typeof parsed.id === 'number' ? parsed as UserProfileMe : null;
+      }
+      if (memoryUser !== undefined) {
+        return memoryUser;
+      }
+      if (!inflightUserRead) {
+        const readEpoch = userEpoch;
+        inflightUserRead = SecureStore.getItemAsync(USER_KEY)
+          .then((raw) => {
+            let parsedUser: UserProfileMe | null = null;
+            if (raw) {
+              try {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object' && typeof parsed.id === 'number') {
+                  parsedUser = parsed as UserProfileMe;
+                }
+              } catch {
+                parsedUser = null;
+              }
+            }
+            if (userEpoch === readEpoch) {
+              memoryUser = parsedUser;
+            }
+            return memoryUser ?? null;
+          })
+          .catch(() => (userEpoch === readEpoch ? (memoryUser = null) : (memoryUser ?? null)))
+          .finally(() => {
+            inflightUserRead = null;
+          });
+      }
+      return await inflightUserRead;
     } catch {
       return null;
     }
@@ -74,10 +160,13 @@ export const tokenStorage = {
 
   async setUser(user: UserProfileMe): Promise<void> {
     try {
-      const serialized = JSON.stringify(compactUserSnapshot(user));
+      userEpoch++;
+      const snapshot = compactUserSnapshot(user);
+      const serialized = JSON.stringify(snapshot);
       if (Platform.OS === 'web') {
         localStorage.setItem(USER_KEY, serialized);
       } else {
+        memoryUser = snapshot;
         await SecureStore.setItemAsync(USER_KEY, serialized);
       }
     } catch {
@@ -87,12 +176,18 @@ export const tokenStorage = {
 
   async clearToken(): Promise<void> {
     try {
+      tokenEpoch++;
+      userEpoch++;
       if (Platform.OS === 'web') {
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
       } else {
-        await SecureStore.deleteItemAsync(TOKEN_KEY);
-        await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
+        memoryToken = null;
+        memoryUser = null;
+        await Promise.all([
+          SecureStore.deleteItemAsync(TOKEN_KEY),
+          SecureStore.deleteItemAsync(USER_KEY).catch(() => {}),
+        ]);
       }
     } catch (e) {
       console.error('Failed to clear auth token', e);
@@ -103,9 +198,11 @@ export const tokenStorage = {
 // Request Interceptor: Attach Bearer Token & Active Locale
 apiClient.interceptors.request.use(
   async (config) => {
-    const token = await tokenStorage.getToken();
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (!isPublicAuthPath(config.url)) {
+      const token = await tokenStorage.getToken();
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
     }
     if (config.headers) {
       config.headers['Accept-Language'] = getActiveLocale();
@@ -119,7 +216,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error.response?.status === 401 && error.config?.headers?.Authorization) {
+    if (error.response?.status === 401 && !isCredentialCheck401(error) && error.config?.headers?.Authorization) {
       const currentToken = await tokenStorage.getToken();
       if (error.config.headers.Authorization !== `Bearer ${currentToken}`) return Promise.reject(error);
       // Clear token on 401 Unauthorized

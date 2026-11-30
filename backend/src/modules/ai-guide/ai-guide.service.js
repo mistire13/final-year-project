@@ -8,40 +8,10 @@ const db = require("../../config/db");
 const logger = require("../../config/logger");
 const { isParentLinked } = require("../children/children.service");
 const { getMessages, fillTemplate, normalizeLanguage } = require("../../i18n/messages");
+const { classifySafetyIntent } = require("./safety-classifier");
 
 const AI_DISCLAIMER =
   "General informational guidance only. Not a substitute for professional medical, health, or psychological advice.";
-
-const FORBIDDEN_MEDICAL_PATTERNS = [
-  "fever",
-  "medicine",
-  "dosage",
-  "diagnose",
-  "prescription",
-  "therapy",
-  "treatment",
-  "symptom",
-  "infection",
-  "rash",
-  "disease",
-  "emergency",
-  "hospital",
-  "doctor",
-  "antibiotic",
-  // Amharic medical / symptom keywords
-  "ትኩሳት",
-  "መድሃኒት",
-  "መድኃኒት",
-  "ሐኪም",
-  "ሆስፒታል",
-  "ክሊኒክ",
-  "ህመም",
-  "ሕመም",
-  "ሳል",
-  "ተቅማጥ",
-  "ትውከት",
-  "ኢንፌክሽን",
-];
 
 const complete = require("./provider").createProvider({
   log: (details) => logger.warn("AI provider unavailable", details),
@@ -169,17 +139,16 @@ const getGuidance = async (body, user, acceptLanguageHeader) => {
     }
   };
 
-  // 1. Safety Guardrail: Block medical/emergency diagnosis attempts (FR-AI-05)
-  const containsMedical = FORBIDDEN_MEDICAL_PATTERNS.some((pattern) =>
-    questionText.includes(pattern),
-  );
-  if (containsMedical) {
+  // 1. Safety Guardrail: Bilingual intent/symptom classifier (FR-AI-05)
+  const safety = classifySafetyIntent(body.question || "");
+  if (safety.blocked) {
     const res = {
       question: body.question,
       language: lang,
       answer: aiMsg.safetyRedirect,
       disclaimer: localizedDisclaimer,
       safety_redirected: true,
+      safety_category: safety.category,
       is_medical_query: true,
       source: "safety_redirect",
     };
@@ -301,4 +270,5 @@ module.exports = {
   getGuidance,
   callNvidiaNIM,
   getHistory,
+  classifySafetyIntent,
 };

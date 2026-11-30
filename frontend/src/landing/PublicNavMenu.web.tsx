@@ -1,6 +1,7 @@
 import React from "react";
 import { Icon } from "../portal/ui.web";
 import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import "./public-nav-menu.css";
 
 export default function PublicNavMenu({ activePage }: { activePage: "home" | "pricing" }) {
@@ -21,7 +22,10 @@ export default function PublicNavMenu({ activePage }: { activePage: "home" | "pr
     <nav className="ankelba-home-menu public-nav-desktop" aria-label="Main navigation">{items}</nav>
     <details className="public-nav-mobile">
       <summary aria-label="Navigation menu"><span>{dict.landing.navMenu}</span> <Icon name="menu" size={19} /></summary>
-      <nav aria-label="Main navigation">{items}</nav>
+      <nav aria-label="Main navigation">
+        {items}
+        {activePage === "home" && <div className="public-nav-language"><LanguageSwitcher variant="web-pill" /></div>}
+      </nav>
     </details>
   </>;
 }

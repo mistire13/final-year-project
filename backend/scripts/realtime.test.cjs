@@ -108,3 +108,67 @@ test('a socket without valid authentication cannot subscribe', async t => {
   const [code] = await closed;
   assert.equal(code, 1008);
 });
+
+test('externalized realtime bus fans out pickup and message events across hubs and runCoordinatedJob locks workers', async t => {
+  const { runCoordinatedJob } = require('../src/config/single-instance');
+  const subscribers = new Set();
+  const busFactory = handler => {
+    const entry = { handler };
+    subscribers.add(entry);
+    return {
+      async notify(daycareId, userIds, event) {
+        for (const sub of subscribers) {
+          if (sub !== entry) await sub.handler(daycareId, userIds, event);
+        }
+      },
+      close() { subscribers.delete(entry); },
+    };
+  };
+
+  const parentAccount = { id: 1, daycare_id: 10, role: 'parent' };
+  const s1 = http.createServer();
+  const s2 = http.createServer();
+  const h1 = createHub(s1, { authenticate: async tok => (tok === 'p' ? parentAccount : null), bus: busFactory });
+  const h2 = createHub(s2, { authenticate: async tok => (tok === 'p' ? parentAccount : null), bus: busFactory });
+  s1.listen(0, '127.0.0.1');
+  s2.listen(0, '127.0.0.1');
+  await Promise.all([once(s1, 'listening'), once(s2, 'listening')]);
+  t.after(() => { h1.close(); h2.close(); s1.close(); s2.close(); });
+
+  const ws = new WebSocket(`ws://127.0.0.1:${s2.address().port}/api/realtime`);
+  const received = [];
+  ws.on('message', raw => received.push(JSON.parse(raw.toString())));
+  await once(ws, 'open');
+  ws.send(JSON.stringify({ type: 'auth', token: 'p' }));
+  for (let i = 0; i < 100 && !received.some(e => e.type === 'ready'); i++) await wait(10);
+
+  await h1.publish(10, [1], { type: 'pickup.recorded', eventId: 42, childId: 5 });
+  await wait(50);
+  assert.deepEqual(received.at(-1), { type: 'pickup.recorded', eventId: 42, childId: 5 });
+
+  let held = false;
+  let executions = 0;
+  const fakePool = {
+    async connect() {
+      let ownLock = false;
+      return {
+        async query(sql) {
+          if (sql.includes('pg_try_advisory_lock')) {
+            if (held) return { rows: [{ acquired: false }] };
+            held = true; ownLock = true;
+            return { rows: [{ acquired: true }] };
+          }
+          if (sql.includes('pg_advisory_unlock') && ownLock) { held = false; ownLock = false; }
+          return { rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+  await Promise.all([
+    runCoordinatedJob(fakePool, 102, async () => { executions++; await wait(40); }),
+    runCoordinatedJob(fakePool, 102, async () => { executions++; }),
+  ]);
+  assert.equal(executions, 1);
+  assert.equal(held, false);
+});

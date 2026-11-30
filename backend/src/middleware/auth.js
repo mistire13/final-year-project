@@ -78,8 +78,4 @@ const auth = async (req, res, next) => {
   }
 };
 
-// Select once at startup. Preview authentication never falls back to JWTs.
-const { loadDaycareAuthConfig } = require('../config/daycare-auth');
-module.exports = loadDaycareAuthConfig().enabled
-  ? require('../modules/daycare-auth/runtime').authenticate
-  : auth;
+module.exports = auth;

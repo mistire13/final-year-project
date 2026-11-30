@@ -27,7 +27,7 @@ Set secrets in EthioDeploy, never in source files or build arguments:
 - `TRUST_PROXY_HOPS=1`: only if the service is behind one trusted reverse proxy; verify against the hosting topology.
 - `EMAIL_DELIVERY_ENABLED=true` plus `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` to enable verification and recovery emails. Until SMTP is configured, those flows cannot deliver codes.
 - Optional AI/payment provider credentials must be supplied separately for those integrations.
-- `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (12+ chars): optional one-time bootstrap variables; if no active `super_admin` exists in `users`, startup provisions that account automatically using these runtime environment variables (never store passwords in repository files; remove them after first boot if desired).
+- `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (8+ chars): optional one-time bootstrap variables; if no active `super_admin` exists in `users`, startup provisions that account automatically using these runtime environment variables (never store passwords in repository files; remove them after first boot if desired).
 
 `DB_SSL=false` is appropriate only for a private addon connection without TLS. TLS URLs enable certificate verification unless `DB_SSL` explicitly overrides it. Existing split `DB_*` configurations remain supported.
 
@@ -60,6 +60,6 @@ Configure exactly **one replica**. Production acquires a PostgreSQL session advi
 
 Payments continue through receipt verification; online checkout is intentionally unavailable. Visitors can cancel an unpaid pending payment session after acknowledging they have not paid. Submitted receipts and verified payments require review and cannot be cancelled this way.
 
-New account and password-reset flows require at least 12 characters and no more than 72 UTF-8 bytes. Existing passwords can still be used to sign in. The alternative session/CSRF authentication module remains disabled; no migration to it is included.
+New account and password-reset flows require at least 8 characters and no more than 72 UTF-8 bytes. Existing passwords can still be used to sign in.
 
 Frontend checks: `npm --prefix frontend test` includes payment cancellation eligibility, i18n, image handling, and scanner behavior. These are unit tests, not a complete browser end-to-end suite. The payment-review layout was also checked manually at desktop and phone widths in English and Amharic.

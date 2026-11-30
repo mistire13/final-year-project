@@ -6,6 +6,7 @@ export async function setupNotifications(_askPermission=true, _identity?:string)
 export async function unregisterNotifications(): Promise<void> {}
 export function subscribeNotificationResponses(_onResponse:(data:Record<string,unknown>)=>void):()=>void { return ()=>{}; }
 export async function notifyIncomingMessage(_kind:'message'|'health'='message'): Promise<void> {}
+export async function notifyChildActivity(_kind:'checkin'|'pickup'='pickup', _childId?:number, _eventId?:number): Promise<void> {}
 export async function scheduleEventReminder(_event: ReminderEvent, _userId: number, _daycareId: number): Promise<void> {
   throw new Error(getActiveLocale() === 'am' ? 'የስልክ ማስታወሻዎች በአንድሮይድ መተግበሪያ ላይ ብቻ ይሰራሉ።' : 'Phone reminders are available in the Android app.');
 }

@@ -305,11 +305,11 @@ test('essential security with separate restricted PostgreSQL logins', async t =>
       const inbox=await request('GET','/notifications',tokens[parent.id]);assert.ok(inbox.body.unread_messages.count>=1);
       const workspace=await request('GET','/portal/workspace',tokens[caregiver.id]);assert.ok(workspace.body.health.some(h=>h.id===record.id));
     });
-    await t.test('self-renewal and impersonation fail without changing subscription', async () => {
+    await t.test('self-renewal fails and legacy impersonation route stays removed without changing subscription', async () => {
       const before = await db('daycares').where({ id: daycares[0].id }).first();
       assert.equal((await request('POST', '/portal/renew-plan', tokens[admin.id], { plan: 'premium', days: 99999 })).status, 403);
       assert.deepEqual(await db('daycares').where({ id: daycares[0].id }).first(), before);
-      assert.equal((await request('POST', `/saas/super-admin/daycares/${daycares[0].id}/impersonate`, tokens[owner.id], {})).status, 403);
+      assert.equal((await request('POST', `/saas/super-admin/daycares/${daycares[0].id}/impersonate`, tokens[owner.id], {})).status, 404);
       const jwt = require('jsonwebtoken');
       const decoded = jwt.decode(tokens[owner.id]);
       const oldToken = jwt.sign({ ...decoded, isImpersonating: true, daycareId: daycares[0].id }, process.env.JWT_SECRET);

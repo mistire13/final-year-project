@@ -52,7 +52,9 @@ function receiptInput(provider, reference, suffix) {
   }
   if (suffix) throw new Error('CBE only requires the receipt link or FT reference; do not enter an account suffix.');
   const receipt = cbeReceipt(reference);
-  return receipt.accountSuffix ? { reference: receipt.reference, accountSuffix: receipt.accountSuffix } : { reference: receipt.reference };
+  return receipt.accountSuffix
+    ? { reference: receipt.reference, accountSuffix: receipt.accountSuffix }
+    : { reference: /^https:/i.test(reference.trim()) ? reference.trim() : receipt.reference };
 }
 function referenceMatches(actual, submitted, provider, canonical) {
   if (typeof actual !== 'string') return false;

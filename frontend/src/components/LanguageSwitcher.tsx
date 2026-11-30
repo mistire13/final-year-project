@@ -30,6 +30,8 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
           border: "1px solid #eae6dc",
           background: "#fbf9f4",
           fontFamily: "'Quicksand', 'Menbere', sans-serif",
+          flexShrink: 0,
+          whiteSpace: "nowrap",
           ...(style || {}),
         }}
       >

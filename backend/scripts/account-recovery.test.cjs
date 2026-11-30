@@ -146,7 +146,7 @@ test('account recovery uses encrypted local delivery and independent tenant cred
         assert.equal((await request('/api/auth/forgot-password', input, { 'Content-Type': 'text/plain' })).status, 415);
         await ask(recovery, f);
         const mail = await resetMessage(recovery, db, f.parentA);
-        for (const newPassword of ['too-short', 'é'.repeat(37), 'x'.repeat(73)]) {
+        for (const newPassword of ['short7!', 'é'.repeat(37), 'x'.repeat(73)]) {
           assert.equal((await request('/api/auth/reset-password', { daycare_code: f.a.login_code, token: mail.token, new_password: newPassword })).status, 422);
         }
       });

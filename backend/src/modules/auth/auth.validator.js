@@ -19,7 +19,7 @@ const registerSchema = Joi.object({
   email:    Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(255).required()
               .messages({ 'string.email': 'Please enter a valid email address', 'any.required': 'Email is required' }),
   password: passwordSchema.required()
-              .messages({ 'string.min': 'Password must be at least 12 characters', 'any.required': 'Password is required' }),
+              .messages({ 'string.min': 'Password must be at least 8 characters', 'any.required': 'Password is required' }),
   phone:    Joi.string().allow(null, '').optional(),
 });
 

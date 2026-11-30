@@ -4,7 +4,7 @@ import "./caregiver.css";
 import { Button, Icon } from "../portal/ui.web";
 import { portalClient, portalApi, apiError, portalTokenStorage } from "../portal/api";
 import { Dataset, emptyDataset, today, localTime, localDay, allowedDuty } from "../portal/model";
-import { useLanguage } from "../context/LanguageContext";
+import { hydrateLocaleIfUnset, useLanguage } from "../context/LanguageContext";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 interface GuardianOption {
@@ -83,6 +83,7 @@ export default function CaregiverTerminal() {
       try {
         const user = await portalApi.session();
         if (user && (user.role === "caregiver" || user.role === "admin")) {
+          void hydrateLocaleIfUnset(user.preferred_language);
           setActor(user);
         } else {
           setActor(null);
@@ -128,6 +129,7 @@ export default function CaregiverTerminal() {
         setLoginError(isAm ? "ለመግቢያ ክፍል ተርሚናል የሰራተኛ ወይም የዴይኬር አስተዳዳሪ ፍቃድ ያስፈልጋል።" : "Staff or Daycare Admin access required for Front-Desk Terminal.");
         return;
       }
+      void hydrateLocaleIfUnset(user.preferred_language);
       setActor(user);
     } catch (err: any) {
       setLoginError(apiError(err));
@@ -415,7 +417,7 @@ export default function CaregiverTerminal() {
           <span className="terminal-staff-profile"><span className="terminal-staff-avatar">{String(actor.name || "Staff").split(" ").map((part: string) => part[0]).slice(0, 2).join("")}</span><span>{actor.name}<small>{actor.role === "admin" ? dict.portal.topbar.adminRole : dict.portal.topbar.caregiverRole}</small></span></span>
           {actor.role === "admin" && <a className="terminal-admin-link" href="/admin/dashboard"><Icon name="building" size={16} />{dict.desk.adminPortalBtn}</a>}
           <Button variant="secondary" onClick={handleSignOut} icon="logout">{dict.desk.signOut}</Button>
-          <a className="terminal-admin-link" href={actor.role === 'admin' ? '/admin/email-settings' : '/staff/email-settings'}>{dict.portal.navItems.emailSettings}</a>
+          <a className="terminal-admin-link" href={actor.role === 'admin' ? '/admin/account-settings' : '/staff/account-settings'}>{dict.portal.navItems.accountSettings}</a>
         </div>
       </header>
       <section className="terminal-workspace-intro">

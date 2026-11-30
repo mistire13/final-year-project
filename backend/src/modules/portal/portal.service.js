@@ -85,7 +85,8 @@ async function recordAttendance(body,user,regular=false) {return transaction(asy
  const [record]=await queryRows(client,'INSERT INTO attendance(child_id,recorded_by,event_type,notes,daycare_id) VALUES($1,$2,$3,$4,$5) RETURNING *',[child.id,user.id,body.event_type,body.notes||null,child.daycare_id]);
  await audit(client,actor,'ATTENDANCE_RECORDED','attendance',record.id,{child_id:child.id,event_type:record.event_type},child.daycare_id);return record;
 });}
-async function checkout(body,user) {return transaction(async client=>{
+async function checkout(body,user) {
+ const outcome = await transaction(async client=>{
  const [child]=await queryRows(client,'SELECT * FROM children WHERE id=$1 FOR UPDATE',[body.child_id]);
  if(!child||child.enrollment_status!=='active')throw failure('Active child not found.',404);
  const actor = await assertScope(client,user,child,'pickup');
@@ -97,6 +98,8 @@ async function checkout(body,user) {return transaction(async client=>{
  const [previous]=await queryRows(client,`SELECT event_type FROM attendance WHERE child_id=$1 AND ${zoneDay}=(clock_timestamp() AT TIME ZONE 'Africa/Addis_Ababa')::date ORDER BY event_time DESC,id DESC LIMIT 1`,[child.id]);
  const error=transitionError(previous?.event_type,'checkout');if(error)throw failure(error,409);
 
+ let attendance;
+ let verification;
  if(body.method==='biometric') {
   if(!guardian.user_id || !Number.isInteger(body.slot_id) || body.slot_id<1 || body.slot_id>300)throw failure('A registered guardian and fingerprint slot are required.',422);
   if(typeof body.reason!=='string'||body.reason.trim().length<12)throw failure('Record the fingerprint pickup reason.');
@@ -107,21 +110,38 @@ async function checkout(body,user) {return transaction(async client=>{
   const {storedSlot}=require('../biometric/biometric.service');
   const owners=new Set(references.filter(ref=>storedSlot(ref.reference_data)===body.slot_id).map(ref=>ref.user_id));
   if(owners.size!==1 || !owners.has(guardian.user_id))throw failure('The fingerprint slot is not uniquely linked to this authorized guardian. Verify manually or review enrollment.',403);
-  const [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);
-  const [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,'success','biometric',$4,$5,$6) RETURNING id,verified_at,result,method",[child.id,guardian.user_id,user.id,attendance.id,body.reason.trim(),child.daycare_id]);
+  [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);
+  [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,'success','biometric',$4,$5,$6) RETURNING id,verified_at,result,method",[child.id,guardian.user_id,user.id,attendance.id,body.reason.trim(),child.daycare_id]);
   await audit(client,actor,'PICKUP_COMPLETED','attendance',attendance.id,{child_id:child.id,guardian_user_id:guardian.user_id,guardian_name:guardian.name,verification_id:verification.id,method:'biometric',slot_id:body.slot_id,evidence_source:'browser_reported_scanner'},child.daycare_id);
-  return {attendance,verification};
  } else if(body.method==='manual') {
   if(body.identity_confirmed!==true||!body.reason||body.reason.trim().length<12)throw failure('Record the identity check performed and confirm the adult identity.');
   // Verify and release within one locked transaction; no reusable client-supplied success token.
-  const [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);
-  const [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,pickup_guardian_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,$4,'manual_fallback','manual',$5,$6,$7) RETURNING id,verified_at,result,method",[child.id,body.guardian_user_id||null,body.pickup_guardian_id||null,user.id,attendance.id,body.reason.trim(),child.daycare_id]);
+  [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);
+  [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,pickup_guardian_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,$4,'manual_fallback','manual',$5,$6,$7) RETURNING id,verified_at,result,method",[child.id,body.guardian_user_id||null,body.pickup_guardian_id||null,user.id,attendance.id,body.reason.trim(),child.daycare_id]);
   await audit(client,actor,'PICKUP_COMPLETED','attendance',attendance.id,{child_id:child.id,guardian_user_id:body.guardian_user_id||null,pickup_guardian_id:body.pickup_guardian_id||null,guardian_name:guardian.name,verification_id:verification.id,method:'manual'},child.daycare_id);
-  return {attendance,verification};
  } else {
   throw failure('Invalid pickup verification method specified.', 400);
  }
-});}
+ const parents = await queryRows(
+  client,
+  `SELECT DISTINCT gl.user_id
+   FROM guardian_links gl
+   JOIN users u ON u.id = gl.user_id AND u.daycare_id = gl.daycare_id
+   JOIN roles r ON r.id = u.role_id
+   WHERE gl.child_id = $1 AND gl.daycare_id = $2 AND r.name = 'parent' AND u.status = 'active'`,
+  [child.id, child.daycare_id],
+ );
+ return { attendance, verification, daycareId: child.daycare_id, childId: child.id, parentIds: parents.map(p => Number(p.user_id)) };
+ });
+ if (outcome.parentIds.length) {
+  require('../realtime/hub').publishPickup(outcome.daycareId, outcome.parentIds, {
+   type: 'pickup.recorded',
+   eventId: Number(outcome.attendance.id),
+   childId: Number(outcome.childId),
+  });
+ }
+ return { attendance: outcome.attendance, verification: outcome.verification };
+}
 async function snapshot(date,days,user,staffOnly=false) {
  return transaction(async client=>{
   const actor=await activeActor(client,user,!staffOnly);

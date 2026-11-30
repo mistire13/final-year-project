@@ -22,6 +22,7 @@ import { AttendanceChart, CenterOverviewChart } from "./PortalCharts.web";
 import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { subscriptionDisplayState } from "./subscriptions";
 import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { getActiveLocale, getDictionary, interpolate } from "../i18n";
 export type PageContext = {
   data: Dataset;
@@ -1853,8 +1854,9 @@ export function Monitoring(ctx: PageContext & { page: string }) {
 }
 
 export function DaycareSettings(ctx: PageContext) {
-  const { dict } = useLanguage();
-  const { data, open, actor } = ctx;
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
+  const { data, open, actor, go, preview } = ctx;
   const dc: Row = data.daycare || {
     id: 1,
     name: actor.daycare_name || "Ankelba Daycare Center",
@@ -1966,6 +1968,33 @@ export function DaycareSettings(ctx: PageContext) {
           <div>
             <small>{dict.portal.pages.physicalAddressLabel}</small>
             <p>{dc.address || dict.portal.pages.defaultAddress}</p>
+          </div>
+        </div>
+      </Card>
+
+      <Card title={dict.portal.navItems.accountSettings}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 16,
+          }}
+        >
+          <div>
+            <strong style={{ color: "#10263B" }}>{dict.profile.appLanguage}</strong>
+            <p style={{ margin: "4px 0 0", fontSize: 14, color: "var(--muted)" }}>
+              {dict.common.languageHint}
+            </p>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+            <LanguageSwitcher variant="web-pill" />
+            {!preview && (
+              <Button variant="secondary" icon="lock" onClick={() => go("account-settings")}>
+                {dict.profile.changePassword}
+              </Button>
+            )}
           </div>
         </div>
       </Card>

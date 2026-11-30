@@ -1,14 +1,14 @@
 import React, { useEffect } from "react";
 import { View, useWindowDimensions, Pressable, Platform, Linking, Image } from "react-native";
 import { ArrowRight } from "phosphor-react-native/src/icons/ArrowRight";
-import { Page, Text, Button, BrandMark } from "../../components/design/System";
+import { Page, Text, Button, BrandMark, Notice } from "../../components/design/System";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { getWebPortalUrl } from "../../utils/host";
 
 export function SplashScreen({ navigation, route }: any) {
-  const { user, isLoading, logout } = useAuth();
+  const { user, isLoading, logout, authNotice } = useAuth();
   const { dict, locale } = useLanguage();
   const { width } = useWindowDimensions();
   const size = Math.min(width, 480);
@@ -81,6 +81,7 @@ export function SplashScreen({ navigation, route }: any) {
         </View>
       ) : (
         <View style={{ gap: 12 }}>
+          {authNotice ? <Notice>{authNotice}</Notice> : null}
           <Button
             title={dict.auth.signIn}
             icon={ArrowRight}

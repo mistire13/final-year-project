@@ -1,5 +1,5 @@
 import { DeskPage } from "./DeskPages.web";
-import { EmailSettings } from './EmailAccess.web';
+import { AccountSecurity } from './AccountSecurity.web';
 import PlusAnalytics from './PlusAnalytics.web';
 import PlusBillingAutomation from './PlusBillingAutomation.web';
 import PlusStaffScheduling from './PlusStaffScheduling.web';
@@ -38,7 +38,7 @@ import {
 } from "./model";
 import { portalApi, portalClient, portalTokenStorage, apiError } from "./api";
 import { subscribeRealtime } from "../services/realtime";
-import { useLanguage } from "../context/LanguageContext";
+import { hydrateLocaleIfUnset, useLanguage } from "../context/LanguageContext";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { getActiveLocale, Locale } from "../i18n";
 import {
@@ -286,6 +286,7 @@ export default function Portal() {
   );
   const [checking, setChecking] = useState(!preview);
   const [loginError, setLoginError] = useState("");
+  const [loginNotice, setLoginNotice] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [location, setLocation] = useState(() => ({
     page: path.split("/").filter(Boolean).at(-1) || "dashboard",
@@ -336,7 +337,7 @@ export default function Portal() {
     : adminNav;
   // Keep legacy Plus bookmarks valid while presenting one consolidated duties page.
   // Hiding navigation must not hide retained order and payment history.
-  const available = ['email-settings', ...navigation.flatMap((g) => g.items).map((i) => i[0]), ...(staff ? [] : ["dashboard", "users", ...Object.keys(plusNavigationFeatures)])];
+  const available = ['account-settings', 'email-settings', ...navigation.flatMap((g) => g.items).map((i) => i[0]), ...(staff ? [] : ["dashboard", "users", ...Object.keys(plusNavigationFeatures)])];
   const normalizedPage = page === "users"
     ? "caregivers"
     : page === "workspace"
@@ -374,8 +375,8 @@ export default function Portal() {
     audit: dict.portal.navItems.audit,
     "staff-scheduling": dict.portal.navItems.staffScheduling,
   };
-  const title = selected === 'email-settings'
-    ? dict.portal.navItems.emailSettings
+  const title = (selected === 'email-settings' || selected === 'account-settings')
+    ? dict.portal.navItems.accountSettings
     : localizedNavLabels[selected] || navigation.flatMap((g) => g.items).find((i) => i[0] === selected)?.[1] || dict.portal.nav.overview;
   const deskPage = ["arrivals", "pickups"].includes(selected);
   const effectiveDate = deskPage ? today() : date;
@@ -427,6 +428,7 @@ export default function Portal() {
           return;
         }
         if (active && user) {
+          void hydrateLocaleIfUnset(user.preferred_language);
           setActor(user);
         }
       } catch (err) {
@@ -504,6 +506,7 @@ export default function Portal() {
     if (preview) return;
     setLoginBusy(true);
     setLoginError("");
+    setLoginNotice("");
     try {
       const user = await portalApi.login(email.trim(), pass);
       if (user.role === "parent") {
@@ -514,6 +517,7 @@ export default function Portal() {
         window.location.assign("/super-admin");
         return;
       }
+      void hydrateLocaleIfUnset(user.preferred_language);
       setActor(user);
       let resumeRenewal = false;
       try { resumeRenewal = user.role === 'admin' && !!window.sessionStorage.getItem('ankelba_renewal_resume'); } catch {}
@@ -620,8 +624,8 @@ export default function Portal() {
           )
         )
           throw Error(isAm ? "ይህ ኢሜይል ቀድሞ ተመዝግቧል።" : "This email is already registered.");
-        if (!preview && !row.id && String(values.password || "").length < 12)
-          throw Error(isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር ያለው ጊዜያዊ የይለፍ ቃል ይጠቀሙ።" : "Use a temporary password of at least 12 characters.");
+        if (!preview && !row.id && String(values.password || "").length < 8)
+          throw Error(isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር ያለው ጊዜያዊ የይለፍ ቃል ይጠቀሙ።" : "Use a temporary password of at least 8 characters.");
         const body: any = {
           name: values.name.trim(),
           email: values.email.trim().toLowerCase(),
@@ -669,8 +673,8 @@ export default function Portal() {
           throw Error(isAm ? "የልጁ ስም እና የተወለደበት ቀን ያስፈልጋል።" : "Child name and birth date are required.");
         if (values.child_dob > today())
           throw Error(dict.portal.pages.dobInFutureError);
-        if (!preview && String(values.parent_password || "").length < 12)
-          throw Error(isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር ያለው የወላጅ መተግበሪያ የይለፍ ቃል ያዘጋጁ።" : "Set a parent app password of at least 12 characters.");
+        if (!preview && String(values.parent_password || "").length < 8)
+          throw Error(isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር ያለው የወላጅ መተግበሪያ የይለፍ ቃል ያዘጋጁ።" : "Set a parent app password of at least 8 characters.");
 
         let assignedGroupId = num(values.child_group_id);
         if (values.new_group_name?.trim()) {
@@ -1275,6 +1279,11 @@ export default function Portal() {
                   required
                 />
               </label>
+              {loginNotice && (
+                <div role="status" className="p-notice" style={{ background: "#eef7f2", color: "#215c3f", border: "1px solid #b7dfc8", borderRadius: 10, padding: "10px 12px", fontSize: 13.5, fontWeight: 600 }}>
+                  {loginNotice}
+                </div>
+              )}
               {loginError && (
                 <div role="alert" className="p-error">
                   {loginError}
@@ -1315,7 +1324,7 @@ export default function Portal() {
       detail: isAm ? 'ለልጆች አስፈላጊ እቃዎችን ያቅርቡ፣ ክምችትን ይከታተሉ እና የወላጆችን ትዕዛዝ ይቀበሉ።' : 'Publish essential supplies, track stock movements, receive family orders and record cash returns.',
     },
   };
-  const routeFailure=workspaceRouteFailure(window.location.pathname,String(actor.role),[...nav.flatMap(group=>group.items.map(item=>item[0])),'dashboard','workspace','users','email-settings'],available);
+  const routeFailure=workspaceRouteFailure(window.location.pathname,String(actor.role),[...nav.flatMap(group=>group.items.map(item=>item[0])),'dashboard','workspace','users','email-settings','account-settings'],available);
   const plusFeature=plusPageFeature[selected];
   const displayState = subscriptionDisplayState(visibleData.daycare);
   const isTrial = displayState === 'trial' || displayState === 'expired_trial';
@@ -1343,7 +1352,24 @@ export default function Portal() {
       )}
       {!staff&&!preview&&<Button onClick={()=>go('subscription')}>{isExpiredPlus ? (isAm ? 'አባልነት አድስ' : 'Renew subscription') : (isAm ? 'አባልነት እና እቅዶችን እይ' : 'Review subscription & plans')}</Button>}
     </Card>
-  ) : selected === 'email-settings' ? (preview ? <Card title={dict.portal.navItems.emailSettings}><p>{isAm ? 'ኢሜይልዎን ለማስተካከል በአካውንትዎ ይግቡ።' : 'Sign in to manage your email.'}</p></Card> : <EmailSettings />) : selected==='business' ? <PlusAnalytics/> : selected==='billing-automation' ? <PlusBillingAutomation/> : selected==='staff-scheduling' ? <PlusStaffScheduling/> :
+  ) : (selected === 'email-settings' || selected === 'account-settings') ? (
+    preview ? (
+      <Card title={dict.portal.navItems.accountSettings}>
+        <p>{isAm ? 'የአካውንት ቅንብሮችን ለማስተካከል በአካውንትዎ ይግቡ።' : 'Sign in to manage your account, language, and password.'}</p>
+      </Card>
+    ) : (
+      <AccountSecurity
+        actor={actor}
+        includeEmailSettings
+        onChangePassword={portalApi.changePassword}
+        onPasswordChanged={(msg) => {
+          setActor(null);
+          setData(emptyDataset());
+          setLoginNotice(msg);
+        }}
+      />
+    )
+  ) : selected==='business' ? <PlusAnalytics/> : selected==='billing-automation' ? <PlusBillingAutomation/> : selected==='staff-scheduling' ? <PlusStaffScheduling/> :
     staff && ["reports","health","communication","events"].includes(selected) ? <CaregiverPage ctx={ctx} page={selected}/> : selected === "dashboard" ? (
       <>
         <DashboardAttention data={visibleData} date={date} preview={preview} go={go} />
@@ -1479,7 +1505,20 @@ export default function Portal() {
           });
         })()}
         <div className="p-sidebar-foot">
-          {!preview && <a className="p-nav-link" href={base + '/email-settings'}><Icon name="bell" size={17} /> {dict.portal.navItems.emailSettings}</a>}
+          {!preview && (
+            <a
+              className={"p-nav-link " + ((selected === "account-settings" || selected === "email-settings") ? "active" : "")}
+              href={base + '/account-settings'}
+              aria-current={(selected === "account-settings" || selected === "email-settings") ? "page" : undefined}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                go('account-settings');
+              }}
+            >
+              <Icon name="lock" size={17} /> {dict.portal.navItems.accountSettings}
+            </a>
+          )}
           <nav className="p-mobile-surface-links" aria-label={isAm ? "ሌሎች የአንቀልባ ገጾች" : "Other Ankelba pages"}>
             <a className="p-nav-link" href="/"><Icon name="globe" size={17} /> {dict.portal.topbar.website}</a>
             <a className="p-nav-link" href="/app"><Icon name="smartphone" size={17} /> {dict.portal.topbar.parentApp}</a>
@@ -1818,7 +1857,7 @@ function PortalModal({
       fields.push(
         field("password", isAm ? "ጊዜያዊ የይለፍ ቃል" : "Temporary account password", "password", true, {
           wide: true,
-          hint: isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር። ለአስተማሪው በጥንቃቄ ያጋሩ።" : "At least 12 characters. Share securely with the caregiver.",
+          hint: isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር። ለአስተማሪው በጥንቃቄ ያጋሩ።" : "At least 8 characters. Share securely with the caregiver.",
         }),
       );
   } else if (kind === "user") {
@@ -1833,7 +1872,7 @@ function PortalModal({
       fields.push(
         field("password", isAm ? "ጊዜያዊ የይለፍ ቃል" : "Temporary password", "password", true, {
           wide: true,
-          hint: isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር። ለባለቤቱ በጥንቃቄ ይስጡ።" : "At least 12 characters. Share securely with the account owner.",
+          hint: isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር። ለባለቤቱ በጥንቃቄ ይስጡ።" : "At least 8 characters. Share securely with the account owner.",
         }),
       );
   } else if (kind === "child") {
@@ -2545,8 +2584,8 @@ function FamilyEnrollmentModal({
                 <PasswordInput
                   type="password"
                   required={!preview}
-                  minLength={12}
-                  placeholder={isAm ? "ቢያንስ 12 ፊደል ወይም ቁጥር (ለምሳሌ Welcome2026!)" : "At least 12 characters (e.g., Welcome2026!)"}
+                  minLength={8}
+                  placeholder={isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር (ለምሳሌ Welcome2026!)" : "At least 8 characters (e.g., Welcome2026!)"}
                   value={formData.parent_password}
                   name="parent_password"
                   onInput={(e) => handleChange("parent_password", e.currentTarget.value)}

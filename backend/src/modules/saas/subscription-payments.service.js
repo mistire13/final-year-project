@@ -142,14 +142,14 @@ function matchesVerifiedPayment(result, intent, reference, policy = {}) {
   const created = new Date(intent.created_at).getTime();
   const nameAndAmountMatch=cents(amount)!==null && cents(amount)===cents(intent.amount)
     && nameMatches(receiver,intent.terms?.recipient_name);
-  // Explicit local-development diagnostic mode or test mode. Never accept a failed provider
-  // result, infer a payment from input alone.
-  if ((policy.environment === 'development' && policy.nameAmountOnly === true) || policy.nameAmountOnly === true) {
+  // Explicit local-development diagnostic mode only. Never accept a failed provider
+  // result or infer a payment from input alone.
+  if (policy.environment === 'development' && policy.nameAmountOnly === true) {
     return nameAndAmountMatch && (!status || ['success','successful','completed','paid'].includes(status));
   }
-  const effectiveStatus = status || (result.success === true ? 'completed' : '');
-  const effectiveCurrency = String(currency || (['cbe', 'telebirr', 'abyssinia'].includes(intent.provider) ? 'ETB' : '')).toUpperCase();
-  const maxAgeMs = (policy.environment === 'development' || policy.nameAmountOnly) ? 30 * 86400000 : 7 * 86400000;
+  const effectiveStatus = status;
+  const effectiveCurrency = String(currency || '').toUpperCase();
+  const maxAgeMs = policy.environment === 'development' ? 30 * 86400000 : 7 * 86400000;
   return ['success', 'successful', 'completed', 'paid'].includes(effectiveStatus)
     && referenceMatches(ref,reference,intent.provider,canonicalReference)
     && nameAndAmountMatch

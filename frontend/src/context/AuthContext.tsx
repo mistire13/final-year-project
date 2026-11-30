@@ -18,11 +18,13 @@ interface AuthContextType {
   user: UserProfileMe | null;
   token: string | null;
   isLoading: boolean;
+  authNotice: string;
+  clearAuthNotice: () => void;
   login: (
     email: string,
     password: string,
   ) => Promise<{ success: boolean; error?: string; role?: string; profileComplete?: boolean }>;
-  logout: () => Promise<void>;
+  logout: (notice?: string) => Promise<void>;
   refreshUser: () => Promise<void>;
   enablePreview: () => void;
 }
@@ -66,7 +68,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   const [user, setUser] = useState<UserProfileMe | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [authNotice, setAuthNotice] = useState<string>("");
   const generation = useRef(0);
+  const signingIn = useRef(false);
+  const clearAuthNotice = () => setAuthNotice("");
 
   useEffect(() => {
     if (!token || !user?.daycare_id || !user.id) return;
@@ -78,7 +83,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
 
   useEffect(() => onSessionExpired(() => {
     void unregisterNotifications();
-    generation.current++;
+    if (!signingIn.current) {
+      generation.current++;
+    }
     setToken(null);
     setUser(null);
     setIsLoading(false);
@@ -175,7 +182,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
 
   const login = async (email: string, password: string) => {
     const requestGeneration = ++generation.current;
-    setIsLoading(true);
+    signingIn.current = true;
+    setAuthNotice("");
     try {
       const response = await apiClient.post<AuthResponse>("/auth/login", {
         email,
@@ -210,8 +218,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
         };
       }
 
-      await tokenStorage.setToken(receivedToken);
-      await tokenStorage.setUser(receivedUser as UserProfileMe);
+      await Promise.all([
+        tokenStorage.setToken(receivedToken),
+        tokenStorage.setUser(receivedUser as UserProfileMe),
+      ]);
       if (requestGeneration !== generation.current) return { success: false, error: "Sign-in was cancelled." };
       void hydrateLocaleIfUnset(receivedUser.preferred_language);
       setToken(receivedToken);
@@ -224,13 +234,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
       };
     } catch (err: any) {
       if (requestGeneration !== generation.current) return { success: false, error: "Sign-in was cancelled." };
-      setIsLoading(false);
       const errorMsg = extractErrorMessage(err);
       return { success: false, error: errorMsg };
+    } finally {
+      if (requestGeneration === generation.current) {
+        signingIn.current = false;
+      }
     }
   };
 
-  const logout = async () => {
+  const logout = async (notice?: string) => {
     const requestGeneration = ++generation.current;
     setIsLoading(true);
     try {
@@ -241,6 +254,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
       await tokenStorage.clearToken();
       setToken(null);
       setUser(null);
+      if (typeof notice === "string" && notice) {
+        setAuthNotice(notice);
+      }
       setIsLoading(false);
     }
   };
@@ -253,7 +269,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
 
   return (
     <AuthContext.Provider
-      value={{ user, token, isLoading, login, logout, refreshUser, enablePreview }}
+      value={{ user, token, isLoading, authNotice, clearAuthNotice, login, logout, refreshUser, enablePreview }}
     >
       <React.Fragment key={user ? `${user.id}:${user.daycare_id}:${user.role}` : "signed-out"}>
         <PackageFeaturesProvider enabled={!!token&&!!user?.daycare_id} actorKey={user?`${user.id}:${user.daycare_id}:${user.role}`:"signed-out"}>{children}</PackageFeaturesProvider>

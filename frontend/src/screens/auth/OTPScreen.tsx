@@ -33,8 +33,8 @@ export function OTPScreen({ navigation, route }: any) {
       setError(locale === "am" ? "በኢሜይል የደረሰዎትን ኮድ ያስገቡ።" : "Enter the code from your email.");
       return;
     }
-    if (!newPassword || newPassword.length < 12) {
-      setError(locale === "am" ? "አዲሱ የይለፍ ቃል ቢያንስ 12 ፊደል መሆን አለበት።" : "New password must be at least 12 characters long.");
+    if (!newPassword || newPassword.length < 8) {
+      setError(locale === "am" ? "አዲሱ የይለፍ ቃል ቢያንስ 8 ፊደል መሆን አለበት።" : "New password must be at least 8 characters long.");
       return;
     }
     if (newPassword !== confirmPassword) {

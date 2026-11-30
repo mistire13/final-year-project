@@ -230,19 +230,24 @@ export function translateApiError(
         errObj?.message ||
         "";
   const rawMessage = typeof extracted === "string" ? extracted : String(extracted || "");
+  const lower = rawMessage.toLowerCase();
 
+  if (
+    lower.includes("invalid email or password") ||
+    lower.includes("invalid credentials") ||
+    lower.includes("current password is incorrect") ||
+    lower.includes("application credentials")
+  ) {
+    return dict.errors.invalidCredentials;
+  }
   if (status === 401) return dict.errors.unauthorized;
   if (status === 403) return dict.errors.forbidden;
   if (status === 404) return dict.errors.notFound;
   if (typeof status === "number" && status >= 500) return dict.errors.serverError;
 
   if (!rawMessage) return dict.errors.serverError;
-  const lower = rawMessage.toLowerCase();
   if (lower.includes("network") || lower.includes("econn") || lower.includes("timeout")) {
     return dict.errors.network;
-  }
-  if (lower.includes("invalid email or password") || lower.includes("invalid credentials")) {
-    return dict.errors.invalidCredentials;
   }
   if (lower.includes("unauthorized") || lower.includes("token expired") || lower.includes("jwt")) {
     return dict.errors.unauthorized;

@@ -1,9 +1,11 @@
 import {usePackageFeatures} from '../../context/PackageFeaturesContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { formatLocalizedDate, translateStatus } from '../../i18n';
-import React, { useState, useEffect, useCallback } from "react";
-import { View, ActivityIndicator } from "react-native";
+import { formatLocalizedDate, translateApiError, translateStatus } from '../../i18n';
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { View, ActivityIndicator, TextInput } from "react-native";
 import { LockKey } from "phosphor-react-native/src/icons/LockKey";
+import { Eye } from "phosphor-react-native/src/icons/Eye";
+import { EyeSlash } from "phosphor-react-native/src/icons/EyeSlash";
 import { Package } from "phosphor-react-native/src/icons/Package";
 import { CalendarBlank } from "phosphor-react-native/src/icons/CalendarBlank";
 import { ChatCircle } from "phosphor-react-native/src/icons/ChatCircle";
@@ -17,8 +19,10 @@ import {
   Button,
   Notice,
   MenuRow,
+  IconButton,
   s,
 } from "../../components/design/System";
+import { validatePasswordChange } from "../../utils/password";
 import { useAuth } from "../../context/AuthContext";
 import { useRealtime } from "../../hooks/useRealtime";
 import { apiClient } from "../../api/client";
@@ -39,8 +43,15 @@ export function OrdersScreen({ navigation }: any) {
     refresh: loadOrders,
   } = useRemoteResource<OrderRecord[]>("orders", getMyOrders, []);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
+  const skipInitialFocus = useRef(true);
   useEffect(() => {
-    const remove = navigation.addListener?.("focus", loadOrders);
+    const remove = navigation.addListener?.("focus", () => {
+      if (skipInitialFocus.current) {
+        skipInitialFocus.current = false;
+        return;
+      }
+      void loadOrders();
+    });
     return () => remove?.();
   }, [navigation, loadOrders]);
 
@@ -316,28 +327,35 @@ export function NotificationsScreen({ navigation }: any) {
   const [readAnnouncements, setReadAnnouncements] = useState<number[]>([]);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const load = useCallback(async () => {
+  const lastFetchAt = useRef(0);
+  const hasLoaded = useRef(false);
+  const load = useCallback(async (forceOrEvent: boolean | unknown = true) => {
+    const force = forceOrEvent !== false;
+    const now = Date.now();
+    if (!force && hasLoaded.current && now - lastFetchAt.current < 1500) return;
+    lastFetchAt.current = now;
     setError("");
     try {
       const [data, prefs] = await Promise.all([
         apiClient.get("/notifications"),
         apiClient.get("/notifications/preferences"),
       ]);
+      hasLoaded.current = true;
       setInbox(data.data);
       setRead(prefs.data.read_alert_ids || []);
       setReadAnnouncements(prefs.data.read_announcement_ids || []);
-    } catch {
-      setError(dict.errors.serverError);
+    } catch (err) {
+      setError(translateApiError(err, dict));
     }
-  }, [dict.errors.serverError]);
+  }, [dict]);
   useEffect(() => {
-    void load();
-    const unsubscribe = navigation.addListener("focus", load);
+    void load(true);
+    const unsubscribe = navigation.addListener("focus", () => { void load(false); });
     return unsubscribe;
   }, [load, navigation]);
   useRealtime(event => {
-    if (event.type === 'ready' || event.type === 'message.changed' || event.type === 'message.read' ||
-      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts'].includes(event.resource))) void load();
+    if ((event.type === 'ready' && event.reconnected) || event.type === 'message.changed' || event.type === 'message.read' || event.type === 'pickup.recorded' ||
+      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'attendance'].includes(event.resource))) void load(true);
   });
   return (
     <Page title={dict.profile.notifications} back refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }}>
@@ -350,6 +368,52 @@ export function NotificationsScreen({ navigation }: any) {
         <ActivityIndicator />
       ) : (
         <>
+          {inbox.pickups?.recent && inbox.pickups.recent.length > 0 && (
+            <>
+              <Text size={18} weight="bold" style={{ marginBottom: 4 }}>
+                {isAm ? "የልጅ መወሰድ ማሳወቂያዎች" : "Pickup Notifications"}
+              </Text>
+              {inbox.pickups.recent.map((item: any) => (
+                <Card
+                  key={`pickup-${item.id}`}
+                  style={{ marginTop: 12, borderColor: "#C5E8D5", borderWidth: 1 }}
+                  onPress={() => navigation.navigate("AttendanceHistory", { childId: item.child_id })}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                    <Text weight="bold" size={15} style={{ flex: 1, color: "#10263D" }}>
+                      {isAm ? `${item.child_name} በሰላም ተወስዷል` : `${item.child_name} checked out`}
+                    </Text>
+                    <View style={{ backgroundColor: "#15803D", paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 8, marginLeft: 6 }}>
+                      <Text size={9} color="#fff" weight="bold">{isAm ? "መወሰድ" : "PICKUP"}</Text>
+                    </View>
+                  </View>
+                  <Text size={13} color="#4B5563" style={{ marginVertical: 6 }}>
+                    {item.picked_up_by_name
+                      ? (isAm ? `የወሰደው፦ ${item.picked_up_by_name} (${item.pickup_relationship || ""})` : `Picked up by ${item.picked_up_by_name} (${item.pickup_relationship || "Authorized Guardian"})`)
+                      : (isAm ? "የልጁ መወሰድ በዴይኬር ተረጋግጧል።" : "Pickup verified at the daycare front desk.")}
+                  </Text>
+                  <Text size={11} color="#6B7280">
+                    {formatLocalizedDate(item.event_time, locale, { includeYear: true })} · {new Date(item.event_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </Text>
+                  <Button
+                    title={dict.messages.read}
+                    variant="outline"
+                    style={{ marginTop: 10 }}
+                    onPress={async () => {
+                      try {
+                        await apiClient.patch("/notifications/preferences", { read_pickup_id: item.id });
+                        void load();
+                      } catch {
+                        setError(dict.errors.serverError);
+                      }
+                    }}
+                  />
+                </Card>
+              ))}
+              <View style={{ height: 20 }} />
+            </>
+          )}
+
           <Text size={18} weight="bold">
             {dict.messages.announcementsTab}
           </Text>
@@ -485,35 +549,45 @@ export function NotificationsScreen({ navigation }: any) {
 import { EmailVerificationCard } from '../../components/EmailVerificationCard';
 
 export function SecurityScreen() {
-  const { token } = useAuth();
-  const { dict } = useLanguage();
+  const { token, logout } = useAuth();
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [message, setMessage] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
     if (!token) {
-      setMessage(dict.auth.signIn);
+      setError(dict.errors.unauthorized);
       return;
     }
-    if (password !== confirm || password.length < 12) {
-      setMessage(dict.errors.validationGeneric);
+    const validationError = validatePasswordChange(current, password, confirm, locale);
+    if (validationError) {
+      setError(validationError);
       return;
     }
     setBusy(true);
+    setError("");
     try {
       await apiClient.patch("/auth/change-password", {
         current_password: current,
         new_password: password,
       });
-      setMessage(dict.common.status.completed);
       setCurrent("");
       setPassword("");
       setConfirm("");
-    } catch {
-      setMessage(dict.errors.serverError);
+      await logout(
+        isAm
+          ? "የይለፍ ቃልዎ በተሳካ ሁኔታ ተቀይሯል። ለደህንነት ሲባል በአዲሱ የይለፍ ቃልዎ እንደገና ይግቡ።"
+          : "Password changed successfully. Please sign in with your new password.",
+      );
+    } catch (err) {
+      setError(translateApiError(err, dict));
     } finally {
       setBusy(false);
     }
@@ -522,30 +596,92 @@ export function SecurityScreen() {
   return (
     <Page title={dict.profile.security} back>
       <EmailVerificationCard />
-      <Card>
-        <Field
-          label={dict.profile.currentPassword}
-          icon={LockKey}
-          secureTextEntry
-          value={current}
-          onChangeText={setCurrent}
-        />
-        <Field
-          label={dict.auth.newPasswordLabel}
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
-        <Field
-          label={dict.auth.confirmPasswordLabel}
-          secureTextEntry
-          value={confirm}
-          onChangeText={setConfirm}
-        />
+      <Card style={{ marginTop: 16 }}>
+        <Text size={13} color="#767F8C" style={{ marginBottom: 14 }}>
+          {isAm
+            ? "አዲሱ የይለፍ ቃል ቢያንስ 8 ፊደላት ሊኖሩት ይገባል። ከተቀየረ በኋላ በአዲሱ የይለፍ ቃልዎ እንደገና ይግቡ።"
+            : "Choose at least 8 characters. After changing your password, you will sign in again with the new password."}
+        </Text>
+
+        <Text weight="semibold" size={14} style={{ marginBottom: 8 }}>
+          {dict.profile.currentPassword}
+        </Text>
+        <View style={[s.inputWrap, { marginBottom: 14 }]}>
+          <LockKey size={20} color="#737984" />
+          <TextInput
+            accessibilityLabel={dict.profile.currentPassword}
+            placeholder={dict.profile.currentPassword}
+            placeholderTextColor="#9295A1"
+            style={s.input}
+            value={current}
+            onChangeText={(v) => {
+              setCurrent(v);
+              setError("");
+            }}
+            secureTextEntry={!showCurrent}
+            autoComplete="current-password"
+          />
+          <IconButton
+            icon={showCurrent ? Eye : EyeSlash}
+            label={showCurrent ? (isAm ? "ደብቅ" : "Hide password") : (isAm ? "አሳይ" : "Show password")}
+            onPress={() => setShowCurrent((v) => !v)}
+          />
+        </View>
+
+        <Text weight="semibold" size={14} style={{ marginBottom: 8 }}>
+          {dict.auth.newPasswordLabel}
+        </Text>
+        <View style={[s.inputWrap, { marginBottom: 14 }]}>
+          <LockKey size={20} color="#737984" />
+          <TextInput
+            accessibilityLabel={dict.auth.newPasswordLabel}
+            placeholder={dict.auth.newPasswordLabel}
+            placeholderTextColor="#9295A1"
+            style={s.input}
+            value={password}
+            onChangeText={(v) => {
+              setPassword(v);
+              setError("");
+            }}
+            secureTextEntry={!showNew}
+            autoComplete="new-password"
+          />
+          <IconButton
+            icon={showNew ? Eye : EyeSlash}
+            label={showNew ? (isAm ? "ደብቅ" : "Hide password") : (isAm ? "አሳይ" : "Show password")}
+            onPress={() => setShowNew((v) => !v)}
+          />
+        </View>
+
+        <Text weight="semibold" size={14} style={{ marginBottom: 8 }}>
+          {dict.auth.confirmPasswordLabel}
+        </Text>
+        <View style={[s.inputWrap, { marginBottom: 4 }]}>
+          <LockKey size={20} color="#737984" />
+          <TextInput
+            accessibilityLabel={dict.auth.confirmPasswordLabel}
+            placeholder={dict.auth.confirmPasswordLabel}
+            placeholderTextColor="#9295A1"
+            style={s.input}
+            value={confirm}
+            onChangeText={(v) => {
+              setConfirm(v);
+              setError("");
+            }}
+            secureTextEntry={!showConfirm}
+            autoComplete="new-password"
+            onSubmitEditing={save}
+          />
+          <IconButton
+            icon={showConfirm ? Eye : EyeSlash}
+            label={showConfirm ? (isAm ? "ደብቅ" : "Hide password") : (isAm ? "አሳይ" : "Show password")}
+            onPress={() => setShowConfirm((v) => !v)}
+          />
+        </View>
       </Card>
-      {message ? <Notice>{message}</Notice> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
       <Button
-        title={dict.profile.changePassword}
+        title={busy ? dict.common.saving : dict.profile.changePassword}
         loading={busy}
         onPress={save}
         style={{ marginTop: 24 }}

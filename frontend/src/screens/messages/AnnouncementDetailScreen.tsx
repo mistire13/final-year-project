@@ -10,7 +10,7 @@ import {
 import { apiClient } from "../../api/client";
 import { DaycareAnnouncement } from "../../api/parentApi";
 import { useLanguage } from "../../context/LanguageContext";
-import { formatLocalizedDate } from "../../i18n";
+import { formatLocalizedDate, translateApiError } from "../../i18n";
 
 export function AnnouncementDetailScreen({ route }: any) {
   const { dict, locale } = useLanguage();
@@ -25,15 +25,11 @@ export function AnnouncementDetailScreen({ route }: any) {
     try {
       setItem((await apiClient.get(`/communication/announcements/${id}`)).data);
     } catch (e: any) {
-      setError(
-        e.response?.status === 404
-          ? dict.errors.notFound
-          : dict.errors.serverError,
-      );
+      setError(translateApiError(e, dict));
     } finally {
       setLoading(false);
     }
-  }, [id, dict.errors.notFound, dict.errors.serverError]);
+  }, [id, dict]);
   useEffect(() => {
     void load();
   }, [load]);

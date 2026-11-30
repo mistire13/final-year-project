@@ -112,6 +112,27 @@ export async function notifyIncomingMessage(kind:'message'|'health'='message'): 
   } catch { /* Live in-app messaging remains available if alerts are disabled. */ }
 }
 
+export async function notifyChildActivity(kind:'checkin'|'pickup'='pickup', childId?:number, eventId?:number): Promise<void> {
+  if (remoteRegistered || AppState.currentState !== 'active') return;
+  try {
+    const {data}=await apiClient.get('/notifications/preferences');
+    if (data?.notifications?.activity===false || !await permission(false)) return;
+    const am = getActiveLocale() === 'am';
+    const body = kind === 'pickup'
+      ? (am ? 'ልጅዎ ከዴይኬር በሰላም ተወስዷል።' : 'Your child was safely checked out at pickup.')
+      : (am ? 'ልጅዎ በዴይኬር ተቀብሏል።' : 'Your child has checked in at daycare.');
+    await Notifications.scheduleNotificationAsync({
+      content:{
+        title: am ? 'አንቀልባ' : 'Ankelba',
+        body,
+        data:{type:kind, ...(childId ? {childId} : {}), ...(eventId ? {eventId} : {})},
+        sound:'default',
+      },
+      trigger: Platform.OS==='android' ? {channelId:'activity',type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:1} : null,
+    });
+  } catch { /* In-app notifications remain available if alerts are disabled. */ }
+}
+
 function reminderId(eventId:number,userId:number,daycareId:number):string {
   return `${REMINDER_PREFIX}${daycareId}-${userId}-${eventId}`;
 }

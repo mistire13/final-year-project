@@ -48,13 +48,19 @@ export function MessagesScreen({ navigation, route }: any) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const requestRevision = useRef(0);
+  const lastFetchAt = useRef(0);
   const hasLoaded = useRef(false);
   const [loadError, setLoadError] = useState("");
   useEffect(() => {
     if (["Messages", "Announcements", "Meal Plans"].includes(route?.params?.tab)) setTab(route.params.tab);
   }, [route?.params?.tab]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && hasLoaded.current && now - lastFetchAt.current < 1500) {
+      return;
+    }
+    lastFetchAt.current = now;
     const revision = ++requestRevision.current;
     try {
       if (!hasLoaded.current) setLoading(true);
@@ -78,16 +84,18 @@ export function MessagesScreen({ navigation, route }: any) {
   }, []);
 
   useEffect(() => {
-    loadData();
-    const unsubscribe = navigation.addListener?.("focus", loadData);
+    void loadData(true);
+    const unsubscribe = navigation.addListener?.("focus", () => {
+      void loadData(false);
+    });
     return () => {
       requestRevision.current++;
       if (typeof unsubscribe === "function") unsubscribe();
     };
   }, [navigation, loadData]);
   useRealtime(event => {
-    if (event.type === 'ready' || event.type === 'message.changed' || event.type === 'message.read' ||
-      (event.type === 'resource.changed' && event.resource === 'announcements')) void loadData();
+    if ((event.type === 'ready' && event.reconnected) || event.type === 'message.changed' || event.type === 'message.read' ||
+      (event.type === 'resource.changed' && event.resource === 'announcements')) void loadData(true);
   });
 
   const formatTime = (iso?: string) => formatLocalizedTime(iso, locale);

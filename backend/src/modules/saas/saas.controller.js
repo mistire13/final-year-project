@@ -126,16 +126,6 @@ const getSystemHealth = async (req, res, next) => {
   }
 };
 
-// Super Admin: Impersonate / Jump into daycare workspace directly
-const impersonateDaycare = async (req, res, next) => {
-  try {
-    const session = await saasService.impersonateDaycare(req.params.id, req.user);
-    res.json(session);
-  } catch (err) {
-    next(err);
-  }
-};
-
 // Public/Daycare: Get active global broadcast banner
 const getBroadcast = async (req, res, next) => {
   try {
@@ -255,7 +245,6 @@ module.exports = {
   rejectApplication,
   purgeApplication,
 
-  impersonateDaycare,
   getBroadcast,
   setBroadcast,
   listUsers,

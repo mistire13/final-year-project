@@ -18,6 +18,35 @@
 .cloud-upper-right { width: 155px; right: 23%; top: 72px; color: var(--pastel-purple); --cloud-edge: var(--pastel-purple-text); animation-duration: 28s; animation-delay: -20s; }
 .cloud-low-left { width: 210px; left: -18px; bottom: 12%; color: var(--ankelba-card); animation-duration: 23s; animation-delay: -12s; }
 
+/* Scattered fidel illustrations share the clouds' soft edges and slow drift.
+   The outer layer fades independently so language changes never reset the sky. */
+.hero-sky-letters { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .5s ease, visibility 0s linear .5s; }
+.hero-sky-letters[data-active="true"] { opacity: 1; visibility: visible; transition-delay: 0s; }
+.hero-sky-letter { --fidel-fill: var(--pastel-cyan); --fidel-edge: var(--pastel-cyan-text); position: absolute; width: 88px; animation: hero-fidel-float 21s ease-in-out infinite; }
+.hero-sky-letter svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 9px 10px color-mix(in srgb, var(--fidel-edge) 16%, transparent)); }
+.hero-sky-letter:nth-child(3n + 2) { --fidel-fill: var(--pastel-purple); --fidel-edge: var(--pastel-purple-text); }
+.hero-sky-letter:nth-child(3n) { --fidel-fill: var(--pastel-pink); --fidel-edge: var(--pastel-pink-text); }
+.fidel-1 { left: 14%; top: 15%; animation-delay: -4s; }
+.fidel-2 { right: 14%; top: 31%; width: 76px; animation-duration: 25s; animation-delay: -11s; }
+.fidel-3 { left: 39%; top: 65px; width: 65px; animation-duration: 23s; animation-delay: -8s; }
+.fidel-4 { right: 1%; top: 11%; width: 78px; animation-delay: -15s; }
+.fidel-5 { left: 1%; top: 39%; width: 80px; animation-duration: 26s; animation-delay: -19s; }
+.fidel-6 { right: 9%; top: 53%; animation-duration: 24s; animation-delay: -6s; }
+.fidel-7 { left: 13%; top: 49%; width: 78px; animation-delay: -13s; }
+.fidel-8 { right: 1%; top: 69%; width: 83px; animation-duration: 27s; animation-delay: -20s; }
+.fidel-9 { left: 1%; top: 70%; width: 74px; animation-duration: 22s; animation-delay: -7s; }
+.fidel-10 { right: 39%; top: 65px; width: 62px; animation-duration: 26s; animation-delay: -16s; }
+.fidel-11 { left: 17%; bottom: 5%; width: 72px; animation-duration: 24s; animation-delay: -3s; }
+.fidel-12 { right: 14%; bottom: 7%; width: 76px; animation-delay: -18s; }
+.fidel-13 { left: 1%; bottom: 1%; width: 70px; animation-duration: 28s; animation-delay: -10s; }
+.fidel-14 { right: 13%; top: 14%; width: 78px; animation-duration: 23s; animation-delay: -2s; }
+.hero-sky-letters[data-active="false"] .hero-sky-letter { animation-play-state: paused; }
+
+@keyframes hero-fidel-float {
+  0%, 100% { transform: translate3d(-5px, 4px, 0) rotate(-7deg); }
+  50% { transform: translate3d(9px, -12px, 0) rotate(5deg); }
+}
+
 .hero-sky-sun { position: absolute; width: 150px; left: 5%; top: 9%; animation: hero-toy-bob 10s ease-in-out infinite; }
 .hero-sky-rays { transform-origin: 70px 70px; opacity: .85; animation: hero-rays-turn 60s linear infinite; }
 .hero-sky-toy { position: absolute; overflow: visible; filter: drop-shadow(0 8px 9px rgba(6,18,36,.1)); animation: hero-toy-bob 9s ease-in-out infinite; }
@@ -69,6 +98,14 @@
 }
 
 @media (max-width: 1200px) {
+  .hero-sky-letter { width: 62px; }
+  .fidel-1 { left: 1%; top: 22%; }
+  .fidel-2 { right: 1%; top: 42%; }
+  .fidel-3 { left: 39%; }
+  .fidel-5 { left: 1%; top: 51%; }
+  .fidel-8 { right: 1%; top: 77%; }
+  .fidel-9 { left: 1%; top: 82%; }
+  .fidel-4, .fidel-6, .fidel-7, .fidel-11, .fidel-12, .fidel-13, .fidel-14 { display: none; }
   .hero-sky-sun { width: 110px; left: 2%; top: 10%; }
   .cloud-near-left { width: 180px; left: -38px; top: 30%; }
   .cloud-near-right { width: 195px; right: -30px; top: 25%; }
@@ -92,6 +129,11 @@
 }
 
 @media (max-width: 800px) {
+  .hero-sky-letter { width: 55px; }
+  .fidel-1 { left: 15%; top: 76px; }
+  .fidel-2 { right: 32%; top: 76px; }
+  .fidel-5 { left: -8px; top: 68%; }
+  .fidel-3, .fidel-8, .fidel-9, .fidel-10 { display: none; }
   .hero-sky-control { right: 16px; top: 70px; width: 44px; height: 44px; }
   .hero-sky-sun { width: 72px; left: 0; top: 62px; }
   .cloud-far-left { left: 27%; top: 58px; width: 100px; }

@@ -112,3 +112,50 @@ test('059 adds health classification when 058 was already installed and is safe 
     await assert.rejects(migration.down(),/cannot be rolled back/);
   });
 });
+
+test('in-app pickup notifications appear for linked parents and clear on read_pickup_id', async () => {
+  await withCurrentDatabase(async ({ db, pool }) => {
+    await db('roles').insert([{ id: 1, name: 'admin' }, { id: 2, name: 'caregiver' }, { id: 3, name: 'parent' }]).onConflict('id').ignore();
+    const [daycare] = await db('daycares').insert({ name: 'Pickup Notif Daycare', slug: 'pickup-notif', contact_email: 'p@example.invalid', status: 'active' }).returning('*');
+    const [admin, parent, otherParent] = await db('users').insert([
+      { name: 'Admin', email: 'admin-p@example.invalid', role_id: 1, daycare_id: daycare.id, password_hash: 'synthetic', status: 'active' },
+      { name: 'Parent One', email: 'parent-p@example.invalid', role_id: 3, daycare_id: daycare.id, password_hash: 'synthetic', status: 'active' },
+      { name: 'Other Parent', email: 'other-p@example.invalid', role_id: 3, daycare_id: daycare.id, password_hash: 'synthetic', status: 'active' },
+    ]).returning('*');
+    const [child] = await db('children').insert({ full_name: 'Hanna Tesfaye', dob: '2022-04-10', gender: 'female', enrollment_status: 'active', daycare_id: daycare.id }).returning('*');
+    await db('guardian_links').insert({ child_id: child.id, user_id: parent.id, relationship: 'Mother', pickup_authorized: true, created_by: admin.id });
+    const [checkoutEvent] = await db('attendance').insert({ child_id: child.id, recorded_by: admin.id, event_type: 'checkout', daycare_id: daycare.id }).returning('*');
+    await db('guardian_verification_events').insert({ child_id: child.id, guardian_user_id: parent.id, verified_by: admin.id, result: 'manual_fallback', method: 'manual', attendance_id: checkoutEvent.id, manual_reason: 'Verified guardian ID card at gate.', daycare_id: daycare.id });
+
+    const dbKey = require.resolve('../src/config/db');
+    const prevDb = require.cache[dbKey];
+    const modKeys = [
+      '../src/modules/notifications/notifications.service',
+      '../src/modules/notifications/preferences',
+      '../src/modules/communication/communication.service',
+    ].map(p => require.resolve(p));
+    for (const k of modKeys) delete require.cache[k];
+    require.cache[dbKey] = { id: dbKey, filename: dbKey, loaded: true, exports: pool };
+    try {
+      const { getNotifications } = require('../src/modules/notifications/notifications.service');
+      const prefs = require('../src/modules/notifications/preferences');
+      const inbox = await getNotifications({ id: parent.id, role: 'parent', daycare_id: daycare.id });
+      assert.equal(inbox.pickups.count, 1);
+      assert.equal(inbox.pickups.recent[0].id, checkoutEvent.id);
+      assert.equal(inbox.pickups.recent[0].child_name, 'Hanna Tesfaye');
+      assert.equal(inbox.pickups.recent[0].picked_up_by_name, 'Parent One');
+
+      const otherInbox = await getNotifications({ id: otherParent.id, role: 'parent', daycare_id: daycare.id });
+      assert.equal(otherInbox.pickups.count, 0);
+      await assert.rejects(prefs.save({ id: otherParent.id, daycare_id: daycare.id }, { read_pickup_id: checkoutEvent.id }), e => e.statusCode === 404);
+
+      await prefs.save({ id: parent.id, daycare_id: daycare.id }, { read_pickup_id: checkoutEvent.id });
+      const afterRead = await getNotifications({ id: parent.id, role: 'parent', daycare_id: daycare.id });
+      assert.equal(afterRead.pickups.count, 0);
+    } finally {
+      for (const k of modKeys) delete require.cache[k];
+      if (prevDb) require.cache[dbKey] = prevDb;
+      else delete require.cache[dbKey];
+    }
+  });
+});

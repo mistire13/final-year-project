@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
+import { useLanguage } from "../context/LanguageContext";
+import AmharicSkyLetters from "./AmharicSkyLetters.web";
 import "./hero-atmosphere.css";
 
 function Cloud({ className }: { className: string }) {
@@ -16,6 +18,7 @@ function Cloud({ className }: { className: string }) {
 }
 
 export default function HeroAtmosphere() {
+  const { locale } = useLanguage();
   const reduce = useReducedMotion();
   const sky = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
@@ -54,6 +57,7 @@ export default function HeroAtmosphere() {
         <Cloud className="cloud-upper-left" />
         <Cloud className="cloud-upper-right" />
         <Cloud className="cloud-low-left" />
+        <AmharicSkyLetters active={locale === "am"} />
 
         <svg className="hero-sky-toy hero-sky-kite" viewBox="0 0 110 200" fill="none" focusable="false">
           <path className="hero-sky-kite-tail" d="M55 102c26 29-26 24-7 49s-5 25-8 38" stroke="var(--pastel-purple-text)" strokeWidth="2" strokeLinecap="round" />

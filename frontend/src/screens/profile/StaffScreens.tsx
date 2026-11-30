@@ -15,7 +15,7 @@ import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { useRealtime } from "../../hooks/useRealtime";
 import { useLanguage } from "../../context/LanguageContext";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
-import { translateStatus } from "../../i18n";
+import { translateApiError, translateStatus } from "../../i18n";
 import {
   NativeDailyReportScreen,
   NativeReportHistory,
@@ -44,7 +44,11 @@ export function StaffHomeScreen({ navigation }: any) {
   const dismissedRef = useRef<number[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadAnnouncements = useCallback(async () => {
+  const lastAnnFetchAt = useRef(0);
+  const loadAnnouncements = useCallback(async (force = true) => {
+    const now = Date.now();
+    if (!force && now - lastAnnFetchAt.current < 1500) return;
+    lastAnnFetchAt.current = now;
     try {
       const [annRes, prefsRes] = await Promise.all([
         apiClient.get("/communication/announcements"),
@@ -62,14 +66,14 @@ export function StaffHomeScreen({ navigation }: any) {
   }, []);
 
   useEffect(() => {
-    loadAnnouncements();
-    const unsubscribe = navigation.addListener?.("focus", loadAnnouncements);
+    void loadAnnouncements(true);
+    const unsubscribe = navigation.addListener?.("focus", () => { void loadAnnouncements(false); });
     return () => {
       if (typeof unsubscribe === "function") unsubscribe();
     };
   }, [navigation, loadAnnouncements]);
   useRealtime(event => {
-    if (event.type === 'ready' || (event.type === 'resource.changed' && event.resource === 'announcements')) void loadAnnouncements();
+    if ((event.type === 'ready' && event.reconnected) || (event.type === 'resource.changed' && event.resource === 'announcements')) void loadAnnouncements(true);
   });
 
   const activeAnn = announcements.find((a) => !dismissed.includes(a.id));
@@ -371,9 +375,7 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
                 setRecord(data.id || data.record?.id || -1);
                 setMessage(dict.staffMobile.recordSaved);
               } catch (e: any) {
-                setMessage(
-                  e.response?.data?.error || dict.errors.serverError,
-                );
+                setMessage(translateApiError(e, dict));
               } finally {
                 setBusy(false);
               }
@@ -387,8 +389,8 @@ function StaffHealthComposeScreen({ route, navigation }: any) {
                 try {
                   await apiClient.patch(`/health/${record}/notify`);
                   setMessage(dict.staffMobile.parentNotified);
-                } catch {
-                  setMessage(dict.errors.serverError);
+                } catch (err) {
+                  setMessage(translateApiError(err, dict));
                 }
               }}
               style={{ marginTop: 10 }}

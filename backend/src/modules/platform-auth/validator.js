@@ -31,8 +31,8 @@ const validateVerifyInput = input => validate(verifySchema, input, 'MFA challeng
 function validateBootstrapInput(input) {
   const result = validate(bootstrapSchema, input, 'Owner name, email and password must be valid');
   const bytes = Buffer.byteLength(result.password, 'utf8');
-  if (bytes < 12 || bytes > 72 || result.password.includes('\0')) {
-    throw failure(422, 'Owner password must be between 12 and 72 UTF-8 bytes');
+  if (bytes < 8 || bytes > 72 || result.password.includes('\0')) {
+    throw failure(422, 'Owner password must be between 8 and 72 UTF-8 bytes');
   }
   return result;
 }

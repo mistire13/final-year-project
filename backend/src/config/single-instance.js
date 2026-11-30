@@ -28,4 +28,27 @@ async function acquireInstance({ connection, onLost, timeoutMs = 180000, retryMs
     throw error;
   }
 }
-module.exports = { acquireInstance };
+
+/**
+ * Coordinates periodic scheduler jobs across replicas using a non-blocking
+ * PostgreSQL advisory lock so duplicate emails, pushes, or billing runs cannot fire.
+ */
+async function runCoordinatedJob(pool, lockId, work) {
+  if (!pool || typeof pool.connect !== 'function') return work();
+  const client = await pool.connect();
+  let locked = false;
+  try {
+    const { rows } = await client.query('SELECT pg_try_advisory_lock(173220, $1) AS acquired', [Number(lockId)]);
+    locked = Boolean(rows[0]?.acquired);
+    if (!locked) return false;
+    await work();
+    return true;
+  } finally {
+    if (locked) {
+      await client.query('SELECT pg_advisory_unlock(173220, $1)', [Number(lockId)]).catch(() => {});
+    }
+    client.release();
+  }
+}
+
+module.exports = { acquireInstance, runCoordinatedJob };

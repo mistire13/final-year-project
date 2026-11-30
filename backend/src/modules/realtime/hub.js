@@ -2,14 +2,15 @@
 
 // WebSocket messages are invalidations only. The authenticated HTTP API remains
 // the source of truth, including after a client disconnects or misses an event.
+const { randomUUID } = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
+const { Client } = require('pg');
 const db = require('../../config/db');
 const { withTenant } = require('../../db/tenant-pool');
 
 let currentHub = null;
 
-// Reuse the actual HTTP authentication middleware so both legacy JWT sessions
-// and the opt-in daycare session preview retain their normal revocation rules.
+// Reuse the actual HTTP authentication middleware so revocation rules stay uniform.
 async function authenticateToken(token) {
   if (typeof token !== 'string' || token.length < 1 || token.length > 4096) return null;
   const authenticate = require('../../middleware/auth');
@@ -35,6 +36,63 @@ async function mayType(user, recipientId) {
   });
 }
 
+function createPgRealtimeBus({ connection, pool, channel = 'ankelba_realtime', onRemote, logger = console }) {
+  const instanceId = randomUUID();
+  let client = null;
+  let closing = false;
+  let reconnectTimer = null;
+
+  async function listen() {
+    if (closing || !connection) return;
+    const listener = new Client({ ...connection, connectionTimeoutMillis: 5000 });
+    client = listener;
+    listener.on('notification', msg => {
+      if (msg.channel !== channel || !msg.payload) return;
+      try {
+        const parsed = JSON.parse(msg.payload);
+        if (parsed && parsed.instanceId !== instanceId && Number.isSafeInteger(Number(parsed.daycareId))) {
+          void onRemote(Number(parsed.daycareId), parsed.userIds ?? null, parsed.event);
+        }
+      } catch { /* Ignore malformed payloads. */ }
+    });
+    const scheduleReconnect = () => {
+      if (closing || reconnectTimer) return;
+      client = null;
+      reconnectTimer = setTimeout(() => { reconnectTimer = null; void listen(); }, 3000);
+      reconnectTimer.unref();
+    };
+    listener.on('error', () => scheduleReconnect());
+    listener.on('end', () => scheduleReconnect());
+    try {
+      await listener.connect();
+      if (closing) { await listener.end().catch(() => {}); return; }
+      await listener.query(`LISTEN ${channel}`);
+    } catch (error) {
+      logger.warn?.('Realtime PG LISTEN unavailable; running with local hub only', { message: error.message });
+      await listener.end().catch(() => {});
+      scheduleReconnect();
+    }
+  }
+
+  void listen();
+  return {
+    instanceId,
+    async notify(daycareId, userIds, event) {
+      if (!pool || closing) return;
+      const payload = JSON.stringify({ instanceId, daycareId: Number(daycareId), userIds, event });
+      if (Buffer.byteLength(payload, 'utf8') > 7500) return;
+      await pool.query('SELECT pg_notify($1, $2)', [channel, payload]).catch(() => {});
+    },
+    async close() {
+      closing = true;
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      const active = client;
+      client = null;
+      if (active) await active.end().catch(() => {});
+    },
+  };
+}
+
 function createHub(server, options = {}) {
   const authenticate = options.authenticate || authenticateToken;
   const canType = options.canType || mayType;
@@ -56,7 +114,7 @@ function createHub(server, options = {}) {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
   }
 
-  async function publish(daycareId, userIds, event) {
+  async function deliverLocal(daycareId, userIds, event) {
     if (!Number.isSafeInteger(Number(daycareId)) || Number(daycareId) <= 0) return;
     // Null means a coarse tenant-wide resource invalidation, never a message.
     const allowed = userIds === null ? null : new Set(userIds.map(Number));
@@ -65,6 +123,21 @@ function createHub(server, options = {}) {
       try { if (await authorized(socket)) send(socket, event); }
       catch { socket.close(1011, 'Connection unavailable'); }
     }));
+  }
+
+  const externalBus = options.bus
+    ? options.bus((daycareId, userIds, event) => deliverLocal(daycareId, userIds, event))
+    : (options.busConnection && options.busPool
+      ? createPgRealtimeBus({
+          connection: options.busConnection,
+          pool: options.busPool,
+          onRemote: (daycareId, userIds, event) => deliverLocal(daycareId, userIds, event),
+        })
+      : null);
+
+  async function publish(daycareId, userIds, event) {
+    await deliverLocal(daycareId, userIds, event);
+    if (externalBus) await externalBus.notify(daycareId, userIds, event);
   }
 
   wss.on('connection', (socket) => {
@@ -128,11 +201,17 @@ function createHub(server, options = {}) {
   heartbeat.unref();
   return {
     publish,
-    close() { clearInterval(heartbeat); server.off('upgrade', upgrade); for (const socket of sockets) socket.terminate(); wss.close(); },
+    close() {
+      clearInterval(heartbeat);
+      server.off('upgrade', upgrade);
+      for (const socket of sockets) socket.terminate();
+      wss.close();
+      if (externalBus?.close) void externalBus.close();
+    },
   };
 }
 
-function attachRealtime(server) { currentHub = createHub(server); return currentHub; }
+function attachRealtime(server, options = {}) { currentHub = createHub(server, options); return currentHub; }
 function buildMessageEvent(row, type) {
   if (!row || !Number.isSafeInteger(Number(row.id)) || !Number.isSafeInteger(Number(row.sender_id))
     || !Number.isSafeInteger(Number(row.recipient_id))) return;
@@ -151,7 +230,12 @@ function eventFor(row, type) {
 }
 const publishMessage = row => eventFor(row, 'message.changed');
 const publishRead = row => eventFor(row, 'message.read');
+function publishPickup(daycareId, userIds, event) {
+  if (currentHub && Array.isArray(userIds) && userIds.length) {
+    void currentHub.publish(daycareId, userIds, event).catch(() => {});
+  }
+}
 function publishResource(daycareId, resource) {
   if (currentHub) void currentHub.publish(daycareId, null, { type: 'resource.changed', resource }).catch(() => {});
 }
-module.exports = { createHub, attachRealtime, publishMessage, publishRead, publishResource, authenticateToken, mayType, buildMessageEvent };
+module.exports = { createHub, attachRealtime, publishMessage, publishRead, publishPickup, publishResource, authenticateToken, mayType, buildMessageEvent };

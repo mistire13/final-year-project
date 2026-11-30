@@ -7,8 +7,9 @@ const { createPaymentService } = require('../src/modules/saas/subscription-payme
 const { acquireInstance } = require('../src/config/single-instance');
 const { passwordSchema } = require('../src/config/password-policy');
 
-test('new passwords require twelve characters without bcrypt UTF-8 truncation', () => {
-  assert.ok(passwordSchema.validate('shortpass').error);
+test('new passwords require eight characters without bcrypt UTF-8 truncation', () => {
+  assert.ok(passwordSchema.validate('short7!').error);
+  assert.equal(passwordSchema.validate('Pass1234').error, undefined);
   assert.equal(passwordSchema.validate('Long-password-123').error, undefined);
   assert.ok(passwordSchema.validate('ሀ'.repeat(25)).error);
   assert.equal(passwordSchema.validate('ሀ'.repeat(24)).error, undefined);

@@ -8,10 +8,14 @@
 .public-nav-mobile nav a { display: flex; align-items: center; min-height: 46px; padding: 10px 14px; border-radius: 10px; color: var(--ankelba-navy); text-decoration: none; font-size: 1rem; font-weight: 600; }
 .public-nav-mobile nav a:hover, .public-nav-mobile nav a[aria-current="page"] { background: var(--pastel-green); color: var(--ankelba-green); }
 .public-nav-mobile :is(a,summary):focus-visible { outline: 3px solid var(--ankelba-green); outline-offset: 3px; }
+.public-nav-language { display: none; }
+.public-nav-language button { min-height: 44px !important; min-width: 44px; }
+.public-nav-language button:focus-visible { outline: 3px solid var(--ankelba-green); outline-offset: 2px; }
 @media (max-width: 1000px) {
   :is(.centered-home-experiment,.ankelba-pricing-page) .ankelba-home-nav .public-nav-desktop { display: none; }
   .public-nav-mobile { display: block; margin-left: auto; }
 }
 @media (max-width: 540px) {
   .centered-home-experiment .ankelba-home-nav-actions { display: none; }
+  .public-nav-language { display: flex; padding: 10px 14px 4px; margin-top: 6px; border-top: 1px solid var(--ankelba-border); }
 }

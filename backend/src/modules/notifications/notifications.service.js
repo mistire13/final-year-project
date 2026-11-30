@@ -36,7 +36,7 @@ const getNotifications = async (user) => {
 
   // Use the same tenant and audience policy as the alerts endpoint.
   const { data: alerts } = await listAlerts(user);
-  const {rows:[settings]}=await db.query("SELECT COALESCE(to_jsonb(u)->'ui_preferences'->'read_alert_ids','[]'::jsonb) AS read_alert_ids, COALESCE(to_jsonb(u)->'ui_preferences'->'read_announcement_ids','[]'::jsonb) AS read_announcement_ids FROM users u WHERE id=$1 AND daycare_id=$2",[user.id,user.daycare_id]);
+  const {rows:[settings]}=await db.query("SELECT COALESCE(to_jsonb(u)->'ui_preferences'->'read_alert_ids','[]'::jsonb) AS read_alert_ids, COALESCE(to_jsonb(u)->'ui_preferences'->'read_announcement_ids','[]'::jsonb) AS read_announcement_ids, COALESCE(to_jsonb(u)->'ui_preferences'->'read_pickup_ids','[]'::jsonb) AS read_pickup_ids FROM users u WHERE id=$1 AND daycare_id=$2",[user.id,user.daycare_id]);
   const unreadAlerts=alerts.filter(item=>!(settings?.read_alert_ids||[]).includes(item.id));
   const activeAlertsCount = unreadAlerts.length;
   const recentAlerts = unreadAlerts.slice(0, 20);
@@ -50,6 +50,7 @@ const getNotifications = async (user) => {
 
   let unnotifiedHealthCount = 0;
   let unpaidOrdersCount = 0;
+  let unreadPickups = [];
 
   // 3. Role-specific items
   if (userRole === 'admin' || userRole === 'caregiver') {
@@ -74,6 +75,29 @@ const getNotifications = async (user) => {
       [userId, user.daycare_id]
     );
     unpaidOrdersCount = orderRows[0]?.count || 0;
+
+    // Recent child pickup notifications (last 7 days) so parents see pickups even without FCM
+    const readPickupIds = settings?.read_pickup_ids || [];
+    const { rows: pickupRows } = await db.query(
+      `SELECT a.id, a.child_id, c.full_name AS child_name, a.event_time,
+              COALESCE(gu.name, pg.name) AS picked_up_by_name,
+              COALESCE(gl_g.relationship, pg.relationship, 'Authorized Guardian') AS pickup_relationship,
+              gve.method AS checkout_method
+       FROM attendance a
+       JOIN children c ON c.id = a.child_id AND c.daycare_id = a.daycare_id
+       JOIN guardian_links gl ON gl.child_id = a.child_id AND gl.daycare_id = a.daycare_id AND gl.user_id = $1
+       LEFT JOIN guardian_verification_events gve ON gve.attendance_id = a.id AND gve.daycare_id = a.daycare_id
+       LEFT JOIN users gu ON gu.id = gve.guardian_user_id AND gu.daycare_id = a.daycare_id
+       LEFT JOIN pickup_guardians pg ON pg.id = gve.pickup_guardian_id AND pg.daycare_id = a.daycare_id
+       LEFT JOIN guardian_links gl_g ON gl_g.child_id = a.child_id AND gl_g.user_id = gve.guardian_user_id AND gl_g.daycare_id = a.daycare_id
+       WHERE a.daycare_id = $2
+         AND a.event_type = 'checkout'
+         AND a.event_time >= NOW() - INTERVAL '7 days'
+       ORDER BY a.event_time DESC, a.id DESC
+       LIMIT 20`,
+      [userId, user.daycare_id]
+    );
+    unreadPickups = pickupRows.filter(item => !readPickupIds.includes(item.id));
   }
 
   const totalBadges =
@@ -81,13 +105,18 @@ const getNotifications = async (user) => {
     activeAlertsCount +
     unreadAnnouncementsCount +
     unnotifiedHealthCount +
-    unpaidOrdersCount;
+    unpaidOrdersCount +
+    unreadPickups.length;
 
   return {
     total_badges: totalBadges,
     unread_messages: {
       count: unreadMessagesCount,
       recent: recentMessages,
+    },
+    pickups: {
+      count: unreadPickups.length,
+      recent: unreadPickups.slice(0, 10),
     },
     alerts: {
       count: activeAlertsCount,

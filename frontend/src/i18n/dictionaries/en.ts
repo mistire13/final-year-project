@@ -425,6 +425,7 @@ export const en = {
       audit: "Audit history",
       staffScheduling: "My front-desk shifts",
       emailSettings: "Email settings",
+      accountSettings: "Account, language & password",
     },
     topbar: {
       website: "Ankelba website",
@@ -1194,7 +1195,7 @@ export const en = {
       adminEmailLabel: "Director’s sign-in email",
       adminEmailPh: "director@yourdaycare.com",
       adminPasswordLabel: "Create a password",
-      adminPasswordPh: "At least 12 characters",
+      adminPasswordPh: "At least 8 characters",
     },
     submittingBanner: "Submitting your application. Please keep this page open.",
     alreadyApplied: "Your subscription begins after approval. Already applied?",

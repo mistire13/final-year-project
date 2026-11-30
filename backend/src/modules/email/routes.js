@@ -21,6 +21,6 @@ router.post('/confirm-code', validate(Joi.object({
   request_id: Joi.string().uuid().optional(),
   email: Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(255).optional(),
   code: Joi.string().pattern(/^\d{6}$/).required(),
-  new_password: Joi.string().min(12).max(72)
+  new_password: Joi.string().min(8).max(72)
 }).or('request_id', 'email')), action(service.confirm));
 module.exports = router;

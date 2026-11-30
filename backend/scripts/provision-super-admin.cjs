@@ -11,8 +11,8 @@ async function provisionSuperAdmin(client, { email, password, name = 'Platform S
   if (!normalizedEmail || normalizedEmail.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     throw new Error('SUPER_ADMIN_EMAIL must be a valid email address.');
   }
-  if (typeof password !== 'string' || password.length < 12 || Buffer.byteLength(password, 'utf8') > 72) {
-    throw new Error('SUPER_ADMIN_PASSWORD must contain 12 to 72 UTF-8 bytes.');
+  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    throw new Error('SUPER_ADMIN_PASSWORD must contain 8 to 72 UTF-8 bytes.');
   }
   if (normalizedEmail === 'superadmin@ankelba.com' && password === '1234') {
     throw new Error('Refusing insecure default Super Admin password.');

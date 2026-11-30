@@ -10,16 +10,10 @@ const cookieParser = require('cookie-parser');
 
 const logger = require('./config/logger');
 const errorHandler = require('./middleware/errorHandler');
-const { loadDaycareAuthConfig } = require('./config/daycare-auth');
-const daycareAuthConfig = loadDaycareAuthConfig();
 
 // Module routers
-const authRoutes = daycareAuthConfig.enabled
-  ? require('./modules/daycare-auth/runtime').router
-  : require('./modules/auth/auth.routes');
-const usersRoutes = daycareAuthConfig.enabled
-  ? require('./modules/daycare-auth/runtime').usersRouter
-  : require('./modules/users/users.routes');
+const authRoutes = require('./modules/auth/auth.routes');
+const usersRoutes = require('./modules/users/users.routes');
 const childrenRoutes = require('./modules/children/children.routes');
 const parentRoutes = require('./modules/children/children.parent.routes');
 const attendanceRoutes = require('./modules/attendance/attendance.routes');
@@ -117,9 +111,6 @@ function isSameOriginRequest(req, origin) {
 
 function isAllowedOrigin(req, origin) {
   if (!origin) return true;
-  if (daycareAuthConfig.enabled) {
-    return daycareAuthConfig.allowedOrigins.includes(origin);
-  }
   if (process.env.NODE_ENV !== 'production') {
     // In development allow localhost, 127.0.0.1, LAN IPs (192.168.*), tunnels, etc.
     return true;
@@ -155,7 +146,6 @@ const corsBaseOptions = {
     'X-Requested-With',
     'Accept',
     'Origin',
-    ...(daycareAuthConfig.enabled ? ['X-CSRF-Token'] : []),
   ],
 };
 
@@ -241,12 +231,6 @@ app.get('/favicon.ico', (req, res, next) => process.env.FRONTEND_DIST ? next() :
 // 8. API routes
 // ──────────────────────────────────────────────
 app.use(require('./modules/realtime/resource-invalidation').notifySuccessfulMutation);
-// The legacy application endpoint also provisions an administrator. Both aliases
-// stay closed in preview until the owner-approved application workflow exists.
-if (daycareAuthConfig.enabled) {
-  app.post(['/api/saas/register-daycare', '/api/register-daycare'],
-    require('./modules/daycare-auth/runtime').disabledProvisioning);
-}
 app.use('/api/saas', saasRoutes);
 app.use('/api', saasRoutes);
 // Platform operators manage tenants through SaaS APIs, not private daycare records.
@@ -269,9 +253,6 @@ app.use([
 app.use('/api/portal', require('./modules/portal/portal.routes'));
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/email', require('./modules/email/routes'));
-if (daycareAuthConfig.enabled) {
-  app.use('/api/platform/auth', authLimiter, require('./modules/daycare-auth/runtime').platformRouter);
-}
 app.use('/api/users', usersRoutes);
 app.use('/api/children', childrenRoutes);
 app.use('/api/parent', parentRoutes);

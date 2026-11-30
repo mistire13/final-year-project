@@ -12,6 +12,7 @@ import {
 } from "../../components/design/System";
 import { apiClient } from "../../api/client";
 import { useLanguage } from "../../context/LanguageContext";
+import { translateApiError } from "../../i18n";
 
 export function ForgotPasswordScreen({ navigation }: any) {
   const { dict, locale } = useLanguage();
@@ -41,9 +42,9 @@ export function ForgotPasswordScreen({ navigation }: any) {
           ? "ኢሜይሉ ተመዝግቦ ከሆነ የ6 አሃዝ ኮድ ወደ ኢሜይልዎ ተልኳል።"
           : data.message,
       );
-    } catch {
+    } catch (err) {
       setFailed(true);
-      setMessage(dict.errors.serverError);
+      setMessage(translateApiError(err, dict));
     } finally {
       setBusy(false);
     }

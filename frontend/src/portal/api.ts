@@ -2,7 +2,7 @@ import axios from "axios";
 import { Platform } from "react-native";
 import type { Dataset } from "./model";
 import { assertLivePortalRequest, isPortalPreviewPath } from "./previewPolicy";
-import { getActiveLocale, getDictionary } from "../i18n";
+import { getActiveLocale, getDictionary, translateApiError } from "../i18n";
 
 const currentPath = () => typeof window !== "undefined" ? window.location.pathname : "";
 
@@ -109,6 +109,14 @@ export const portalApi = {
     } finally {
       portalTokenStorage.clearToken();
     }
+  },
+  async changePassword(currentPassword: string, newPassword: string) {
+    const { data } = await portalClient.patch("/auth/change-password", {
+      current_password: currentPassword,
+      new_password: newPassword,
+    });
+    portalTokenStorage.clearToken();
+    return data;
   },
   async snapshot(date: string, staff = false): Promise<Dataset> {
     return (
@@ -279,6 +287,18 @@ export const operatorApi={
     window.localStorage.setItem(operatorKey,data.token);return data.user;
   },
   async logout(){try{await operatorClient.post('/auth/logout');}finally{window.localStorage.removeItem(operatorKey);}},
+  async changePassword(currentPassword: string, newPassword: string) {
+    const { data } = await operatorClient.patch('/auth/change-password', {
+      current_password: currentPassword,
+      new_password: newPassword,
+    });
+    window.localStorage.removeItem(operatorKey);
+    return data;
+  },
+  async updateLanguage(preferred_language: 'en' | 'am') {
+    const { data } = await operatorClient.patch('/auth/language', { preferred_language });
+    return data;
+  },
   async getSuperAdminStats(){return (await operatorClient.get('/super-admin/stats')).data;},
   async getSuperAdminDaycares(){return (await operatorClient.get('/super-admin/daycares')).data;},
   async getSuperAdminAuditLogs(){return (await operatorClient.get('/super-admin/audit-logs')).data;},
@@ -310,15 +330,10 @@ export const operatorApi={
 export function apiError(error: any) {
   const dict = getDictionary(getActiveLocale());
   if (!error) return dict.errors.serverError;
-  if (typeof error === "string") return error;
+  if (typeof error === "string") return translateApiError(error, dict);
   if (error.response?.data?.fields && Array.isArray(error.response.data.fields)) {
     return error.response.data.fields.map((f: any) => f.message || f.error).join(". ");
   }
-  return (
-    error.response?.data?.error ||
-    error.response?.data?.message ||
-    error.message ||
-    dict.errors.network
-  );
+  return translateApiError(error, dict);
 }
 

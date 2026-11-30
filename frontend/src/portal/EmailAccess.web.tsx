@@ -45,8 +45,8 @@ export default function EmailAccess({ purpose }: { purpose: 'reset' | 'verify' }
           <label>{dict.emailAccess.codeLabel}<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e => setCode(e.target.value)} /></label>
           <p>{dict.emailAccess.codeExpires}</p>
           {purpose === 'reset' && <>
-            <label>{dict.emailAccess.newPassword}<PasswordInput autoComplete="new-password" minLength={12} maxLength={72} required value={password} onChange={e => setPassword(e.target.value)} /></label>
-            <label>{dict.emailAccess.confirmPassword}<PasswordInput autoComplete="new-password" minLength={12} maxLength={72} required value={confirm} onChange={e => setConfirm(e.target.value)} /></label>
+            <label>{dict.emailAccess.newPassword}<PasswordInput autoComplete="new-password" minLength={8} maxLength={72} required value={password} onChange={e => setPassword(e.target.value)} /></label>
+            <label>{dict.emailAccess.confirmPassword}<PasswordInput autoComplete="new-password" minLength={8} maxLength={72} required value={confirm} onChange={e => setConfirm(e.target.value)} /></label>
           </>}
         </>}
         <Button type="submit" disabled={busy || (!requestId && !!cooldown)}>{busy ? dict.emailAccess.pleaseWait : !requestId ? cooldown ? `${cooldown}s` : dict.emailAccess.sendCode : purpose === 'reset' ? dict.emailAccess.resetTitle : dict.emailAccess.confirmCode}</Button>

@@ -57,8 +57,8 @@ function createEmailAuth({ pool, enabled = false, secret = process.env.JWT_SECRE
   }
 
   async function confirm({ request_id, email, code, new_password }) {
-    if (new_password !== undefined && (new_password.length < 12 || Buffer.byteLength(new_password, 'utf8') > 72)) {
-      throw fail('Use a password of at least 12 characters and at most 72 UTF-8 bytes.', 422);
+    if (new_password !== undefined && (new_password.length < 8 || Buffer.byteLength(new_password, 'utf8') > 72)) {
+      throw fail('Use a password of at least 8 characters and at most 72 UTF-8 bytes.', 422);
     }
     let targetRequestId = request_id;
     let hint = targetRequestId ? (await pool.query('SELECT * FROM email_challenges WHERE id=$1', [targetRequestId])).rows[0] : null;

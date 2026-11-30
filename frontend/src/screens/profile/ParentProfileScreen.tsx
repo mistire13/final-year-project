@@ -102,6 +102,7 @@ export function ParentProfileScreen({ navigation }: any) {
         });
       }
     } catch {
+      setSuccess(false);
       setMessage(locale === "am" ? "መረጃውን ማውረድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።" : "Could not export data. Please try again.");
     }
   };

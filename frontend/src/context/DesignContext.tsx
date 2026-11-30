@@ -23,6 +23,9 @@ type State = {
   persistenceError: string;
   reminders: number[];
   toggleReminder: (eventId: number) => void;
+  readAnnouncementIds: number[];
+  preferencesLoaded: boolean;
+  markAnnouncementRead: (announcementId: number) => void;
   guardians: Guardian[];
   saveGuardian: (guardian: Guardian) => void;
   order: PreviewOrder | null;
@@ -37,6 +40,8 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   const [persistenceError,setPersistenceError]=useState("");
   const [guardians,setGuardians]=useState<Guardian[]>([]);
   const [reminders, setReminders] = useState<number[]>([]);
+  const [readAnnouncementIds, setReadAnnouncementIds] = useState<number[]>([]);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [order, setOrder] = useState<PreviewOrder | null>(null);
   const [preferencesSaving, setPreferencesSaving] = useState(false);
   const preferenceRequest = useRef(0);
@@ -46,9 +51,26 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     messages: true,
     announcements: true,
   });
-  useEffect(()=>{preferenceRequest.current++;preferenceBusy.current=false;setPreferencesSaving(false);setOrder(null);setGuardians([]);setReminders([]);setPersistenceError('');setPreferences({activity:true,messages:true,announcements:true});},[user?.id,user?.daycare_id]);
-  useEffect(()=>{let active=true;if(user?.daycare_id)apiClient.get('/notifications/preferences').then(({data})=>{if(!active)return;setReminders(data.reminders||[]);setPreferences(p=>({...p,...data.notifications}));}).catch(()=>{if(active)setPersistenceError('Preferences could not be loaded. Retry after reconnecting.');});return()=>{active=false;};},[user?.id,user?.daycare_id]);
+  useEffect(()=>{preferenceRequest.current++;preferenceBusy.current=false;setPreferencesSaving(false);setOrder(null);setGuardians([]);setReminders([]);setReadAnnouncementIds([]);setPreferencesLoaded(false);setPersistenceError('');setPreferences({activity:true,messages:true,announcements:true});},[user?.id,user?.daycare_id]);
+  useEffect(()=>{
+    let active=true;
+    if(!user?.daycare_id){setPreferencesLoaded(true);return;}
+    apiClient.get('/notifications/preferences')
+      .then(({data})=>{
+        if(!active)return;
+        setReminders(data.reminders||[]);
+        setReadAnnouncementIds(Array.isArray(data.read_announcement_ids)?data.read_announcement_ids.map(Number):[]);
+        setPreferences(p=>({...p,...data.notifications}));
+      })
+      .catch(()=>{if(active)setPersistenceError('Preferences could not be loaded. Retry after reconnecting.');})
+      .finally(()=>{if(active)setPreferencesLoaded(true);});
+    return()=>{active=false;};
+  },[user?.id,user?.daycare_id]);
   const persist=async(body:any)=>{try{await apiClient.patch('/notifications/preferences',body);setPersistenceError('');}catch{setPersistenceError('Your preference was not saved. Check your connection and try again.');}};
+  const markAnnouncementRead=(announcementId:number)=>{
+    setReadAnnouncementIds(ids=>ids.includes(announcementId)?ids:[...ids,announcementId]);
+    void apiClient.patch('/notifications/preferences',{read_announcement_id:announcementId}).catch(()=>{});
+  };
   const saveGuardian = (guardian: Guardian) =>
     setGuardians((list) =>
       list.some((g) => g.id === guardian.id)
@@ -65,6 +87,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
           setReminders(ids=>enabled?[...ids,id]:ids.filter(x=>x!==id));
           void persist({reminder:{event_id:id,enabled}});
         },
+        readAnnouncementIds,
+        preferencesLoaded,
+        markAnnouncementRead,
         guardians,
         saveGuardian,
         order,

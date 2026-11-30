@@ -24,7 +24,7 @@ import { translateApiError } from "../../i18n";
 import { getWebPortalUrl } from "../../utils/host";
 
 export function LoginScreen({ navigation, route }: any) {
-  const { login } = useAuth();
+  const { login, authNotice, clearAuthNotice } = useAuth();
   const { dict, locale } = useLanguage();
 
   const [email, setEmail] = useState("");
@@ -142,6 +142,7 @@ export function LoginScreen({ navigation, route }: any) {
         onChangeText={(v) => {
           setEmail(v);
           setError("");
+          if (authNotice) clearAuthNotice();
         }}
         autoComplete="email"
       />
@@ -161,6 +162,7 @@ export function LoginScreen({ navigation, route }: any) {
           onChangeText={(v) => {
             setPassword(v);
             setError("");
+            if (authNotice) clearAuthNotice();
           }}
           secureTextEntry={!visible}
           autoComplete="current-password"
@@ -183,7 +185,12 @@ export function LoginScreen({ navigation, route }: any) {
         </Text>
       </Pressable>
 
-      {/* Error Banner */}
+      {/* Status / Error Banner */}
+      {authNotice && !error ? (
+        <View style={{ marginBottom: 16 }}>
+          <Notice>{authNotice}</Notice>
+        </View>
+      ) : null}
       {error ? (
         <View style={{ marginBottom: 16 }}>
           <Notice tone="error">{error}</Notice>

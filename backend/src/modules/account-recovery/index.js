@@ -12,7 +12,7 @@ const email = Joi.string().trim().lowercase().email({ tlds: { allow: false } }).
 const daycareCode = Joi.string().trim().lowercase().max(64).pattern(/^[a-z0-9]+(-[a-z0-9]+)*$/).required();
 const password = Joi.string().custom((value, helpers) => {
   const bytes = Buffer.byteLength(value, 'utf8');
-  return bytes >= 12 && bytes <= 72 ? value : helpers.error('any.invalid');
+  return bytes >= 8 && bytes <= 72 ? value : helpers.error('any.invalid');
 }).required();
 const TOKEN_PATTERNS = { daycare: /^dr1\.[A-Za-z0-9_-]{43}$/, platform: /^pr1\.[A-Za-z0-9_-]{43}$/ };
 

@@ -427,6 +427,7 @@ export const am: TranslationDictionary = {
       audit: "የድርጊት መዝገብ",
       staffScheduling: "የእኔ የመግቢያ ሰዓት",
       emailSettings: "የኢሜይል ቅንብር",
+      accountSettings: "አካውንት፣ ቋንቋ እና የይለፍ ቃል",
     },
     topbar: {
       website: "የአንቀልባ ድረገጽ",
@@ -1196,7 +1197,7 @@ export const am: TranslationDictionary = {
       adminEmailLabel: "የኃላፊው መግቢያ ኢሜይል",
       adminEmailPh: "director@yourdaycare.com",
       adminPasswordLabel: "የይለፍ ቃል ይፍጠሩ",
-      adminPasswordPh: "ቢያንስ 12 ፊደላት/ቁጥሮች",
+      adminPasswordPh: "ቢያንስ 8 ፊደላት/ቁጥሮች",
     },
     submittingBanner: "ማመልከቻዎ እየተላከ ነው፤ እባክዎ ገጹን አይዝጉት።",
     alreadyApplied: "አባልነትዎ ማመልከቻው ከጸደቀ በኋላ ይጀምራል። ቀድመው አመልክተዋል?",

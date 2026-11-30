@@ -88,7 +88,7 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
         {fields.map(field=>{const Input = field.type === 'password' ? PasswordInput : 'input'; return <div className="form-group" key={field.key}>
           <label htmlFor={field.key}>{field.label}{field.required?' *':''}</label>
           <Input id={field.key} type={field.type||'text'} required={field.required} placeholder={field.placeholder}
-            value={form[field.key]} minLength={field.key==='adminPassword'?12:undefined} maxLength={field.key==='adminPassword'?72:field.key==='citySubcity'?500:field.key==='licenseNumber'?100:['daycareName','adminName'].includes(field.key)?200:255}
+            value={form[field.key]} minLength={field.key==='adminPassword'?8:undefined} maxLength={field.key==='adminPassword'?72:field.key==='citySubcity'?500:field.key==='licenseNumber'?100:['daycareName','adminName'].includes(field.key)?200:255}
             autoComplete={field.key==='adminPassword'?'new-password':field.key==='daycareName'?'organization':undefined}
             readOnly={field.key==='adminEmail'&&!!payment.email}
             onChange={event=>setForm(previous=>({...previous,[field.key]:event.target.value}))}/>

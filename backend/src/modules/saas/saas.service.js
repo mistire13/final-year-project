@@ -94,8 +94,8 @@ const registerDaycare = async (data) => {
   if (!adminEmail || !adminEmail.trim()) {
     throw Object.assign(new Error('Administrator email is required.'), { statusCode: 422, status: 422 });
   }
-  if (!adminPassword || adminPassword.length < 12) {
-    throw Object.assign(new Error('Administrator password must be at least 12 characters.'), { statusCode: 422, status: 422 });
+  if (!adminPassword || adminPassword.length < 8) {
+    throw Object.assign(new Error('Administrator password must be at least 8 characters.'), { statusCode: 422, status: 422 });
   }
   if (Buffer.byteLength(adminPassword, 'utf8') > 72) {
     throw Object.assign(new Error('Password must be at most 72 UTF-8 bytes.'), { statusCode: 422, status: 422 });
@@ -729,13 +729,6 @@ const deleteDaycare = async (id, body, actorId) => {
 };
 
 /**
- * Keep the former impersonation endpoint closed, including internal callers.
- */
-const impersonateDaycare = async () => {
-  throw Object.assign(new Error('Platform operators cannot impersonate daycare accounts.'), { statusCode: 403 });
-};
-
-/**
  * Global Platform Broadcast Banner management.
  */
 const getBroadcast = () => globalBroadcast;
@@ -1061,7 +1054,6 @@ module.exports = {
   rejectApplication,
   purgeApplication,
 
-  impersonateDaycare,
   getBroadcast,
   setBroadcast,
   listUsers,

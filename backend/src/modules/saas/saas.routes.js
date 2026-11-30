@@ -147,13 +147,6 @@ router.get(
   saasController.getSystemHealth
 );
 
-router.post(
-  '/super-admin/daycares/:id/impersonate',
-  auth,
-  allowRoles('super_admin'),
-  saasController.impersonateDaycare
-);
-
 router.get('/broadcast', saasController.getBroadcast);
 
 router.post(

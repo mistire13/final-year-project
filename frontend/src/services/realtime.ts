@@ -1,10 +1,12 @@
 import { AppState, Platform } from 'react-native';
 import { getApiBaseUrl } from '../utils/host';
-import { notifyIncomingMessage } from '../notifications/notificationService';
+import { notifyIncomingMessage, notifyChildActivity } from '../notifications/notificationService';
 
 export type RealtimeEvent =
-  | { type: 'ready' | 'disconnected' }
+  | { type: 'ready'; reconnected?: boolean }
+  | { type: 'disconnected' }
   | { type: 'message.changed' | 'message.read'; messageId: number; senderId: number; recipientId: number; notificationKind?: 'health' }
+  | { type: 'pickup.recorded'; eventId: number; childId: number }
   | { type: 'resource.changed'; resource: string }
   | { type: 'typing'; userId: number; active: boolean };
 
@@ -13,6 +15,7 @@ type Connection = {
   listeners: Set<Listener>;
   socket: WebSocket | null;
   ready: boolean;
+  hasConnected: boolean;
   retry: ReturnType<typeof setTimeout> | null;
   attempts: number;
   stopped: boolean;
@@ -54,9 +57,11 @@ function connect(token: string, connection: Connection) {
     try {
       const data = JSON.parse(message.data);
       if (data.type === 'ready') {
+        const reconnected = connection.hasConnected;
+        connection.hasConnected = true;
         connection.ready = true;
         connection.attempts = 0;
-        publish(connection, { type: 'ready' });
+        publish(connection, { type: 'ready', reconnected });
       } else if (connection.ready && (data.type === 'message.changed' || data.type === 'message.read') &&
         Number.isSafeInteger(data.messageId) && Number.isSafeInteger(data.senderId) && Number.isSafeInteger(data.recipientId)) {
         if (Platform.OS !== 'web' && data.type === 'message.changed' && data.recipientId === connection.userId &&
@@ -66,6 +71,12 @@ function connect(token: string, connection: Connection) {
           void notifyIncomingMessage(data.notificationKind === 'health' ? 'health' : 'message').catch(() => {});
         }
         publish(connection, data);
+      } else if (connection.ready && data.type === 'pickup.recorded' &&
+        Number.isSafeInteger(data.eventId) && Number.isSafeInteger(data.childId)) {
+        if (Platform.OS !== 'web') {
+          void notifyChildActivity('pickup', data.childId, data.eventId).catch(() => {});
+        }
+        publish(connection, { type: 'pickup.recorded', eventId: data.eventId, childId: data.childId });
       } else if (connection.ready && data.type === 'resource.changed' && typeof data.resource === 'string') {
         publish(connection, { type: 'resource.changed', resource: data.resource });
       } else if (connection.ready && data.type === 'typing' && Number.isSafeInteger(data.userId) && typeof data.active === 'boolean') {
@@ -94,7 +105,7 @@ export function subscribeRealtime(token: string, listener: Listener, userId?: nu
   let connection = connections.get(token);
   if (!connection) {
     const created: Connection = {
-      listeners: new Set<Listener>(), socket: null, ready: false, retry: null,
+      listeners: new Set<Listener>(), socket: null, ready: false, hasConnected: false, retry: null,
       attempts: 0, stopped: false, appActive: AppState.currentState !== 'background',
       appSubscription: null as unknown as { remove(): void },
       userId, notifiedMessages: new Set<number>(),
@@ -112,7 +123,7 @@ export function subscribeRealtime(token: string, listener: Listener, userId?: nu
   }
   if (userId) connection.userId = userId;
   connection.listeners.add(listener);
-  if (connection.ready) listener({ type: 'ready' });
+  if (connection.ready) listener({ type: 'ready', reconnected: false });
   else connect(token, connection);
   const current = connection;
   return () => {

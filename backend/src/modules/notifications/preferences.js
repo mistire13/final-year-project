@@ -14,6 +14,7 @@ const schema = Joi.object({
   }),
   read_alert_id: Joi.number().integer().positive(),
   read_announcement_id: Joi.number().integer().positive(),
+  read_pickup_id: Joi.number().integer().positive(),
   food: Joi.object({
     cuisine: Joi.string().max(300).allow(""),
     diet: Joi.string().max(1000).allow(""),
@@ -99,6 +100,22 @@ async function save(user, input) {
         });
       prefs.read_announcement_ids = [
         ...new Set([...(prefs.read_announcement_ids || []), value.read_announcement_id]),
+      ].slice(-500);
+    }
+    if (value.read_pickup_id) {
+      const { rows } = await client.query(
+        `SELECT a.id FROM attendance a
+         JOIN guardian_links gl ON gl.child_id = a.child_id AND gl.daycare_id = a.daycare_id
+         WHERE a.id = $1 AND a.daycare_id = $2 AND a.event_type = 'checkout' AND gl.user_id = $3
+         LIMIT 1`,
+        [value.read_pickup_id, user.daycare_id, user.id],
+      );
+      if (!rows.length)
+        throw Object.assign(new Error("Pickup record unavailable"), {
+          statusCode: 404,
+        });
+      prefs.read_pickup_ids = [
+        ...new Set([...(prefs.read_pickup_ids || []), value.read_pickup_id]),
       ].slice(-500);
     }
     await client.query(

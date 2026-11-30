@@ -259,8 +259,8 @@ export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
     }).catch(() => { });
   }, []);
   useRealtime(event => {
-    if (event.type === 'ready' || event.type === 'message.changed' || event.type === 'message.read' ||
-      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'reports'].includes(event.resource))) fetchBadges();
+    if (event.type === 'ready' || event.type === 'message.changed' || event.type === 'message.read' || event.type === 'pickup.recorded' ||
+      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'reports', 'attendance'].includes(event.resource))) fetchBadges();
   });
 
   React.useEffect(() => {

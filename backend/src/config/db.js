@@ -36,7 +36,10 @@ const tenantPool = createTenantPool(pool);
 // role can access identity/governance tables, never private child records.
 const control = new Pool({
   ...databaseConnection('control'),
-  max: 4, connectionTimeoutMillis: 3000,
+  max: 4,
+  min: 2,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 3000,
 });
 control.on('error', err => logger.error('Control database pool error', { message: err.message }));
 tenantPool.control = control;

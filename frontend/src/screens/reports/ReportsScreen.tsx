@@ -36,14 +36,32 @@ export function ReportsScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
 
   const requestRevision = useRef(0);
-  const loadReports = useCallback(async () => {
+  const lastFetchAt = useRef(0);
+  const loadedChildId = useRef<number | undefined>(undefined);
+  const loadReports = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && loadedChildId.current === childId && now - lastFetchAt.current < 1500) {
+      return;
+    }
     const revision = ++requestRevision.current;
-    if (!childId) { setReports([]); setLoading(false); return; }
-    setLoading(true);
+    if (!childId) {
+      loadedChildId.current = undefined;
+      setReports([]);
+      setLoading(false);
+      return;
+    }
+    lastFetchAt.current = now;
+    if (loadedChildId.current !== childId) {
+      setReports([]);
+      setLoading(true);
+    }
     try {
       setLoadError("");
       const data = await getChildReports(childId);
-      if (revision === requestRevision.current) setReports(data);
+      if (revision === requestRevision.current) {
+        loadedChildId.current = childId;
+        setReports(data);
+      }
     } catch {
       if (revision === requestRevision.current) setLoadError("Reports could not be loaded. Please retry.");
     } finally {
@@ -52,10 +70,9 @@ export function ReportsScreen({ navigation }: any) {
   }, [childId]);
 
   useEffect(() => {
-    setReports([]);
-    loadReports();
+    void loadReports(true);
     const unsubscribe = navigation.addListener?.("focus", () => {
-      loadReports();
+      void loadReports(false);
     });
     return () => {
       requestRevision.current++;
@@ -63,7 +80,7 @@ export function ReportsScreen({ navigation }: any) {
     };
   }, [navigation, loadReports]);
   useRealtime(event => {
-    if (event.type === 'ready' || (event.type === 'resource.changed' && event.resource === 'reports')) void loadReports();
+    if ((event.type === 'ready' && event.reconnected) || (event.type === 'resource.changed' && event.resource === 'reports')) void loadReports(true);
   });
 
   // Filter reports
@@ -95,9 +112,9 @@ export function ReportsScreen({ navigation }: any) {
   ];
 
   return (
-    <Page title={dict.tabs.Reports} refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadReports().finally(() => setRefreshing(false)); }}>
+    <Page title={dict.tabs.Reports} refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadReports(true).finally(() => setRefreshing(false)); }}>
       {!childId && <Notice>{dict.common.noData}</Notice>}
-      {!!loadError && <><Notice>{loadError}</Notice><Button title={dict.common.retry} onPress={loadReports} /></>}
+      {!!loadError && <><Notice>{loadError}</Notice><Button title={dict.common.retry} onPress={() => loadReports(true)} /></>}
       <Card tint="#F1F0F5" style={{ padding: 16 }}>
         <View style={s.row}>
           <Avatar source={artwork.reportsChild} />

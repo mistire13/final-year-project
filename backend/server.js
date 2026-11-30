@@ -8,6 +8,8 @@ const PORT = process.env.PORT || 5000;
 
 const db = require('./src/config/db');
 const realtime = require('./src/modules/realtime/hub');
+const { acquireInstance, runCoordinatedJob } = require('./src/config/single-instance');
+const { databaseConnection } = require('./src/config/database-connection');
 let server;
 let realtimeHub;
 let remindersTimer;
@@ -19,14 +21,16 @@ let instanceLease;
 db.verifyRuntime().then(() => {
   server = app.listen(PORT, async () => {
     try {
-      if (process.env.NODE_ENV === 'production') {
-        instanceLease = await require('./src/config/single-instance').acquireInstance({
-          connection: require('./src/config/database-connection').databaseConnection('control'),
+      const controlPool = db.control || db;
+      const controlConn = databaseConnection('control');
+      if (process.env.NODE_ENV === 'production' && process.env.MULTI_INSTANCE_ENABLED !== 'true') {
+        instanceLease = await acquireInstance({
+          connection: controlConn,
           onLost: () => { app.locals.instanceReady = false; logger.error('Active instance database lease lost; stopping'); process.exit(1); },
         });
       }
       app.locals.instanceReady = true;
-      realtimeHub = realtime.attachRealtime(server);
+      realtimeHub = realtime.attachRealtime(server, { busPool: controlPool, busConnection: controlConn });
       logger.info(`Ankelba backend running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
       if(process.env.NODE_ENV==='development'&&process.env.SUBSCRIPTION_NAME_AMOUNT_TEST_MODE==='true'){
         logger.warn('Subscription name-and-amount test matching is enabled locally; full matching is required before launch.');
@@ -35,24 +39,24 @@ db.verifyRuntime().then(() => {
       const emailTransport = require('./src/modules/email/transport').mailer;
       if (emailTransport) {
         const emailWorker = require('./src/modules/email/worker').createEmailWorker({ pool: db, transport: emailTransport, logger });
-        const runEmail = () => emailWorker.run().catch(() => logger.error('Email worker failed'));
+        const runEmail = () => runCoordinatedJob(controlPool, 101, () => emailWorker.run()).catch(() => logger.error('Email worker failed'));
         runEmail(); emailTimer = setInterval(runEmail, 5000); emailTimer.unref();
       }
       const pushWorker=require('./src/modules/notifications/push-worker').createPushWorker({pool:db,logger});
-      const runPush=()=>pushWorker.run().catch(()=>logger.error('Push worker failed'));
+      const runPush=()=>runCoordinatedJob(controlPool, 102, () => pushWorker.run()).catch(()=>logger.error('Push worker failed'));
       runPush();pushTimer=setInterval(runPush,10000);pushTimer.unref();
-      const activateChanges=()=>subscriptionChanges.run().catch(()=>logger.error('Scheduled subscription activation failed'));
+      const activateChanges=()=>runCoordinatedJob(controlPool, 103, () => subscriptionChanges.run()).catch(()=>logger.error('Scheduled subscription activation failed'));
       activateChanges();subscriptionChangesTimer=setInterval(activateChanges,60000);subscriptionChangesTimer.unref();
       const billingWorker=require('./src/modules/billing-automation/worker').fromEnvironment(db,logger);
       if(billingWorker){
-        const runBilling=()=>billingWorker.run().catch(()=>logger.error('Billing automation worker failed'));
+        const runBilling=()=>runCoordinatedJob(controlPool, 104, () => billingWorker.run()).catch(()=>logger.error('Billing automation worker failed'));
         runBilling();billingAutomationTimer=setInterval(runBilling,15*60*1000);billingAutomationTimer.unref();
       }
       if (process.env.SUBSCRIPTION_REMINDERS_ENABLED === 'true') {
         const worker = require('./src/modules/saas/subscription-reminders').fromEnvironment(db.control, logger);
         if (!worker) logger.warn('Subscription reminder emails are disabled: SMTP configuration is incomplete');
         else {
-          const run = () => worker.run().catch(error => logger.error('Subscription reminder worker failed', {message:error.message}));
+          const run = () => runCoordinatedJob(controlPool, 105, () => worker.run()).catch(error => logger.error('Subscription reminder worker failed', {message:error.message}));
           run();
           remindersTimer = setInterval(run, 15 * 60 * 1000);
           remindersTimer.unref();

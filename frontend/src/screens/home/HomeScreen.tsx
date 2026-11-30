@@ -33,9 +33,9 @@ import {
   Notice,
   IconButton,
 } from "../../components/design/System";
-import { apiClient } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useChild } from "../../context/ChildContext";
+import { useDesign } from "../../context/DesignContext";
 import { useRealtime } from "../../hooks/useRealtime";
 import { useLanguage } from "../../context/LanguageContext";
 import {
@@ -67,6 +67,7 @@ export function HomeScreen({ navigation }: any) {
   const { user } = useAuth();
   const { dict, locale, t } = useLanguage();
   const { selectedChild, childrenList, setSelectedChild } = useChild();
+  const { readAnnouncementIds, preferencesLoaded, markAnnouncementRead } = useDesign();
   const { width, fontScale } = useWindowDimensions();
   const compactShortcuts = width < 460 || fontScale > 1.2;
 
@@ -96,60 +97,63 @@ export function HomeScreen({ navigation }: any) {
   const [todayReport, setTodayReport] = useState<DetailedDailyReport | null>(null);
   const [upcomingEvent, setUpcomingEvent] = useState<CalendarEvent | null>(null);
   const [latestMessage, setLatestMessage] = useState<DirectMessage | null>(null);
-  const [latestAnnouncement, setLatestAnnouncement] = useState<DaycareAnnouncement | null>(null);
-  const [dismissedAnnouncements, setDismissedAnnouncements] = useState<number[]>([]);
-  const dismissedAnnouncementsRef = useRef<number[]>([]);
-  const announcementsListRef = useRef<DaycareAnnouncement[]>([]);
+  const [announcementsList, setAnnouncementsList] = useState<DaycareAnnouncement[]>([]);
   const [latestHealthNotice, setLatestHealthNotice] = useState<HealthRecord | null>(null);
   const [dismissedHealthNotices, setDismissedHealthNotices] = useState<number[]>([]);
   const dismissedHealthNoticesRef = useRef<number[]>([]);
   const healthRecordsListRef = useRef<HealthRecord[]>([]);
+  const dismissedAnnouncements = readAnnouncementIds;
+  const latestAnnouncement = preferencesLoaded
+    ? announcementsList.find((a) => !dismissedAnnouncements.includes(a.id)) || null
+    : null;
 
   const formatEventTime = (isoString?: string) => formatLocalizedTime(isoString, locale);
 
   const requestRevision = useRef(0);
-  const loadDashboardData = useCallback(async () => {
+  const lastFetchAt = useRef(0);
+  const loadedChildId = useRef<number | undefined>(undefined);
+  const loadDashboardData = useCallback(async (forceOrEvent: boolean | unknown = true) => {
+    const force = forceOrEvent !== false;
+    const now = Date.now();
+    if (!force && loadedChildId.current === childId && now - lastFetchAt.current < 1500) {
+      return;
+    }
+    lastFetchAt.current = now;
     const revision = ++requestRevision.current;
     setLoadError("");
     try {
+      const localDay = (value: string | Date) => new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Addis_Ababa',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+      const todayKey = localDay(new Date());
+      const detailedReportPromise: Promise<DetailedDailyReport | null> = childId
+        ? getChildReports(childId).then((reports) => {
+            const currentReport = reports.find((report) => localDay(report.report_date) === todayKey);
+            return currentReport ? getDailyReport(currentReport.id).catch(() => null) : null;
+          })
+        : Promise.resolve(null);
       const promises: [
         Promise<AttendanceRecord[]>,
-        Promise<DailyReportSummary[]>,
+        Promise<DetailedDailyReport | null>,
         Promise<CalendarEvent[]>,
         Promise<DirectMessage[]>,
         Promise<DaycareAnnouncement[]>,
-        Promise<any>,
         Promise<{ data: HealthRecord[] }>
       ] = [
         childId ? getChildAttendance(childId) : Promise.resolve([]),
-        childId ? getChildReports(childId) : Promise.resolve([]),
+        detailedReportPromise,
         getDaycareEvents(false).catch(() => []),
         getDirectMessages().catch(() => []),
         getAnnouncements().catch(() => []),
-        apiClient.get('/notifications/preferences').catch(() => ({ data: {} })),
         childId ? getChildHealth(childId).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
       ];
-      const [attendance, reports, events, messages, announcements, prefsRes, healthRes] = await Promise.all(promises);
-      const localDay = (value: string | Date) => new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Addis_Ababa',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
-      const todayKey = localDay(new Date());
-      const currentReport = reports.find(report => localDay(report.report_date) === todayKey);
-      const detailed = currentReport ? await getDailyReport(currentReport.id).catch(() => null) : null;
+      const [attendance, detailed, events, messages, announcements, healthRes] = await Promise.all(promises);
       if (revision !== requestRevision.current) return;
+      loadedChildId.current = childId;
       setLatestAttendance(attendance.find(record => localDay(record.event_time) === todayKey) || null);
       setTodayReport(detailed);
       setUpcomingEvent(events[0] || null);
       const incomingStaffMessage = messages.find((m) => m.sender_id !== user?.id) || null;
       setLatestMessage(incomingStaffMessage);
-
-      const savedReadIds: number[] = Array.isArray(prefsRes?.data?.read_announcement_ids)
-        ? prefsRes.data.read_announcement_ids.map(Number)
-        : [];
-      const combinedDismissed = Array.from(new Set([...dismissedAnnouncementsRef.current, ...savedReadIds]));
-      dismissedAnnouncementsRef.current = combinedDismissed;
-      setDismissedAnnouncements(combinedDismissed);
-      announcementsListRef.current = announcements;
-      const activeAnn = announcements.find(a => !combinedDismissed.includes(a.id)) || null;
-      setLatestAnnouncement(activeAnn);
+      setAnnouncementsList(announcements);
 
       const healthList: HealthRecord[] = Array.isArray(healthRes?.data) ? healthRes.data : [];
       healthRecordsListRef.current = healthList;
@@ -163,13 +167,8 @@ export function HomeScreen({ navigation }: any) {
   }, [childId, user?.id]);
 
   const dismissAnnouncement = useCallback((id: number) => {
-    const nextDismissed = Array.from(new Set([...dismissedAnnouncementsRef.current, id]));
-    dismissedAnnouncementsRef.current = nextDismissed;
-    setDismissedAnnouncements(nextDismissed);
-    const nextAnn = announcementsListRef.current.find(a => !nextDismissed.includes(a.id)) || null;
-    setLatestAnnouncement(nextAnn);
-    apiClient.patch('/notifications/preferences', { read_announcement_id: id }).catch(() => {});
-  }, []);
+    markAnnouncementRead(id);
+  }, [markAnnouncementRead]);
 
   const dismissHealthNotice = useCallback((id: number) => {
     const nextDismissed = Array.from(new Set([...dismissedHealthNoticesRef.current, id]));
@@ -180,21 +179,28 @@ export function HomeScreen({ navigation }: any) {
   }, []);
 
   useEffect(() => {
-    setLoading(true);
-    setLatestAttendance(null); setTodayReport(null); setUpcomingEvent(null); setLatestMessage(null); setLatestAnnouncement(null); setLatestHealthNotice(null);
-    loadDashboardData();
+    if (loadedChildId.current !== childId) {
+      setLoading(true);
+      setLatestAttendance(null);
+      setTodayReport(null);
+      setUpcomingEvent(null);
+      setLatestMessage(null);
+      setAnnouncementsList([]);
+      setLatestHealthNotice(null);
+    }
+    void loadDashboardData(true);
     const unsubscribe = navigation.addListener?.("focus", () => {
-      loadDashboardData();
+      void loadDashboardData(false);
     });
     return () => {
       requestRevision.current++;
       if (typeof unsubscribe === "function") unsubscribe();
     };
-  }, [navigation, loadDashboardData]);
+  }, [navigation, loadDashboardData, childId]);
 
   useRealtime(event => {
-    if (event.type === 'ready' || event.type === 'message.changed' || event.type === 'message.read' ||
-      (event.type === 'resource.changed' && ['attendance', 'reports', 'events', 'announcements', 'health', 'alerts'].includes(event.resource))) void loadDashboardData();
+    if ((event.type === 'ready' && event.reconnected) || event.type === 'message.changed' || event.type === 'message.read' || event.type === 'pickup.recorded' ||
+      (event.type === 'resource.changed' && ['attendance', 'reports', 'events', 'announcements', 'health', 'alerts'].includes(event.resource))) void loadDashboardData(true);
   });
 
   if (!childId) return (

@@ -7,7 +7,8 @@ import { operatorApi as portalApi, apiError } from "./api";
 import { Badge, Button, Card, Icon, Modal, PasswordInput } from "./ui.web";
 import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { OperatorSubscriptions } from "./SubscriptionViews.web";
-import { useLanguage } from "../context/LanguageContext";
+import { AccountSecurity } from "./AccountSecurity.web";
+import { hydrateLocaleIfUnset, useLanguage } from "../context/LanguageContext";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
@@ -141,6 +142,7 @@ export default function SuperAdmin() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
 
   // Navigation & UI state
@@ -250,6 +252,7 @@ export default function SuperAdmin() {
     try {
       const me = await portalApi.session();
       if (me && me.role === "super_admin") {
+        void hydrateLocaleIfUnset(me.preferred_language);
         setUser(me);
         await loadAllPlatformData();
       } else {
@@ -291,10 +294,19 @@ export default function SuperAdmin() {
     checkSession();
   }, []);
 
+  useEffect(() => {
+    if (user?.role === "super_admin" && user.preferred_language !== locale) {
+      void portalApi.updateLanguage(locale).then(() => {
+        setUser((prev: any) => (prev ? { ...prev, preferred_language: locale } : prev));
+      }).catch(() => {});
+    }
+  }, [locale, user?.id, user?.role]);
+
   // Handle Login
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
+    setLoginNotice(null);
     setLoginSubmitting(true);
     try {
       const loggedUser = await portalApi.login(loginEmail.trim(), loginPassword);
@@ -304,6 +316,7 @@ export default function SuperAdmin() {
         setUser(null);
         return;
       }
+      void hydrateLocaleIfUnset(loggedUser.preferred_language);
       setUser(loggedUser);
       showToast(isAm ? `እንኳን ደህና መጡ፣ ${loggedUser.name || "ዋና አስተዳዳሪ"}!` : `Welcome back, ${loggedUser.name || "Super Administrator"}!`);
       await loadAllPlatformData();
@@ -542,6 +555,25 @@ export default function SuperAdmin() {
           >
             {dict.superAdmin.consoleTitle}
           </h1>
+
+          {loginNotice && (
+            <div
+              role="status"
+              style={{
+                background: "#eef7f2",
+                color: "#215c3f",
+                border: "1px solid #b7dfc8",
+                borderRadius: 12,
+                padding: "12px 16px",
+                fontSize: 14,
+                fontWeight: 600,
+                marginBottom: 20,
+                textAlign: "left",
+              }}
+            >
+              {loginNotice}
+            </div>
+          )}
 
           {loginError && (
             <div
@@ -1900,6 +1932,22 @@ export default function SuperAdmin() {
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: "#10263B", margin: "0 0 6px" }}>
                   {dict.superAdmin.settingsTab}
                 </h2>
+              </div>
+
+              <div style={{ marginBottom: 24 }}>
+                <AccountSecurity
+                  actor={user}
+                  onChangePassword={portalApi.changePassword}
+                  onPasswordChanged={(msg) => {
+                    setUser(null);
+                    setStats(null);
+                    setDaycares([]);
+                    setUsers([]);
+                    setAuditLogs([]);
+                    setHealth(null);
+                    setLoginNotice(msg);
+                  }}
+                />
               </div>
 
               {/* 4 Health Metrics Cards */}
