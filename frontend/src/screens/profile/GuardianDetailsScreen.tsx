@@ -26,14 +26,14 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
   const { selectedChild } = useChild();
   const initial: GuardianRecord | undefined = route.params?.guardian;
   const key = initial ? guardianRecordKey(initial) : "none";
-  const {data:guardian,loading,refreshing,error,refresh} = useRemoteResource<GuardianRecord | undefined>(
+  const { data: guardian, loading, refreshing, error, refresh } = useRemoteResource<GuardianRecord | undefined>(
     `guardian:${selectedChild?.id}:${key}`,
-    async()=>selectedChild ? (await getChildGuardians(selectedChild.id)).find(g=>guardianRecordKey(g)===key) : undefined,
+    async () => selectedChild ? (await getChildGuardians(selectedChild.id)).find(g => guardianRecordKey(g) === key) : undefined,
     undefined,
   );
-  useEffect(()=>navigation.addListener?.("focus",refresh),[navigation,refresh]);
+  useEffect(() => navigation.addListener?.("focus", refresh), [navigation, refresh]);
 
-  if (loading || (error && !guardian)) return <Page title={dict.biometric.title} back refreshing={refreshing} onRefresh={refresh}><Notice tone={error?"error":"neutral"}>{error || dict.common.loading}</Notice>{error?<Button title={dict.common.retry} onPress={refresh}/>:null}</Page>;
+  if (loading || (error && !guardian)) return <Page title={dict.biometric.title} back refreshing={refreshing} onRefresh={refresh}><Notice tone={error ? "error" : "neutral"}>{error || dict.common.loading}</Notice>{error ? <Button title={dict.common.retry} onPress={refresh} /> : null}</Page>;
 
   if (!guardian) {
     return (
@@ -90,7 +90,7 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
 
       <Card style={{ marginTop: 18, padding: 16 }}>
         <View style={s.row}>
-          <Avatar source={selectedChild?.photo_url?{uri:selectedChild.photo_url}:undefined} initials={childName.slice(0,2).toUpperCase()} size={44} />
+          <Avatar source={selectedChild?.photo_url ? { uri: selectedChild.photo_url } : undefined} initials={childName.slice(0, 2).toUpperCase()} size={44} />
           <View style={{ marginLeft: 12 }}>
             <Text size={10} color="#8A919B" style={{ letterSpacing: 0.5 }}>
               {dict.home.selectedChild}
@@ -114,7 +114,7 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
           </View>
         </View>
         {guardian.phone ? <Text size={14}>{dict.biometric.phone}: {guardian.phone}</Text> : null}
-        {guardian.review_note ? <Text size={13} style={{marginTop:12}}>{guardian.review_note}</Text> : null}
+        {guardian.review_note ? <Text size={13} style={{ marginTop: 12 }}>{guardian.review_note}</Text> : null}
       </Card>
 
       <Button

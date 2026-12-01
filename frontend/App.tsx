@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useEffect } from "react";
 import PortalGate from "./src/portal/PortalGate";
 import { MotionProvider } from "./src/components/design/Motion";
 import { DesignProvider } from "./src/context/DesignContext";
 import { View, ActivityIndicator, Platform, Text } from "react-native";
+import { initFrontendBackendWakeup } from "./src/utils/backendWakeup";
 import {
   useFonts,
   Quicksand_400Regular,
@@ -18,6 +19,7 @@ import { LanguageProvider } from "./src/context/LanguageContext";
 import { RootNavigator } from "./src/navigation/RootNavigator";
 
 export default function App() {
+  useEffect(() => initFrontendBackendWakeup(), []);
   const [fontsLoaded, fontError] = useFonts({
     Quicksand_400Regular,
     Quicksand_500Medium,

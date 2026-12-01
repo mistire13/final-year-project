@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { getApiBaseUrl } from '../utils/host';
 import { getActiveLocale } from '../i18n';
 import type { UserProfileMe } from '../types';
+import { installWakeupRetry } from './retry';
 
 const TOKEN_KEY = 'ankelba_auth_token';
 const USER_KEY = 'ankelba_auth_user';
@@ -16,7 +17,7 @@ export function onSessionExpired(listener: () => void): () => void {
 
 export const apiClient = axios.create({
   baseURL: getApiBaseUrl(),
-  timeout: 25000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -212,11 +213,14 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+// Retry cold-start 502/503/504 and transient GET network failures before auth handling.
+installWakeupRetry(apiClient);
+
 // Response Interceptor: Graceful Error Handling
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error.response?.status === 401 && !isCredentialCheck401(error) && error.config?.headers?.Authorization) {
+    if (error.response?.status === 401 && !(error.config as any)?.skipSessionExpiry && !isCredentialCheck401(error) && error.config?.headers?.Authorization) {
       const currentToken = await tokenStorage.getToken();
       if (error.config.headers.Authorization !== `Bearer ${currentToken}`) return Promise.reject(error);
       // Clear token on 401 Unauthorized

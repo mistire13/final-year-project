@@ -202,14 +202,12 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
         const biometricPickup = {child_id:f.childA1.id,guardian_user_id:f.parentA.id,method:'biometric',slot_id:5,reason:'Fingerprint scan reported at front desk'};
         const missingSlot = {...biometricPickup}; delete missingSlot.slot_id;
         assert.equal((await request('/portal/checkout', missingSlot, adminLogin.body.token)).status, 422);
-        assert.equal((await request('/portal/checkout', {...biometricPickup,slot_id:9}, adminLogin.body.token)).status, 403);
+        assert.equal((await request('/portal/checkout', {...biometricPickup,slot_id:9}, adminLogin.body.token)).status, 503);
         for (const plan of ['standard','premium']) {
           await db('daycares').where({id:f.daycareA.id}).update({subscription_plan:plan});
           const scanned = await request('/portal/checkout', biometricPickup, adminLogin.body.token);
-          assert.equal(scanned.status, 200, JSON.stringify(scanned.body));
-          assert.equal(scanned.body.verification.method, 'biometric');
-          await db('guardian_verification_events').where({attendance_id:scanned.body.attendance.id}).delete();
-          await db('attendance').where({id:scanned.body.attendance.id}).delete();
+          assert.equal(scanned.status, 503, JSON.stringify(scanned.body));
+          assert.equal(await db('attendance').where({child_id:f.childA1.id,event_type:'checkout'}).first(),undefined);
         }
         const released = await request('/portal/checkout', pickup, adminLogin.body.token);
         assert.equal(released.status, 200, JSON.stringify(released.body));

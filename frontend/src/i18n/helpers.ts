@@ -243,6 +243,11 @@ export function translateApiError(
   if (status === 401) return dict.errors.unauthorized;
   if (status === 403) return dict.errors.forbidden;
   if (status === 404) return dict.errors.notFound;
+  if (status === 502 || status === 503 || status === 504) {
+    return dict.common.back === "ተመለስ"
+      ? "ሰርቨሩ እየተነሳ ነው ወይም ለጊዜው አይገኝም፤ እባክዎ ከጥቂት ሰከንዶች በኋላ እንደገና ይሞክሩ።"
+      : "Server is waking up or temporarily unavailable. Please try again in a few seconds.";
+  }
   if (typeof status === "number" && status >= 500) return dict.errors.serverError;
 
   if (!rawMessage) return dict.errors.serverError;

@@ -28,13 +28,18 @@ type Connection = {
 // Share one socket per signed-in session, even when several tabs are mounted.
 const connections = new Map<string, Connection>();
 
+export function realtimeUrl(baseUrl = getApiBaseUrl()): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '');
+  const match = /^(https?):\/\/([^/?#]+)/i.exec(trimmed);
+  if (!match) {
+    return trimmed.replace(/^http(s?):/i, 'ws$1:') + '/realtime';
+  }
+  const wsScheme = match[1].toLowerCase() === 'https' ? 'wss' : 'ws';
+  return `${wsScheme}://${match[2]}/api/realtime`;
+}
+
 function url(): string {
-  const api = new URL(getApiBaseUrl());
-  api.protocol = api.protocol === 'https:' ? 'wss:' : 'ws:';
-  api.pathname = '/api/realtime';
-  api.search = '';
-  api.hash = '';
-  return api.toString();
+  return realtimeUrl();
 }
 
 function publish(connection: Connection, event: RealtimeEvent) {

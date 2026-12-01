@@ -114,6 +114,8 @@ export function PickupVerification({
   const scan = () =>
     run(async () => {
       setMatchedGuardian(null);
+      setConfirmed(false);
+      setReason("");
       setFingerprintState("scanning");
       setPrompt(isAm ? "ጣትን በስካነሩ ላይ ያኖሩ።" : "Place a finger on the scanner.");
       let result;
@@ -161,8 +163,8 @@ export function PickupVerification({
       setFingerprintState("matched");
       setPrompt(
         isAm
-          ? `የጣት አሻራ ከ ${check.candidate.name} ጋር ተዛምዷል። መውሰዱን ለመመዝገብ ያጽድቁ።`
-          : `Fingerprint matched ${check.candidate.name}. Confirm pickup to record checkout.`,
+          ? `${check.candidate.name} ተገኝቷል። ልጁን ከማስረከብዎ በፊት ማንነቱን በመታወቂያ ወይም በሌላ የተፈቀደ ዘዴ ያረጋግጡ።`
+          : `Scanner found ${check.candidate.name}. Check the adult's identity using photo ID or another approved method before release.`,
       );
     }, (message, sessionError) => {
       setFingerprintState(sessionError ? "session-error" : "error");
@@ -170,13 +172,7 @@ export function PickupVerification({
     });
   const complete = () =>
     run(async () => {
-      if (mode === "fingerprint") {
-        if (!matchedGuardian || !adults.some(a => a.key === `user:${matchedGuardian.id}`))
-          throw Error(isAm ? "መጀመሪያ የተፈቀደለት አሳዳጊ የጣት አሻራ ይፈትሹ።" : "Scan an approved guardian's fingerprint first.");
-        await onSave({ method: "biometric", guardian_key: `user:${matchedGuardian.id}`,
-          slot_id: matchedGuardian.slotId, reason: "Fingerprint scan reported at front desk." });
-      } else {
-      if (!manualApproved || !confirmed || reason.trim().length < 12)
+      if (mode !== "manual" || !manualApproved || !confirmed || reason.trim().length < 12)
         throw Error(
           isAm
             ? "የተፈቀደ አሳዳጊ ይምረጡ እና የማንነት ማረጋገጫውን ያጠናቅቁ።"
@@ -188,7 +184,6 @@ export function PickupVerification({
               identity_confirmed: true,
               reason: reason.trim(),
             });
-      }
       if (mounted.current) onClose();
     });
   const ready = status === "ready";
@@ -353,6 +348,11 @@ export function PickupVerification({
         </>
       ) : (
         <div className="p-manual-check">
+          {matchedGuardian && guardianKey === `user:${matchedGuardian.id}` && (
+            <p className="p-desk-muted" role="status">{isAm
+              ? `ስካነሩ ${matchedGuardian.name} አግኝቷል። አሁን የተለየ የማንነት ማረጋገጫ ያጠናቅቁ።`
+              : `Scanner lookup: ${matchedGuardian.name}. Complete an independent identity check below.`}</p>
+          )}
           <p className="p-desk-muted">
             {isAm ? "መውሰዱን ከማጽደቅዎ በፊት የአሳዳጊውን ማንነት ከተፈቀደው መዝገብ ጋር ያረጋግጡ።" : "Check the adult’s identity against the approved record before confirming pickup."}
           </p>
@@ -458,8 +458,15 @@ export function PickupVerification({
                   ? (isAm ? "እንደገና ይሞክሩ" : "Try scan again")
                   : (isAm ? "የጣት አሻራ ቃኝ" : "Scan fingerprint")}
             </Button>
-            <Button disabled={busy || !matchedGuardian || fingerprintState !== "matched"} onClick={complete}>
-              {busy ? (isAm ? "በመመዝገብ ላይ…" : "Recording pickup…") : (isAm ? "መውሰድ አጽድቅ" : "Confirm pickup")}
+            <Button disabled={busy || !matchedGuardian || fingerprintState !== "matched"} onClick={() => {
+              if (!matchedGuardian) return;
+              setGuardianKey(`user:${matchedGuardian.id}`);
+              setConfirmed(false);
+              setReason("");
+              setError("");
+              setMode("manual");
+            }}>
+              {isAm ? "የማንነት ማረጋገጫ ቀጥል" : "Continue to identity check"}
             </Button>
             </>
           ) : (

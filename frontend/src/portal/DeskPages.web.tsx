@@ -105,8 +105,8 @@ export function DeskPage({
       ? (isAm ? "የመግቢያ ክፍል ሽፋን · በዴይኬርዎ ውስጥ ያሉ ሁሉም ክፍሎች" : "Front-desk coverage · All classrooms in your daycare")
       : duties.length
         ? (isAm
-            ? `የመግቢያ ክፍል ሽፋን · ${duties.map((d) => data.groups.find((g) => g.id === d.group_id)?.name || "የተመደበ ክፍል").join(", ")}${pickup ? "" : " · እንዲሁም የተመደቡልዎ ልጆች"}`
-            : `Front-desk coverage · ${duties.map((d) => data.groups.find((g) => g.id === d.group_id)?.name || "Assigned classroom").join(", ")}${pickup ? "" : " · Plus your assigned children"}`)
+          ? `የመግቢያ ክፍል ሽፋን · ${duties.map((d) => data.groups.find((g) => g.id === d.group_id)?.name || "የተመደበ ክፍል").join(", ")}${pickup ? "" : " · እንዲሁም የተመደቡልዎ ልጆች"}`
+          : `Front-desk coverage · ${duties.map((d) => data.groups.find((g) => g.id === d.group_id)?.name || "Assigned classroom").join(", ")}${pickup ? "" : " · Plus your assigned children"}`)
         : pickup
           ? (isAm ? "ንቁ የመውሰጃ ፈረቃ ያስፈልጋል" : "An active pickup shift is required")
           : (isAm ? "የተመደቡልዎ ልጆች" : "Your assigned children");

@@ -20,7 +20,7 @@ const pool = new Pool({
   max:                    10,    // max 10 concurrent DB connections
   min:                    2,     // keep 2 alive at idle (avoids cold-start latency)
   idleTimeoutMillis:      30000, // close idle connections after 30s
-  connectionTimeoutMillis: 3000, // fail fast if pool is exhausted
+  connectionTimeoutMillis: 8000, // allow OS/DB wake-up without premature timeouts
 });
 
 const { createTenantPool } = require('../db/tenant-pool');
@@ -39,7 +39,7 @@ const control = new Pool({
   max: 4,
   min: 2,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 3000,
+  connectionTimeoutMillis: 8000,
 });
 control.on('error', err => logger.error('Control database pool error', { message: err.message }));
 tenantPool.control = control;

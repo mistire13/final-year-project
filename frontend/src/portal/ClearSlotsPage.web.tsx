@@ -57,7 +57,7 @@ export default function ClearSlotsPage() {
         setUser(sessionUser);
         if (sessionUser?.role === "admin") {
           void loadSlotData();
-          void biometricSerial.autoConnect().catch(() => {});
+          void biometricSerial.autoConnect().catch(() => { });
         }
       })
       .finally(() => {
@@ -178,11 +178,11 @@ export default function ClearSlotsPage() {
       const confirmed = window.confirm(
         existing
           ? (isAm
-              ? `የ ${existing.guardian_name}ን የዳታቤዝ አሻራ መዝገብ አድሰው የሃርድዌር ቦታ #${slotNum}ን ከስካነሩ ያጥፉ?`
-              : `Reset ${existing.guardian_name}'s database fingerprint record AND erase hardware slot #${slotNum} from the sensor?`)
+            ? `የ ${existing.guardian_name}ን የዳታቤዝ አሻራ መዝገብ አድሰው የሃርድዌር ቦታ #${slotNum}ን ከስካነሩ ያጥፉ?`
+            : `Reset ${existing.guardian_name}'s database fingerprint record AND erase hardware slot #${slotNum} from the sensor?`)
           : (isAm
-              ? `የሃርድዌር ቦታ #${slotNum}ን ከተገናኘው R307S ስካነር ላይ ያጥፉ?`
-              : `Erase hardware slot #${slotNum} from the connected R307S sensor?`),
+            ? `የሃርድዌር ቦታ #${slotNum}ን ከተገናኘው R307S ስካነር ላይ ያጥፉ?`
+            : `Erase hardware slot #${slotNum} from the connected R307S sensor?`),
       );
       if (!confirmed) return;
     }
@@ -194,7 +194,7 @@ export default function ClearSlotsPage() {
       }
       if (scannerStatus === "ready") {
         await biometricSerial.deleteSlot(slotNum);
-        await biometricSerial.refreshStatus().catch(() => {});
+        await biometricSerial.refreshStatus().catch(() => { });
         setTemplateCount(biometricSerial.getTemplateCount());
       } else if (!alsoRevokeDb) {
         throw Error(isAm ? "የሃርድዌር ቦታን ከማጽዳትዎ በፊት USB ስካነሩን ያገናኙ።" : "Connect the USB scanner before clearing a hardware slot.");
@@ -528,10 +528,10 @@ export default function ClearSlotsPage() {
                     border: selected
                       ? "2px solid #0f2438"
                       : linked
-                      ? "1px solid #93C5FD"
-                      : hwOnly
-                      ? "1px solid #FCD34D"
-                      : "1px solid #BBF7D0",
+                        ? "1px solid #93C5FD"
+                        : hwOnly
+                          ? "1px solid #FCD34D"
+                          : "1px solid #BBF7D0",
                     background: linked ? "#EFF6FF" : hwOnly ? "#FFFBEB" : "#F0FDF4",
                     color: "#0f2438",
                   }}

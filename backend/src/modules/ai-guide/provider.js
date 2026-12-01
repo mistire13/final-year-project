@@ -5,7 +5,7 @@ const crypto = require("node:crypto");
 function createProvider({
   fetchImpl = (...args) => fetch(...args),
   now = Date.now,
-  timeoutMs = 8000,
+  timeoutMs = 10500,
   maxConcurrent = 10,
   log = () => {},
   getConfig = () => ({
@@ -63,7 +63,7 @@ function createProvider({
               body: JSON.stringify({
                 model,
                 messages,
-                max_tokens: 320,
+                max_tokens: 600,
                 temperature: 0.6,
                 ...(model.startsWith("nvidia/nemotron-3")
                   ? { chat_template_kwargs: { enable_thinking: false } }

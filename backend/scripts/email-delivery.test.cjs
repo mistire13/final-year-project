@@ -24,8 +24,15 @@ test('Email codes, transactional events, recipient authorization, retries and re
   ].map(u => ({ ...u,daycare_id:center.id,password_hash:bcrypt.hashSync('Initial-password!',4),status:'active' }))).returning('*');
   const service = createEmailAuth({ pool,enabled:true,secret });
   async function codeFor(id) { const row=await db('email_outbox').where({challenge_id:id}).first(); return open(row.protected_payload,row.id,secret).text.match(/code is: (\d{6})/)[1]; }
-  const reset = await service.request({email:parent.email});
+  const log = t.mock.method(console, 'log', () => {});
+  let reset, emitted;
+  try {
+    reset = await service.request({email:parent.email});
+    emitted = log.mock.calls.map(call => call.arguments.join(' ')).join('\n');
+  } finally { log.mock.restore(); }
   const code = await codeFor(reset.request_id);
+  assert.equal(emitted.includes(code), false, 'Reset codes must never reach console logs');
+  assert.equal(emitted.includes(parent.email), false, 'Recovery logs must not expose the recipient');
   assert.equal(JSON.stringify(reset).includes(code),false);
   await t.test('Codes are encrypted, unknown accounts are indistinguishable, requests are throttled', async () => {
     const row=await db('email_outbox').where({challenge_id:reset.request_id}).first();

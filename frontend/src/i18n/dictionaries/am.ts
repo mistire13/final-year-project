@@ -342,6 +342,14 @@ export const am: TranslationDictionary = {
       "ልጄ ማታ በሰዓቱ እንዲተኛ እንዴት ልርዳው?",
     ],
     allergyBanner: "የተመዘገበ አለርጂ አለ፦ {{allergies}}",
+    newChat: "አዲስ ውይይት",
+    savedChats: "የተቀመጡ ውይይቶች",
+    noSavedChats: "ገና የተቀመጠ ውይይት የለም። የተቀመጠ ውይይት ለመጀመር ከታች ጥያቄ ይጠይቁ።",
+    deleteChat: "ውይይቱን ሰርዝ",
+    messagesCount: "{{count}} መልዕክቶች",
+    aiLiveBadge: "ቀጥታ AI",
+    aiPreparedBadge: "ዝግጁ መመሪያ",
+    thinking: "እያሰበ ነው...",
   },
 
   profile: {

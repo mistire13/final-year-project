@@ -1018,8 +1018,8 @@ export default function Portal() {
           }),
         );
       } else if (kind === "pickup") {
-        const isBiometric = values.method === "biometric";
-        if (!isBiometric) {
+        if (values.method === "biometric") throw Error(isAm ? "የማንነት ማረጋገጫውን ያጠናቅቁ።" : "Complete the independent identity check before pickup.");
+        {
           if (
             !values.identity_confirmed ||
             !values.reason ||
@@ -1051,10 +1051,9 @@ export default function Portal() {
         const body = {
           child_id: row.id,
           ...(pickupId ? { pickup_guardian_id: pickupId } : { guardian_user_id: userId }),
-          method: isBiometric ? "biometric" : "manual",
-          ...(isBiometric
-            ? { reason: values.reason || "Fingerprint scan reported at front desk.", slot_id: values.slot_id }
-            : { identity_confirmed: true, reason: values.reason.trim() }),
+          method: "manual",
+          identity_confirmed: true,
+          reason: values.reason.trim(),
         };
         await mutate("/portal/checkout", body, (d) => ({
           ...d,
@@ -1072,7 +1071,7 @@ export default function Portal() {
             {
               id: Date.now(),
               ...body,
-              result: isBiometric ? "verified" : "manual_fallback",
+              result: "manual_fallback",
               verified_by: actor!.id,
               verified_at: new Date().toISOString(),
             },

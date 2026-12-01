@@ -86,6 +86,9 @@ async function recordAttendance(body,user,regular=false) {return transaction(asy
  await audit(client,actor,'ATTENDANCE_RECORDED','attendance',record.id,{child_id:child.id,event_type:record.event_type},child.daycare_id);return record;
 });}
 async function checkout(body,user) {
+ // Browser-controlled scanner output is useful for lookup, not release evidence.
+ // Fail closed even for direct service callers; never accept a score/slot as proof.
+ if(body.method==='biometric')throw failure('Fingerprint-only pickup is unavailable until a trusted scanner provider is configured. Complete the manual identity check.',503);
  const outcome = await transaction(async client=>{
  const [child]=await queryRows(client,'SELECT * FROM children WHERE id=$1 FOR UPDATE',[body.child_id]);
  if(!child||child.enrollment_status!=='active')throw failure('Active child not found.',404);
@@ -100,20 +103,7 @@ async function checkout(body,user) {
 
  let attendance;
  let verification;
- if(body.method==='biometric') {
-  if(!guardian.user_id || !Number.isInteger(body.slot_id) || body.slot_id<1 || body.slot_id>300)throw failure('A registered guardian and fingerprint slot are required.',422);
-  if(typeof body.reason!=='string'||body.reason.trim().length<12)throw failure('Record the fingerprint pickup reason.');
-  // The scanner is controlled by the browser. This binds the claimed slot to
-  // an authorized guardian, but is not cryptographic proof of a live scan.
-  await client.query('SELECT pg_advisory_xact_lock($1, $2)',[child.daycare_id,17123]);
-  const references=await queryRows(client,'SELECT br.user_id,br.reference_data FROM biometric_references br JOIN users u ON u.id=br.user_id WHERE u.daycare_id=$1 AND br.active=TRUE FOR SHARE OF br',[child.daycare_id]);
-  const {storedSlot}=require('../biometric/biometric.service');
-  const owners=new Set(references.filter(ref=>storedSlot(ref.reference_data)===body.slot_id).map(ref=>ref.user_id));
-  if(owners.size!==1 || !owners.has(guardian.user_id))throw failure('The fingerprint slot is not uniquely linked to this authorized guardian. Verify manually or review enrollment.',403);
-  [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);
-  [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,'success','biometric',$4,$5,$6) RETURNING id,verified_at,result,method",[child.id,guardian.user_id,user.id,attendance.id,body.reason.trim(),child.daycare_id]);
-  await audit(client,actor,'PICKUP_COMPLETED','attendance',attendance.id,{child_id:child.id,guardian_user_id:guardian.user_id,guardian_name:guardian.name,verification_id:verification.id,method:'biometric',slot_id:body.slot_id,evidence_source:'browser_reported_scanner'},child.daycare_id);
- } else if(body.method==='manual') {
+ if(body.method==='manual') {
   if(body.identity_confirmed!==true||!body.reason||body.reason.trim().length<12)throw failure('Record the identity check performed and confirm the adult identity.');
   // Verify and release within one locked transaction; no reusable client-supplied success token.
   [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);

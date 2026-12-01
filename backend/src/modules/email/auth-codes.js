@@ -51,7 +51,6 @@ function createEmailAuth({ pool, enabled = false, secret = process.env.JWT_SECRE
         userId, platformId, daycareId: user.daycare_id, challengeId: id, expiresAt: expires,
         subject: purpose === 'reset' ? emailCopy.resetSubject : emailCopy.verifySubject,
         text: fillTemplate(emailCopy.codeText, { code }) }, secret);
-      console.log(`[EMAIL_AUTH_CODE] Purpose: ${purpose} | Recipient: ${normalized} | Code: ${code} | Request ID: ${id}`);
     });
     return { message: generic, request_id: id, expires_in: 600, resend_after: 60 };
   }

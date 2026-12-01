@@ -17,7 +17,7 @@ import {
 import { artwork } from "../../theme/assets";
 import { useRealtime } from "../../hooks/useRealtime";
 import { useLanguage } from "../../context/LanguageContext";
-import { formatLocalizedDate, formatLocalizedTime } from "../../i18n";
+import { formatLocalizedDate, formatLocalizedTime, translateApiError } from "../../i18n";
 import {
   getDirectMessages,
   getAnnouncements,
@@ -75,13 +75,13 @@ export function MessagesScreen({ navigation, route }: any) {
       setAnnouncements(annData);
       setContacts(contactsData);
       hasLoaded.current = true;
-    } catch {
+    } catch (err) {
       if (revision !== requestRevision.current) return;
-      setLoadError("Could not load messages and notices.");
+      setLoadError(translateApiError(err, dict));
     } finally {
       if (revision === requestRevision.current) setLoading(false);
     }
-  }, []);
+  }, [dict]);
 
   useEffect(() => {
     void loadData(true);
@@ -156,18 +156,23 @@ export function MessagesScreen({ navigation, route }: any) {
             accessibilityState={{ selected: tab === key }}
             onPress={() => setTab(key)}
             style={{
-              flex: 1,
-              minWidth: 64,
+              flexGrow: 1,
               minHeight: 44,
               alignItems: "center",
               justifyContent: "center",
-              paddingHorizontal: 6,
+              paddingHorizontal: 12,
               paddingVertical: 8,
               borderRadius: 20,
               backgroundColor: tab === key ? colors.bgNavy : colors.bgMuted,
             }}
           >
-            <Text size={13} color={tab === key ? colors.textWhite : colors.textSecondary} weight="semibold" style={{ textAlign: "center" }}>
+            <Text
+              size={12.5}
+              numberOfLines={1}
+              color={tab === key ? colors.textWhite : colors.textSecondary}
+              weight="semibold"
+              style={{ textAlign: "center" }}
+            >
               {label}
             </Text>
           </Pressable>
@@ -185,8 +190,8 @@ export function MessagesScreen({ navigation, route }: any) {
         <ActivityIndicator accessibilityLabel={dict.common.loading} color={colors.bgNavy} />
       ) : loadError ? (
         <>
-          <Notice tone="error">{dict.errors.network}</Notice>
-          <Button title={dict.common.retry} variant="secondary" onPress={loadData} />
+          <Notice tone="error">{loadError}</Notice>
+          <Button title={dict.common.retry} variant="secondary" onPress={() => void loadData(true)} />
         </>
       ) : tab === "Messages" ? (
         visibleThreads.length ? visibleThreads.map((thread) => (

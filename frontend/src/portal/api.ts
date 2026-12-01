@@ -9,14 +9,16 @@ const currentPath = () => typeof window !== "undefined" ? window.location.pathna
 const PORTAL_TOKEN_KEY = "ankelba_portal_token";
 
 import { getApiBaseUrl } from "../utils/host";
+import { installWakeupRetry } from "../api/retry";
 
 export const portalClient = axios.create({
   baseURL: getApiBaseUrl(),
-  timeout: 15000,
+  timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },
 });
+installWakeupRetry(portalClient);
 
 export const portalTokenStorage = {
   getToken: (): string | null => {
@@ -267,7 +269,8 @@ export const portalApi = {
 };
 
 // Operator sessions never overwrite daycare/parent credentials in this browser.
-const operatorClient = axios.create({baseURL:getApiBaseUrl(),timeout:15000});
+const operatorClient = axios.create({baseURL:getApiBaseUrl(),timeout:30000});
+installWakeupRetry(operatorClient);
 const operatorKey='ankelba_operator_token';
 operatorClient.interceptors.request.use(config=>{
   const token=window.localStorage.getItem(operatorKey);

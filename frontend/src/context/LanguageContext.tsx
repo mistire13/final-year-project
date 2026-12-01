@@ -87,7 +87,7 @@ async function syncLocaleToBackend(locale: Locale): Promise<void> {
   try {
     const parentToken = await tokenStorage.getToken();
     if (parentToken) {
-      await apiClient.patch("/auth/language", { preferred_language: locale });
+      await apiClient.patch("/auth/language", { preferred_language: locale }, { skipSessionExpiry: true } as any);
       return;
     }
   } catch { }
@@ -95,7 +95,7 @@ async function syncLocaleToBackend(locale: Locale): Promise<void> {
   try {
     const staffToken = portalTokenStorage.getToken();
     if (staffToken) {
-      await portalClient.patch("/auth/language", { preferred_language: locale });
+      await portalClient.patch("/auth/language", { preferred_language: locale }, { skipSessionExpiry: true } as any);
     }
   } catch { }
 }

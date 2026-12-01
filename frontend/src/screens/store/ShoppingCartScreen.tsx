@@ -52,7 +52,7 @@ function ShoppingCartScreenContent({ navigation }: any) {
                     item.product.image_url
                       ? { uri: item.product.image_url }
                       : catalog.find((p) => p.id === item.product.id)?.cartImage ||
-                        catalog[0].image
+                      catalog[0].image
                   }
                   style={{ width: 74, height: 80, borderRadius: 15 }}
                 />
@@ -142,4 +142,4 @@ function ShoppingCartScreenContent({ navigation }: any) {
   );
 }
 
-export function ShoppingCartScreen(props:any){return <ShopAccess><ShoppingCartScreenContent {...props}/></ShopAccess>;}
+export function ShoppingCartScreen(props: any) { return <ShopAccess><ShoppingCartScreenContent {...props} /></ShopAccess>; }

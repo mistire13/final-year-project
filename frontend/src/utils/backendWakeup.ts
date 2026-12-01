@@ -1,28 +1,28 @@
-/**
- * Frontend Keep-Alive & Wakeup Service
- * Pings the Render backend health endpoint every 10 minutes while the web app is open
- * to prevent the free tier service from idling / spinning down.
- */
+import { AppState, Platform } from 'react-native';
+import { getApiBaseUrl } from './host';
 
 let wakeupInterval: ReturnType<typeof setInterval> | null = null;
 let lastPingTime = 0;
-const TEN_MINUTES_MS = 10 * 60 * 1000;
+let activeListeners = 0;
+const KEEPALIVE_MS = 4 * 60 * 1000;
+const MIN_COOLDOWN_MS = 5000;
 
 function resolveHealthUrl(): string {
-  const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'https://ankelba.ethiodeploy.app/api';
-  return apiUrl.replace(/\/api\/?$/, '') + '/health';
+  const apiUrl = getApiBaseUrl();
+  return apiUrl.replace(/\/api\/?$/, '') + '/healthz';
 }
 
-export function pingBackendWakeup(): void {
+export function pingBackendWakeup(force = false): void {
+  const now = Date.now();
+  if (!force && now - lastPingTime < MIN_COOLDOWN_MS) return;
   try {
     const url = resolveHealthUrl();
-    lastPingTime = Date.now();
+    lastPingTime = now;
     fetch(url, {
       method: 'GET',
-      mode: 'cors',
-      credentials: 'omit',
+      ...(Platform.OS === 'web' ? { mode: 'cors' as RequestMode, credentials: 'omit' as RequestCredentials } : {}),
     }).catch(() => {
-      // Silently ignore ping network errors
+      // Best-effort keepalive; request retry layer handles active API calls.
     });
   } catch {
     // Ignore
@@ -30,34 +30,40 @@ export function pingBackendWakeup(): void {
 }
 
 export function initFrontendBackendWakeup(): () => void {
-  if (typeof window === 'undefined') return () => {};
-
-  // Ping immediately on app load
-  pingBackendWakeup();
-
-  // Recurring ping every 10 minutes
-  if (!wakeupInterval) {
-    wakeupInterval = setInterval(pingBackendWakeup, TEN_MINUTES_MS);
+  activeListeners++;
+  if (activeListeners === 1) {
+    pingBackendWakeup(true);
+    if (!wakeupInterval) {
+      wakeupInterval = setInterval(() => pingBackendWakeup(true), KEEPALIVE_MS);
+    }
   }
 
-  // Wakeup when browser tab is brought back into focus after > 10 minutes
-  const handleVisibility = () => {
-    if (document.visibilityState === 'visible') {
-      const elapsed = Date.now() - lastPingTime;
-      if (elapsed >= TEN_MINUTES_MS) {
+  let webCleanup: (() => void) | null = null;
+  if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastPingTime >= KEEPALIVE_MS) {
         pingBackendWakeup();
       }
-    }
-  };
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    webCleanup = () => document.removeEventListener('visibilitychange', handleVisibility);
+  }
 
-  document.addEventListener('visibilitychange', handleVisibility);
+  const appSub = Platform.OS !== 'web'
+    ? AppState.addEventListener('change', (state) => {
+        if (state === 'active' && Date.now() - lastPingTime >= KEEPALIVE_MS) {
+          pingBackendWakeup();
+        }
+      })
+    : null;
 
   return () => {
-    if (wakeupInterval) {
+    webCleanup?.();
+    appSub?.remove();
+    activeListeners = Math.max(0, activeListeners - 1);
+    if (activeListeners === 0 && wakeupInterval) {
       clearInterval(wakeupInterval);
       wakeupInterval = null;
     }
-    document.removeEventListener('visibilitychange', handleVisibility);
   };
 }
-

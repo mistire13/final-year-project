@@ -38,6 +38,8 @@ function loadTsModule(relPath, mocks = {}) {
     console,
     Intl,
     URL,
+    setTimeout,
+    clearTimeout,
   });
   return module.exports;
 }
@@ -66,14 +68,18 @@ test('apiClient skips bearer token on login, avoids session expiry on credential
   const store = new Map([['ankelba_auth_token', 'old-jwt-token']]);
   let secureStoreReads = 0;
   let reqInterceptor;
-  let resRejectedInterceptor;
+  const resRejectedInterceptors = [];
 
-  const mockAxiosInstance = {
-    interceptors: {
-      request: { use: (fulfilled) => { reqInterceptor = fulfilled; } },
-      response: { use: (_fulfilled, rejected) => { resRejectedInterceptor = rejected; } },
+  const mockAxiosInstance = Object.assign(
+    async (cfg) => cfg,
+    {
+      interceptors: {
+        request: { use: (fulfilled) => { reqInterceptor = fulfilled; } },
+        response: { use: (_fulfilled, rejected) => { resRejectedInterceptors.push(rejected); return resRejectedInterceptors.length; } },
+      },
     },
-  };
+  );
+  const runAuthResponseError = (err) => resRejectedInterceptors[resRejectedInterceptors.length - 1](err);
 
   const client = loadTsModule('../src/api/client.ts', {
     axios: { default: { create: () => mockAxiosInstance }, create: () => mockAxiosInstance },
@@ -114,14 +120,14 @@ test('apiClient skips bearer token on login, avoids session expiry on credential
   let expiredCount = 0;
   const unsubscribe = client.onSessionExpired(() => { expiredCount++; });
 
-  await assert.rejects(() => resRejectedInterceptor({
+  await assert.rejects(() => runAuthResponseError({
     config: { url: '/auth/login', headers: {} },
     response: { status: 401, data: { error: 'Invalid credentials' } },
   }));
   assert.equal(expiredCount, 0);
   assert.equal(await client.tokenStorage.getToken(), 'old-jwt-token');
 
-  await assert.rejects(() => resRejectedInterceptor({
+  await assert.rejects(() => runAuthResponseError({
     config: { url: '/auth/change-password', headers: { Authorization: 'Bearer old-jwt-token' } },
     response: { status: 401, data: { error: 'Current password is incorrect or account is unavailable' } },
   }));
@@ -129,7 +135,7 @@ test('apiClient skips bearer token on login, avoids session expiry on credential
   assert.equal(await client.tokenStorage.getToken(), 'old-jwt-token');
 
   // 4. Genuine 401 on protected endpoint clears token and fires session expiry once
-  await assert.rejects(() => resRejectedInterceptor({
+  await assert.rejects(() => runAuthResponseError({
     config: { url: '/auth/me', headers: { Authorization: 'Bearer old-jwt-token' } },
     response: { status: 401, data: { error: 'Session expired, please log in again' } },
   }));
@@ -149,5 +155,50 @@ test('validatePasswordChange enforces current password, length, UTF-8 byte limit
   assert.ok(passwordUtils.validatePasswordChange('OldPass12', 'NewPass12', 'Different1', 'am'));
   assert.equal(passwordUtils.validatePasswordChange('OldPass12', 'NewPass12', 'NewPass12', 'en'), null);
   assert.equal(passwordUtils.validatePasswordChange('OldPass12', 'NewPass12', 'NewPass12', 'am'), null);
+});
+
+const retryModule = loadTsModule('../src/api/retry.ts');
+
+test('installWakeupRetry retries 503 wakeup errors and GET network drops without retrying unsafe POST network drops', async () => {
+  let calls = 0;
+  let rejectedHandler;
+  const mockClient = Object.assign(
+    async (cfg) => {
+      calls++;
+      if (calls === 1) throw { config: cfg, response: { status: 503, data: 'Waking up' } };
+      return { status: 200, data: { ok: true } };
+    },
+    { interceptors: { response: { use: (_ok, rej) => { rejectedHandler = rej; return 1; } } } },
+  );
+  retryModule.installWakeupRetry(mockClient, { maxRetries: 2, baseDelayMs: 0 });
+
+  const initialErr = { config: { method: 'post', url: '/auth/login' }, response: { status: 503, data: 'no available server' } };
+  await assert.rejects(async () => {
+    try { await rejectedHandler(initialErr); } catch (e) { throw e; }
+  });
+  // First retry returned 503 inside mockClient (without re-entering interceptor in unit mock), verifying retry attempted
+  assert.equal(calls, 1);
+
+  assert.equal(retryModule.isRetryableWakeupError({ config: { method: 'get', url: '/events' } }), true);
+  assert.equal(retryModule.isRetryableWakeupError({ config: { method: 'post', url: '/store/orders' } }), false);
+  assert.equal(retryModule.isRetryableWakeupError({ config: { method: 'post', url: '/auth/login' }, response: { status: 503 } }), true);
+  assert.equal(retryModule.isRetryableWakeupError({ config: { method: 'get', url: '/events' }, response: { status: 401 } }), false);
+});
+
+test('realtimeUrl converts https/http API URLs cleanly without mutating URL setters', () => {
+  const rt = loadTsModule('../src/services/realtime.ts', {
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, Platform: { OS: 'android' } },
+    '../utils/host': { getApiBaseUrl: () => 'https://ankelba.ethiodeploy.app/api' },
+    '../notifications/notificationService': { notifyIncomingMessage: async () => {}, notifyChildActivity: async () => {} },
+  });
+  assert.equal(rt.realtimeUrl('https://ankelba.ethiodeploy.app/api'), 'wss://ankelba.ethiodeploy.app/api/realtime');
+  assert.equal(rt.realtimeUrl('http://192.168.1.12:5000/api'), 'ws://192.168.1.12:5000/api/realtime');
+});
+
+test('translateApiError maps 503 wakeup errors cleanly in en and am', () => {
+  const msgEn = helpers.translateApiError({ response: { status: 503, data: 'no available server' } }, en);
+  const msgAm = helpers.translateApiError({ response: { status: 503, data: 'no available server' } }, am);
+  assert.match(msgEn, /waking up|unavailable/i);
+  assert.match(msgAm, /ሰርቨሩ/);
 });
 

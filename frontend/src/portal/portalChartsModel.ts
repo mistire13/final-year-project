@@ -234,8 +234,8 @@ export function buildReportsSeries(
   const activeDays = points.filter((point) => point.total > 0);
   const averageCompletionRate = activeDays.length
     ? Math.round(
-        activeDays.reduce((sum, point) => sum + point.completionRate, 0) / activeDays.length
-      )
+      activeDays.reduce((sum, point) => sum + point.completionRate, 0) / activeDays.length
+    )
     : 0;
 
   return {

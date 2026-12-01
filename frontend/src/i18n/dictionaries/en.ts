@@ -340,6 +340,14 @@ export const en = {
       "Easy tips for a smoother bedtime routine?",
     ],
     allergyBanner: "Remembering recorded allergies: {{allergies}}",
+    newChat: "New Chat",
+    savedChats: "Saved Chats",
+    noSavedChats: "No saved chats yet. Ask a question below to start a saved conversation.",
+    deleteChat: "Delete chat",
+    messagesCount: "{{count}} chats",
+    aiLiveBadge: "Live AI",
+    aiPreparedBadge: "Built-in Guide",
+    thinking: "Thinking...",
   },
 
   profile: {
