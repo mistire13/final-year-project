@@ -2830,3 +2830,18 @@ html.lang-am .ankelba-portal .p-stat b {
   .ankelba-portal .p-operator-actions { flex-basis: 100%; justify-content: flex-start; }
   .ankelba-portal .j-payment-search { grid-template-columns: minmax(0, 1fr); }
 }
+.ankelba-portal .p-pickup-portraits { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+.ankelba-portal .p-pickup-portrait { margin:0; min-width:0; }
+.ankelba-portal .p-pickup-photo { aspect-ratio:4/3; background:var(--cream-soft); border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+.ankelba-portal .p-pickup-photo img { width:100%; height:100%; object-fit:contain; }
+.ankelba-portal .p-pickup-photo > div { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:var(--navy); }
+.ankelba-portal .p-pickup-portrait figcaption { display:flex; flex-direction:column; gap:4px; padding:12px 0; overflow-wrap:anywhere; }
+.ankelba-portal .p-pickup-portrait strong { font-size:18px; }
+.ankelba-portal .p-pickup-review { padding:16px 0; }
+.ankelba-portal .p-pickup-success { text-align:center; padding:32px 16px; }
+.ankelba-portal .p-pickup-check { width:88px; height:88px; fill:none; stroke:var(--green); stroke-width:4; animation:pickup-arrive .35s ease-out; }
+.ankelba-portal .p-pickup-check path { stroke-dasharray:60; stroke-dashoffset:0; animation:pickup-check .5s ease-out; }
+@keyframes pickup-arrive { from { opacity:0; transform:scale(.8); } to { opacity:1; transform:scale(1); } }
+@keyframes pickup-check { from { stroke-dashoffset:60; } to { stroke-dashoffset:0; } }
+@media(prefers-reduced-motion:reduce) { .ankelba-portal .p-pickup-check,.ankelba-portal .p-pickup-check path { animation:none; } }
+@media(max-width:460px) { .ankelba-portal .p-pickup-portraits { gap:10px; } .ankelba-portal .p-pickup-portrait strong { font-size:15px; } }

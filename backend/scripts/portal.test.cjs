@@ -47,18 +47,18 @@ test('staff is limited to active shift scope and simultaneous check-in is serial
 });
 test('checkout requires authorization and actual manual identity confirmation',async()=>{
  const id=await child(1,false);await service.recordAttendance({child_id:id,event_type:'checkin'},staff);
- const body={child_id:id,guardian_user_id:3,method:'manual',identity_confirmed:true,reason:'Identity checked against approved record.'};
+ const body={child_id:id,guardian_user_id:3,method:'manual',identity_confirmed:true, id_confirmed:true,reason:'Identity checked against approved record.'};
  await assert.rejects(service.checkout(body,staff),e=>e.statusCode===403);
  await db.query('UPDATE guardian_links SET pickup_authorized=TRUE WHERE child_id=$1',[id]);
  await assert.rejects(service.checkout({...body,identity_confirmed:false},staff),e=>e.statusCode===422);
- await assert.rejects(service.checkout({...body,method:'biometric'},staff),e=>e.statusCode===503);
+ await assert.rejects(service.checkout({...body,method:'biometric'},staff),e=>e.statusCode===422);
  const completed=await service.checkout(body,staff);assert.equal(completed.attendance.event_type,'checkout');assert.equal(completed.verification.result,'manual_fallback');
  const {rows}=await db.query('SELECT attendance_id FROM guardian_verification_events WHERE child_id=$1',[id]);assert.equal(rows[0].attendance_id,completed.attendance.id);
  await assert.rejects(service.checkout(body,staff),e=>e.statusCode===409);
 });
 test('concurrent pickups create one checkout, verification and audit record',async()=>{
  const id=await child();await service.recordAttendance({child_id:id,event_type:'checkin'},staff);
- const body={child_id:id,guardian_user_id:3,method:'manual',identity_confirmed:true,reason:'Approved adult identity checked at the desk.'};
+ const body={child_id:id,guardian_user_id:3,method:'manual',identity_confirmed:true, id_confirmed:true,reason:'Approved adult identity checked at the desk.'};
  const results=await Promise.allSettled([service.checkout(body,staff),service.checkout(body,staff)]);assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
  assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM attendance WHERE child_id=$1 AND event_type='checkout'",[id])).rows[0].count,1);
  assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM guardian_verification_events WHERE child_id=$1',[id])).rows[0].count,1);

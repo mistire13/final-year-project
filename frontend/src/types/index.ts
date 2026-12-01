@@ -42,6 +42,7 @@ export type VerificationStatus = 'verified' | 'rejected';
 
 // User & Auth
 export interface User {
+  photo_url?: string | null;
   id: number;
   daycare_id?: number | null;
   name: string;
@@ -161,6 +162,7 @@ export interface MealItem {
   food_items: string;
   portion_consumed: PortionConsumed;
   notes?: string;
+  photo_url?: string;
 }
 
 export interface ActivityItem {
@@ -180,6 +182,7 @@ export interface DailyReport {
   report_date: string;
   mood: Mood;
   sleep_duration_min: number;
+  sleep_photo_url?: string;
   activities_summary?: string;
   general_notes?: string;
   submitted_at?: string;

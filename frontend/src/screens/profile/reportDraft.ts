@@ -18,6 +18,7 @@ export type ActivityDraft = {
   activity_type: (typeof activityTypes)[number];
   description: string;
   location: (typeof locations)[number];
+  photo_url?: string;
 };
 export const reportToday = () =>
   new Intl.DateTimeFormat("en-CA", {
@@ -31,6 +32,7 @@ export function reportPayload(draft: {
   date: string;
   sleep: string;
   sleepNotes: string;
+  sleepPhotoUrl?: string;
   mood: string;
   behavior: string;
   notes: string;
@@ -62,8 +64,13 @@ export function reportPayload(draft: {
       ...(m.photo_url ? { photo_url: m.photo_url } : {}),
     }));
   const activities = draft.activities
-    .filter((a) => a.description.trim())
-    .map((a) => ({ ...a, description: a.description.trim() }));
+    .filter((a) => a.description.trim() || a.photo_url)
+    .map((a) => ({
+      activity_type: a.activity_type,
+      description: a.description.trim(),
+      location: a.location,
+      ...(a.photo_url ? { photo_url: a.photo_url } : {}),
+    }));
   if (meals.length > 10 || activities.length > 20)
     throw Error(isAm ? "ቢበዛ 10 የምግብ እና 20 የተግባር መዝገቦችን ብቻ ይጠቀሙ።" : "Use at most 10 meal entries and 20 activity entries.");
   if (
@@ -72,7 +79,8 @@ export function reportPayload(draft: {
     !draft.notes.trim() &&
     !draft.behavior.trim() &&
     !draft.sleep.trim() &&
-    !draft.sleepNotes.trim()
+    !draft.sleepNotes.trim() &&
+    !draft.sleepPhotoUrl
   )
     throw Error(isAm ? "ከማስቀመጥዎ በፊት ምግብ፣ ተግባር፣ እረፍት ወይም ማስታወሻ ይመዝግቡ።" : "Record a meal, activity, rest or observation before saving.");
   return {
@@ -80,6 +88,7 @@ export function reportPayload(draft: {
     report_date: draft.date,
     sleep_duration_min: draft.sleep.trim() ? Number(draft.sleep) : null,
     sleep_notes: draft.sleepNotes.trim(),
+    ...(draft.sleepPhotoUrl ? { sleep_photo_url: draft.sleepPhotoUrl } : {}),
     mood: draft.mood,
     behavior_notes: draft.behavior.trim(),
     general_observations: draft.notes.trim(),

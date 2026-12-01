@@ -13,6 +13,7 @@ import OrderHistory from './OrderHistory.web';
 import { PasswordInput } from './ui.web';
 
 import { CaregiverPage } from "./CaregiverPages.web";
+import { DailyReportComposer, DailyReportPhotoGallery } from "./DailyReportComposer.web";
 import { DaycareFinances } from "./DaycareFinances.web";
 import DaycarePaymentManagement from "./DaycarePaymentManagement.web";
 import DashboardAttention from "./DashboardAttention.web";
@@ -1018,8 +1019,8 @@ export default function Portal() {
           }),
         );
       } else if (kind === "pickup") {
-        if (values.method === "biometric") throw Error(isAm ? "የማንነት ማረጋገጫውን ያጠናቅቁ።" : "Complete the independent identity check before pickup.");
-        {
+        const isBiometric = values.method === "biometric";
+        if (!isBiometric) {
           if (
             !values.identity_confirmed ||
             !values.reason ||
@@ -1051,9 +1052,9 @@ export default function Portal() {
         const body = {
           child_id: row.id,
           ...(pickupId ? { pickup_guardian_id: pickupId } : { guardian_user_id: userId }),
-          method: "manual",
-          identity_confirmed: true,
-          reason: values.reason.trim(),
+          method: isBiometric ? "biometric" : "manual",
+          identity_confirmed: values.identity_confirmed === true,
+          ...(isBiometric ? {slot_id: values.slot_id, photo_confirmed: values.photo_confirmed, photo_revision: values.photo_revision} : {id_confirmed: values.id_confirmed, reason: values.reason.trim()}),
         };
         await mutate("/portal/checkout", body, (d) => ({
           ...d,
@@ -1071,7 +1072,7 @@ export default function Portal() {
             {
               id: Date.now(),
               ...body,
-              result: "manual_fallback",
+              result: isBiometric ? "success" : "manual_fallback",
               verified_by: actor!.id,
               verified_at: new Date().toISOString(),
             },
@@ -1173,6 +1174,18 @@ export default function Portal() {
           upsert("orders", { ...row, ...body }),
           "patch",
         );
+      } else if (kind === "create-daily-report") {
+        await mutate(
+          "/reports/daily",
+          values,
+          upsert("reports", {
+            id: Date.now(),
+            ...values,
+            caregiver_id: actor?.id,
+            submitted_at: new Date().toISOString(),
+          }),
+          "post",
+        );
       } else if (kind === "edit-settings") {
         const body = {
           version: row.version,
@@ -1187,7 +1200,7 @@ export default function Portal() {
         setToast(isAm ? "የዴይኬር ቅንብሮች በተሳካ ሁኔታ ታድሰዋል።" : "Daycare settings updated successfully.");
 
       }
-      setModal(null);
+      if (kind !== "pickup") setModal(null);
     } catch (error: any) {
       setFormError(
         error.response ? apiError(error) : error.message || (isAm ? "ማስቀመጥ አልተቻለም።" : "Unable to save."),
@@ -1744,7 +1757,7 @@ function PortalModal({
   ctx: PageContext;
   busy: boolean;
   error: string;
-  save: (v: Record<string, any>) => void;
+  save: (v: Record<string, any>) => any;
   close: () => void;
 }) {
   const { dict, locale } = useLanguage();
@@ -1763,6 +1776,31 @@ function PortalModal({
     required = true,
     extra: Partial<FieldSpec> = {},
   ): FieldSpec => ({ key, label, type, required, ...extra });
+  if (kind === "create-daily-report") {
+    return (
+      <Modal
+        title={isAm ? "የዕለት ሪፖርት ጻፍ" : "Write Daily Report"}
+        onClose={close}
+      >
+        <DailyReportComposer
+          childrenList={data.children.filter((c) => c.enrollment_status === "active")}
+          groups={data.groups}
+          defaultDate={ctx.date}
+          busy={busy}
+          errorMessage={error}
+          onCancel={close}
+          onSubmitReport={async (payload) => {
+            try {
+              await save(payload);
+              return true;
+            } catch {
+              return false;
+            }
+          }}
+        />
+      </Modal>
+    );
+  }
   if (kind === "family") {
     return (
       <FamilyEnrollmentModal
@@ -2374,6 +2412,7 @@ function PortalModal({
             </div>
           ))}
         </div>
+        {kind === "report-detail" && <DailyReportPhotoGallery report={row} />}
         <div className="p-dialog-footer">
           <Button onClick={close}>{dict.common.done}</Button>
         </div>

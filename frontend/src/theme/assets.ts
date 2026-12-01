@@ -1,12 +1,5 @@
 export const artwork = {
-  child: require("../../assets/design/03-home-dashboard-0.jpg"),
   painting: require("../../assets/design/03-home-dashboard-1.jpg"),
-  caregiver: require("../../assets/design/03-home-dashboard-2.jpg"),
-  mother: require("../../assets/design/14-export-2.jpg"),
-  father: require("../../assets/design/14-export-3.jpg"),
-  reportsChild: require("../../assets/design/03-home-dashboard-0.jpg"),
-  profileChild: require("../../assets/design/03-home-dashboard-0.jpg"),
-  guardianChild: require("../../assets/design/03-home-dashboard-0.jpg"),
   onboardingDay: require("../../assets/design/04-export-0.jpg"),
   onboardingSafety: require("../../assets/design/05-export-0.jpg"),
   onboardingConnection: require("../../assets/design/06-export-0.jpg"),

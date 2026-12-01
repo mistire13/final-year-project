@@ -25,7 +25,6 @@ import {
   s,
 } from "../../components/design/System";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
-import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { getChildAttendance, AttendanceRecord } from "../../api/parentApi";
 import { useLanguage } from "../../context/LanguageContext";

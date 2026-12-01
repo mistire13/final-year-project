@@ -226,9 +226,9 @@ export function translateApiError(
     typeof rawInput === "string"
       ? rawInput
       : errObj?.response?.data?.error ||
-        errObj?.response?.data?.message ||
-        errObj?.message ||
-        "";
+      errObj?.response?.data?.message ||
+      errObj?.message ||
+      "";
   const rawMessage = typeof extracted === "string" ? extracted : String(extracted || "");
   const lower = rawMessage.toLowerCase();
 
@@ -243,6 +243,11 @@ export function translateApiError(
   if (status === 401) return dict.errors.unauthorized;
   if (status === 403) return dict.errors.forbidden;
   if (status === 404) return dict.errors.notFound;
+  if (status === 429) {
+    return dict.common.back === "ተመለስ"
+      ? "በጣም ብዙ ጥያቄዎች ተልከዋል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።"
+      : "Too many requests right now. Please wait a moment and try again.";
+  }
   if (status === 502 || status === 503 || status === 504) {
     return dict.common.back === "ተመለስ"
       ? "ሰርቨሩ እየተነሳ ነው ወይም ለጊዜው አይገኝም፤ እባክዎ ከጥቂት ሰከንዶች በኋላ እንደገና ይሞክሩ።"

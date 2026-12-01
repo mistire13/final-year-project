@@ -213,7 +213,7 @@ test('essential security with separate restricted PostgreSQL logins', async t =>
     await t.test('assigned caregiver check-in and verified manual pickup commit with scoped evidence', async () => {
       const checkin = await request('POST','/portal/attendance',tokens[caregiver.id],{child_id:children[0].id,event_type:'checkin'});
       assert.equal(checkin.status,200,JSON.stringify(checkin.body));
-      const body = {child_id:children[0].id,guardian_user_id:parent.id,method:'manual',identity_confirmed:true,reason:'Synthetic identity confirmation'};
+      const body = {child_id:children[0].id,guardian_user_id:parent.id,method:'manual',identity_confirmed:true,id_confirmed:true,reason:'Synthetic identity confirmation'};
       assert.equal((await request('POST','/portal/checkout',tokens[caregiver.id],body)).status,403);
       const results = await Promise.all([request('POST','/portal/checkout',tokens[admin.id],body),request('POST','/portal/checkout',tokens[admin.id],body)]);
       assert.deepEqual(results.map(row=>row.status).sort(),[200,409]);

@@ -115,6 +115,7 @@ export interface DailyReportSummary {
   report_date: string;
   session?: string;
   photo_url?: string;
+  sleep_photo_url?: string;
   has_photos?: boolean;
   mood?: string;
   sleep_duration_min?: number;
@@ -128,6 +129,7 @@ export const getChildReports = async (childId: number): Promise<DailyReportSumma
 };
 
 export interface DetailedDailyReport {
+  caregiver_photo_url?: string | null;
   id: number;
   child_id: number;
   caregiver_id: number;
@@ -136,13 +138,14 @@ export interface DetailedDailyReport {
   photo_url?: string;
   sleep_duration_min?: number;
   sleep_notes?: string;
+  sleep_photo_url?: string;
   mood?: string;
   behavior_notes?: string;
   general_observations?: string;
   submitted_at: string;
   caregiver_name?: string;
   meals: Array<{ id: number; meal_type: string; description: string; portion?: string; photo_url?: string }>;
-  activities: Array<{ id: number; activity_type: string; description: string; location?: string }>;
+  activities: Array<{ id: number; activity_type: string; description: string; location?: string; photo_url?: string }>;
 }
 
 export const getDailyReport = async (reportId: number): Promise<DetailedDailyReport> => {
@@ -205,6 +208,7 @@ export const markMessageAsRead = async (messageId: number): Promise<DirectMessag
 };
 
 export interface CommunicationContact {
+  photo_url?: string | null;
   id: number;
   name: string;
   role: string;

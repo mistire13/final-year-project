@@ -1,3 +1,5 @@
+> Current implementation: see [Pickup workflow](../../reviews/PICKUP_WORKFLOW.md). The historical endpoint/template examples below are not the current scanner contract. Current release uses scanner lookup plus staff photo confirmation, or manual ID confirmation with a note.
+
 # Ankelba Backend Documentation — Biometrics & Security Audit APIs
 
 **Target Modules:** Biometric Pickup Identity Verification, Manual Fallback Workflows, Security Audit Trail  

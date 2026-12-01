@@ -24,7 +24,6 @@ import {
   Notice,
 } from "../../components/design/System";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
-import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";
 import {
@@ -171,7 +170,7 @@ export function FullDailyReportScreen({ navigation, route }: any) {
       {/* Child & Caregiver Banner */}
       <Card tint="#F2F0F8">
         <View style={s.row}>
-          <Avatar source={reportChild?.photo_url?{uri:reportChild.photo_url}:undefined} initials={childName.slice(0,2).toUpperCase()} />
+          <Avatar source={reportChild?.photo_url ? { uri: reportChild.photo_url } : undefined} initials={childName.slice(0, 2).toUpperCase()} />
           <View style={{ flex: 1, marginLeft: 10 }}>
             <View style={[s.between, { flexWrap: "wrap", gap: 6 }]}>
               <Text size={18} weight="semibold">
@@ -337,6 +336,25 @@ export function FullDailyReportScreen({ navigation, route }: any) {
             </Text>
           </View>
         </View>
+        {report.sleep_photo_url ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={dict.reports.sleepSection}
+            onPress={() =>
+              setPreviewPhoto({
+                uri: report.sleep_photo_url!,
+                label: dict.reports.sleepSection,
+              })
+            }
+            style={{ marginTop: 12 }}
+          >
+            <Image
+              source={{ uri: report.sleep_photo_url }}
+              style={{ width: "100%", height: 180, borderRadius: 12 }}
+              resizeMode="cover"
+            />
+          </Pressable>
+        ) : null}
       </Card>
 
       {/* Learning & Activities Section */}
@@ -362,9 +380,11 @@ export function FullDailyReportScreen({ navigation, route }: any) {
                   <Text weight="semibold" size={14}>
                     {translateStatus(a.activity_type || "activity", dict)}
                   </Text>
-                  <Text size={13} color="#606B74" style={{ marginTop: 2 }}>
-                    {a.description}
-                  </Text>
+                  {!!a.description && (
+                    <Text size={13} color="#606B74" style={{ marginTop: 2 }}>
+                      {a.description}
+                    </Text>
+                  )}
                   {a.location && (
                     <Text size={11} color="#8A909B" style={{ marginTop: 2 }}>
                       {locale === "am" ? `ቦታ፦ ${translateStatus(a.location, dict)}` : `Location: ${a.location}`}
@@ -372,6 +392,25 @@ export function FullDailyReportScreen({ navigation, route }: any) {
                   )}
                 </View>
               </View>
+              {a.photo_url ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={translateStatus(a.activity_type || "activity", dict)}
+                  onPress={() =>
+                    setPreviewPhoto({
+                      uri: a.photo_url!,
+                      label: translateStatus(a.activity_type || "activity", dict),
+                    })
+                  }
+                  style={{ marginBottom: 10, marginLeft: 48 }}
+                >
+                  <Image
+                    source={{ uri: a.photo_url }}
+                    style={{ width: "100%", height: 180, borderRadius: 12 }}
+                    resizeMode="cover"
+                  />
+                </Pressable>
+              ) : null}
               {idx < report.activities.length - 1 && <View style={s.divider} />}
             </View>
           ))
@@ -426,7 +465,7 @@ export function FullDailyReportScreen({ navigation, route }: any) {
       {/* Caregiver Note Footer Card */}
       <Card tint="#0C263E" style={{ marginTop: 24 }}>
         <View style={s.row}>
-          <Avatar source={artwork.caregiver} size={38} />
+          <Avatar source={report.caregiver_photo_url ? { uri: report.caregiver_photo_url } : undefined} initials={report.caregiver_name?.slice(0, 2)} size={38} />
           <View>
             <Text color="#fff" weight="medium">
               {dict.reports.caregiverNoteSection}

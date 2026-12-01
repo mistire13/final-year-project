@@ -14,7 +14,6 @@ import {
   Notice,
   s,
 } from "../../components/design/System";
-import { artwork } from "../../theme/assets";
 import { useRealtime } from "../../hooks/useRealtime";
 import { useLanguage } from "../../context/LanguageContext";
 import { formatLocalizedDate, formatLocalizedTime, translateApiError } from "../../i18n";
@@ -120,7 +119,7 @@ export function MessagesScreen({ navigation, route }: any) {
         message: latest?.body || "",
         time: latest ? formatTime(latest.created_at) : "",
         unread: contactMsgs.filter((m) => !m.read_at && m.sender_id === contact.id).length,
-        photo: isCaregiver ? artwork.caregiver : undefined,
+        photo: contact.photo_url ? {uri: contact.photo_url} : undefined,
       });
     });
   }

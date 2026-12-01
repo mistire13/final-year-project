@@ -165,19 +165,38 @@ test('Biometric device management: slots, R307S enrollment, and pickup identific
       daycare_id: daycare.id,
     });
 
-    // Neither a score nor a valid slot is trusted evidence, even with a forged confirmation.
-    await assert.rejects(portalService.checkout({child_id:childA.id,method:'biometric',guardian_user_id:parentA.id,reason:'Claimed scanner result',match_score:1},admin), {statusCode:503});
-    await assert.rejects(portalService.checkout({child_id:childA.id,method:'biometric',guardian_user_id:parentA.id,slot_id:99,reason:'Claimed scanner result'},admin), {statusCode:503});
+    const body = {child_id:childA.id,method:'biometric',guardian_user_id:parentA.id,slot_id:5,identity_confirmed:true,photo_confirmed:true};
+    await assert.rejects(portalService.checkout(body,admin),{statusCode:422},'Photo is required');
+    const photo='data:image/png;base64,c3ludGhldGlj';
+    await db('users').where({id:parentA.id}).update({photo_url:photo});
+    const lookup=await biometricService.identifyGuardianBySlot(childA.id,5,admin);
+    assert.equal(lookup.candidate.photo_url,photo);
+    assert.equal(lookup.child.id,childA.id);
+    assert.equal(lookup.requires_manual_verification,false);
+    body.photo_revision=lookup.candidate.photo_revision;
+    await assert.rejects(portalService.checkout({...body,photo_confirmed:false},admin),{statusCode:422});
+    await assert.rejects(portalService.checkout({...body,identity_confirmed:false},admin),{statusCode:422});
+    await assert.rejects(portalService.checkout({...body,photo_revision:'old'},admin),{statusCode:409});
+    await assert.rejects(portalService.checkout({...body,slot_id:99},admin),{statusCode:403});
+    await db('guardian_links').where({id:linkA.id}).update({pickup_authorized:false});
+    await assert.rejects(portalService.checkout(body,admin),{statusCode:403});
+    await db('guardian_links').where({id:linkA.id}).update({pickup_authorized:true});
     assert.equal(await db('attendance').where({child_id:childA.id,event_type:'checkout'}).first(),undefined);
-    for (const plan of ['standard','premium']) {
-      await db('daycares').where({id:daycare.id}).update({subscription_plan:plan});
-      await assert.rejects(portalService.checkout({child_id:childA.id,method:'biometric',guardian_user_id:parentA.id,slot_id:5,identity_confirmed:true,reason:'Fingerprint scan reported at desk'},admin), {statusCode:503});
-    }
-    assert.equal(await db('guardian_verification_events').where({child_id:childA.id}).first(),undefined);
-    assert.equal(await db('attendance').where({child_id:childA.id,event_type:'checkout'}).first(),undefined);
-    await assert.rejects(portalService.checkout({child_id:childA.id,method:'manual',guardian_user_id:parentA.id,reason:'Photo identity checked at front desk'},admin), {statusCode:422});
-    const checkoutResult = await portalService.checkout({child_id:childA.id,method:'manual',guardian_user_id:parentA.id,identity_confirmed:true,reason:'Photo identity checked at front desk'},admin);
-    assert.equal(checkoutResult.verification.result, 'manual_fallback');
+    const races=await Promise.allSettled([portalService.checkout(body,admin),portalService.checkout(body,admin)]);
+    assert.equal(races.filter(r=>r.status==='fulfilled').length,1);
+    assert.equal(races.filter(r=>r.status==='rejected' && r.reason.statusCode===409).length,1);
+    const verification=await db('guardian_verification_events').where({child_id:childA.id}).first();
+    assert.equal(verification.method,'biometric');
+    const event=await db('audit_logs').where({action:'PICKUP_COMPLETED',target_id:verification.attendance_id}).first();
+    assert.equal(event.metadata.identity_check,'staff_photo_confirmation');
+    // A fresh synthetic check-in exercises the independent manual path, without any portrait.
+    await db('attendance').insert({child_id:childA.id,recorded_by:admin.id,event_type:'checkin',daycare_id:daycare.id});
+    await db('users').where({id:parentA.id}).update({photo_url:null});
+    const manual={child_id:childA.id,method:'manual',guardian_user_id:parentA.id,identity_confirmed:true,id_confirmed:true,reason:'Government photo ID checked against approved record'};
+    await assert.rejects(portalService.checkout({...manual,id_confirmed:false},admin),{statusCode:422});
+    await assert.rejects(portalService.checkout({...manual,reason:'short'},admin),{statusCode:422});
+    const checkoutResult=await portalService.checkout(manual,admin);
+    assert.equal(checkoutResult.verification.result,'manual_fallback');
 
     // Verify audit log
     const auditLogs = await db('audit_logs')

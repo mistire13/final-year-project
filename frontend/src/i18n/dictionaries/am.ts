@@ -588,7 +588,7 @@ export const am: TranslationDictionary = {
       lastUpdateCol: "የመጨረሻ ዝማኔ",
       verifiedByPrefix: "ያረጋገጠው",
       staffFallback: "ሰራተኛ",
-      fingerprintMethod: "በአሻራ",
+      fingerprintMethod: "በአሻራ የታገዘ",
       manualIdMethod: "በመታወቂያ",
       frontDeskActionsCol: "የበር እርምጃዎች",
       verifyPickupBtn: "መውሰጃ አረጋግጥ",

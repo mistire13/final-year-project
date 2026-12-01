@@ -397,7 +397,7 @@ const listContacts = async (user) => {
   if (user.role === 'parent') {
     // 1. Assigned caregivers for this parent's linked children (direct caregiver or classroom lead)
     const { rows: assignedCgRows } = await db.query(
-      `SELECT DISTINCT u.id, u.name, u.email, 'caregiver' AS role, 'Assigned Caregiver' AS title,
+      `SELECT DISTINCT u.id, u.name, u.email, to_jsonb(u)->>'photo_url' AS photo_url, 'caregiver' AS role, 'Assigned Caregiver' AS title,
               ARRAY_AGG(DISTINCT c.full_name) AS child_names
        FROM guardian_links gl
        JOIN children c ON c.id = gl.child_id
@@ -412,7 +412,7 @@ const listContacts = async (user) => {
 
     // 2. Daycare office / admin(s)
     const { rows: officeRows } = await db.query(
-      `SELECT u.id, u.name, u.email, 'admin' AS role, 'Daycare Office & Administration' AS title
+      `SELECT u.id, u.name, u.email, to_jsonb(u)->>'photo_url' AS photo_url, 'admin' AS role, 'Daycare Office & Administration' AS title
        FROM users u
        JOIN roles r ON r.id = u.role_id
        WHERE r.name = 'admin' AND u.status = 'active'
@@ -425,7 +425,7 @@ const listContacts = async (user) => {
     let generalCgRows = [];
     if (assignedCgRows.length === 0) {
       const { rows } = await db.query(
-        `SELECT u.id, u.name, u.email, 'caregiver' AS role, 'Daycare Caregiver' AS title
+        `SELECT u.id, u.name, u.email, to_jsonb(u)->>'photo_url' AS photo_url, 'caregiver' AS role, 'Daycare Caregiver' AS title
          FROM users u
          JOIN roles r ON r.id = u.role_id
          WHERE r.name = 'caregiver' AND u.status = 'active'
@@ -445,7 +445,7 @@ const listContacts = async (user) => {
   if (user.role === 'caregiver') {
     // 1. Parents of children assigned to this caregiver
     const { rows: assignedParentRows } = await db.query(
-      `SELECT DISTINCT u.id, u.name, u.email, 'parent' AS role, 'Parent / Guardian' AS title,
+      `SELECT DISTINCT u.id, u.name, u.email, to_jsonb(u)->>'photo_url' AS photo_url, 'parent' AS role, 'Parent / Guardian' AS title,
               ARRAY_AGG(DISTINCT c.full_name) AS child_names
        FROM children c
        JOIN guardian_links gl ON gl.child_id = c.id
@@ -461,7 +461,7 @@ const listContacts = async (user) => {
 
     // 2. Daycare office / admin
     const { rows: officeRows } = await db.query(
-      `SELECT u.id, u.name, u.email, 'admin' AS role, 'Daycare Office & Administration' AS title
+      `SELECT u.id, u.name, u.email, to_jsonb(u)->>'photo_url' AS photo_url, 'admin' AS role, 'Daycare Office & Administration' AS title
        FROM users u
        JOIN roles r ON r.id = u.role_id
        WHERE r.name = 'admin' AND u.status = 'active'
@@ -474,7 +474,7 @@ const listContacts = async (user) => {
     const assignedParentIds = new Set(assignedParentRows.map(p => p.id));
     const officeIds = new Set(officeRows.map(o => o.id));
     const { rows: otherRows } = await db.query(
-      `SELECT u.id, u.name, u.email, r.name AS role,
+      `SELECT u.id, u.name, u.email, to_jsonb(u)->>'photo_url' AS photo_url, r.name AS role,
               CASE 
                 WHEN r.name = 'admin' THEN 'Daycare Office & Administration'
                 WHEN r.name = 'caregiver' THEN 'Caregiver / Teacher'
@@ -494,7 +494,7 @@ const listContacts = async (user) => {
 
   // Admin / Director
   const { rows } = await db.query(
-    `SELECT u.id, u.name, u.email, r.name AS role,
+    `SELECT u.id, u.name, u.email, to_jsonb(u)->>'photo_url' AS photo_url, r.name AS role,
             CASE 
               WHEN r.name = 'admin' THEN 'Daycare Office & Administration'
               WHEN r.name = 'caregiver' THEN 'Caregiver / Teacher'

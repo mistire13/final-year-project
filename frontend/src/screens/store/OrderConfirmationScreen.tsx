@@ -16,7 +16,6 @@ import {
 import { useDesign } from "../../context/DesignContext";
 import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";
-import { artwork } from "../../theme/assets";
 import { formatMoney } from "./catalog";
 
 export function OrderConfirmationScreen({ navigation, route }: any) {

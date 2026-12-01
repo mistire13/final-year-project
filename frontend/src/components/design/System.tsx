@@ -611,9 +611,12 @@ export function Avatar({
   size?: number;
   initials?: string;
 }) {
-  return source ? (
+  const [failedSource, setFailedSource] = useState<string | null>(null);
+  const sourceKey = JSON.stringify(source);
+  return source && failedSource !== sourceKey ? (
     <Image
       source={source}
+      onError={() => setFailedSource(sourceKey)}
       style={{
         width: size,
         height: size,

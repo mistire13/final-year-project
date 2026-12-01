@@ -21,7 +21,6 @@ import { useChild } from "../../context/ChildContext";
 import { useDesign } from "../../context/DesignContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { translateApiError } from "../../i18n";
-import { artwork } from "../../theme/assets";
 import { formatMoney } from "./catalog";
 import { placeStoreOrder, getPaymentCapabilities } from "../../api/parentApi";
 import {

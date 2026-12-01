@@ -177,15 +177,48 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
     } catch { }
   };
 
+  const resolvedProvider = accounts.some(item => item.provider === bank)
+    ? bank
+    : accounts[0]?.provider || '';
+
   const start = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selection || busy || requestInFlight.current || accountsLoading || accountsError || !accounts.some(item => item.provider === bank)) return;
+    if (!selection || busy || requestInFlight.current) return;
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError(co.directorEmailLabel);
+      return;
+    }
     requestInFlight.current = true;
     setBusy(true);
     setError('');
     try {
-      const chosenProvider = bank;
-      save({ ...await portalApi.createPaymentIntent({ package_code: selection.offer.code, billing_cycle: selection.cycle, email, provider: chosenProvider }), email });
+      let chosenProvider = resolvedProvider;
+      if (!chosenProvider) {
+        const settings = await portalApi.publicPaymentSettings();
+        const refreshed = Array.isArray(settings?.accounts)
+          ? settings.accounts.filter((item: any) => ['telebirr', 'cbe', 'abyssinia'].includes(item.provider))
+          : [];
+        setAccounts(refreshed);
+        setAccountsError('');
+        chosenProvider = refreshed.some((item: any) => item.provider === bank)
+          ? bank
+          : refreshed[0]?.provider || '';
+        if (chosenProvider) setBank(chosenProvider);
+      }
+      if (!chosenProvider) {
+        setError(co.noReceivingAccounts);
+        return;
+      }
+      save({
+        ...await portalApi.createPaymentIntent({
+          package_code: selection.offer.code,
+          billing_cycle: selection.cycle,
+          email: cleanEmail,
+          provider: chosenProvider,
+        }),
+        email: cleanEmail,
+      });
     } catch (e) {
       setError(apiError(e));
     } finally {
@@ -341,25 +374,25 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
               </div>
               <form className="j-form" onSubmit={start}>
                 {accounts.length > 0 && (
-                  <label>{co.paymentMethodLabel}<select required value={bank} disabled={busy || accountsLoading} onChange={event => setBank(event.target.value)}>
+                  <label>{co.paymentMethodLabel}<select required value={resolvedProvider} disabled={busy || accountsLoading} onChange={event => { setBank(event.target.value); if (error) setError(''); }}>
                     {accounts.map(item => <option key={item.provider} value={item.provider}>{item.institution}</option>)}
                   </select></label>
                 )}
-                {accountsLoading ? <p role="status">{co.loadingOptions}</p> : accountsError ? <div role="alert"><p>{accountsError}</p><button type="button" className="saas-btn saas-btn-ghost" onClick={() => setAccountsAttempt(value => value + 1)}>{co.retryOptions}</button></div> : !accounts.length ? <p role="status">{co.noReceivingAccounts}</p> : null}
+                {accountsLoading ? <p role="status">{co.loadingOptions}</p> : accountsError ? <div role="alert" className="j-error"><p style={{ margin: '0 0 8px' }}>{accountsError}</p><button type="button" className="saas-btn saas-btn-ghost" onClick={() => setAccountsAttempt(value => value + 1)}>{co.retryOptions}</button></div> : !accounts.length ? <p role="alert" className="j-error">{co.noReceivingAccounts}</p> : null}
                 <label>
                   {co.directorEmailLabel}
                   <input
                     type="email"
                     required
                     value={email}
-                    onChange={e => setEmail(e.target.value)}
+                    onChange={e => { setEmail(e.target.value); if (error) setError(''); }}
                     autoComplete="email"
                   />
                 </label>
                 <p className="j-muted">
                   {co.sameEmailHint}
                 </p>
-                <button className="saas-btn saas-btn-primary" disabled={busy || accountsLoading || !!accountsError || !accounts.some(item => item.provider === bank)}>
+                <button type="submit" className="saas-btn saas-btn-primary" disabled={busy || accountsLoading}>
                   {busy ? co.preparingPayment : co.continueToPayment}
                 </button>
               </form>

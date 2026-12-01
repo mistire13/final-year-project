@@ -18,7 +18,6 @@ import {
   s,
 } from "../../components/design/System";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
-import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { getChildReports, DailyReportSummary } from "../../api/parentApi";
 import { useLanguage } from "../../context/LanguageContext";
@@ -100,7 +99,7 @@ export function ReportsHistoryScreen({ navigation, route }: any) {
       {/* Child Summary Card */}
       <Card tint="#F1F0F5" style={{ padding: 16, marginBottom: 16 }}>
         <View style={s.row}>
-          <Avatar source={artwork.reportsChild} size={54} />
+          <Avatar source={selectedChild?.photo_url ? {uri: selectedChild.photo_url} : undefined} initials={selectedChild?.full_name?.slice(0, 2)} size={54} />
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text size={19} weight="semibold">
               {selectedChild?.full_name || childName}

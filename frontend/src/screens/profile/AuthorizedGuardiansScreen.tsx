@@ -14,7 +14,6 @@ import {
   Button,
   s,
 } from "../../components/design/System";
-import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { translateRelationship, translateStatus } from "../../i18n";

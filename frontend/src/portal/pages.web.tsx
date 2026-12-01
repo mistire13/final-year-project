@@ -1356,7 +1356,7 @@ export function Attendance(ctx: PageContext) {
   );
 }
 export function Reports(ctx: PageContext) {
-  const { dict } = useLanguage();
+  const { dict, locale } = useLanguage();
   const { data, date, query, open } = ctx;
   const [mode, setMode] = useState("submitted");
   const rows = data.children
@@ -1374,6 +1374,9 @@ export function Reports(ctx: PageContext) {
           <h2>{dict.portal.pages.reportsSubtitle}</h2>
           <p>{interpolate(dict.portal.pages.reportCompletionForDate, { date })}</p>
         </div>
+        <Button onClick={() => open("create-daily-report")}>
+          {locale === "am" ? "+ የዕለት ሪፖርት ጻፍ" : "+ Write Daily Report"}
+        </Button>
       </div>
       <div className="p-tabs">
         {["submitted", "missing"].map((t) => (

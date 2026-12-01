@@ -18,7 +18,6 @@ import {
   Notice,
   s,
 } from "../../components/design/System";
-import { artwork } from "../../theme/assets";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
@@ -111,7 +110,7 @@ export function ParentProfileScreen({ navigation }: any) {
     <Page title={dict.profile.parentInfo} back tabs activeTab="Profile">
       {/* Profile Header Card */}
       <Card style={{ alignItems: "center", marginBottom: 20, paddingVertical: 22 }}>
-        <Avatar source={artwork.mother} size={88} />
+        <Avatar source={user?.photo_url ? {uri: user.photo_url} : undefined} initials={user?.name?.slice(0, 2)} size={88} />
         <Text size={22} weight="semibold" style={{ marginTop: 14 }}>
           {name}
         </Text>

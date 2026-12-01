@@ -586,7 +586,7 @@ export const en = {
       lastUpdateCol: "Last update",
       verifiedByPrefix: "Verified by",
       staffFallback: "Staff",
-      fingerprintMethod: "Fingerprint",
+      fingerprintMethod: "Fingerprint-assisted",
       manualIdMethod: "Manual ID",
       frontDeskActionsCol: "Front Desk Actions",
       verifyPickupBtn: "Verify pickup",

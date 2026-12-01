@@ -180,7 +180,8 @@
 .pricing-checkout input::file-selector-button { font: inherit; font-weight: 600; border: 0; padding: 8px 12px; border-radius: var(--radius-pill); color: var(--ankelba-navy); background: var(--ankelba-card); margin-right: 12px; cursor: pointer; }
 .pricing-checkout .saas-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 24px; border: 1px solid var(--ankelba-border); border-radius: var(--radius-pill); font: inherit; font-size: .95rem; font-weight: 700; min-height: 47px; width: fit-content; text-decoration: none; cursor: pointer; background: var(--ankelba-card); color: var(--ankelba-navy); }
 .pricing-checkout .saas-btn-primary { color: var(--ankelba-card); background: var(--ankelba-navy); border-color: var(--ankelba-navy); }
-.pricing-checkout .saas-btn-primary:hover { background: var(--ankelba-navy-light); }
+.pricing-checkout .saas-btn-primary:hover:not(:disabled) { background: var(--ankelba-navy-light); }
+.pricing-checkout :is(.saas-btn,.btn-pill):disabled { opacity: .55; cursor: not-allowed; box-shadow: none; transform: none; }
 .pricing-checkout .saas-btn-ghost { color: var(--ankelba-green); background: transparent; border-color: var(--ankelba-border); margin-top: 15px; }
 .pricing-checkout .j-muted { color: var(--ankelba-muted); font-size: .95rem; line-height: 1.8; margin: 0; font-weight: 500; }
 .pricing-checkout .j-panel { border: 1px solid var(--ankelba-border); border-radius: var(--radius-subcard); padding: 22px; margin: 22px 0; background: var(--ankelba-cream); }

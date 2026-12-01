@@ -15,7 +15,6 @@ import {
   s,
   Notice,
 } from "../../components/design/System";
-import { artwork } from "../../theme/assets";
 import { useChild } from "../../context/ChildContext";
 import { useRealtime } from "../../hooks/useRealtime";
 import { getChildReports, DailyReportSummary } from "../../api/parentApi";
@@ -80,7 +79,7 @@ export function ReportsScreen({ navigation }: any) {
     };
   }, [navigation, loadReports]);
   useRealtime(event => {
-    if ((event.type === 'ready' && event.reconnected) || (event.type === 'resource.changed' && event.resource === 'reports')) void loadReports(true);
+    if ((event.type === 'ready' && 'reconnected' in event && event.reconnected) || (event.type === 'resource.changed' && event.resource === 'reports')) void loadReports(true);
   });
 
   // Filter reports
@@ -117,7 +116,7 @@ export function ReportsScreen({ navigation }: any) {
       {!!loadError && <><Notice>{loadError}</Notice><Button title={dict.common.retry} onPress={() => loadReports(true)} /></>}
       <Card tint="#F1F0F5" style={{ padding: 16 }}>
         <View style={s.row}>
-          <Avatar source={artwork.reportsChild} />
+          <Avatar source={selectedChild?.photo_url ? {uri: selectedChild.photo_url} : undefined} initials={selectedChild?.full_name?.slice(0, 2)} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text size={20} weight="semibold" numberOfLines={2}>
               {selectedChild?.full_name || childName}

@@ -14,7 +14,6 @@ import {
   Notice,
   s,
 } from "../../components/design/System";
-import { artwork } from "../../theme/assets";
 import { requestPickupGuardian } from "../../api/parentApi";
 import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";

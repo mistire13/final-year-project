@@ -195,10 +195,12 @@ test('realtimeUrl converts https/http API URLs cleanly without mutating URL sett
   assert.equal(rt.realtimeUrl('http://192.168.1.12:5000/api'), 'ws://192.168.1.12:5000/api/realtime');
 });
 
-test('translateApiError maps 503 wakeup errors cleanly in en and am', () => {
+test('translateApiError maps 503 wakeup errors and 429 rate-limit errors cleanly in en and am', () => {
   const msgEn = helpers.translateApiError({ response: { status: 503, data: 'no available server' } }, en);
   const msgAm = helpers.translateApiError({ response: { status: 503, data: 'no available server' } }, am);
   assert.match(msgEn, /waking up|unavailable/i);
   assert.match(msgAm, /ሰርቨሩ/);
+  assert.match(helpers.translateApiError({ response: { status: 429, data: { error: 'Too many requests' } } }, en), /too many requests/i);
+  assert.match(helpers.translateApiError({ response: { status: 429, data: { error: 'Too many requests' } } }, am), /ጥያቄዎች/);
 });
 

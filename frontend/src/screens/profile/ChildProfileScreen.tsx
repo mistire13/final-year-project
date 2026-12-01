@@ -23,7 +23,6 @@ import {
   Notice,
 } from "../../components/design/System";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
-import { artwork } from "../../theme/assets";
 import { useAuth } from "../../context/AuthContext";
 import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";

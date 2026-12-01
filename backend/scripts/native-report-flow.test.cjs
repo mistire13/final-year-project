@@ -80,6 +80,7 @@ test("native report draft survives validation, database save and parent/admin re
       date: reportToday(),
       sleep: "45",
       sleepNotes: "Rested after lunch",
+      sleepPhotoUrl: "data:image/png;base64,iVBORw0KGgo=",
       mood: "calm",
       behavior: "Shared blocks",
       notes: "Enjoyed the afternoon",
@@ -94,11 +95,13 @@ test("native report draft survives validation, database save and parent/admin re
           activity_type: "learning",
           description: "Story time",
           location: "indoor",
+          photo_url: "data:image/png;base64,iVBORw0KGgo=",
         },
         {
           activity_type: "play",
           description: "Ball play",
           location: "outdoor",
+          photo_url: "data:image/webp;base64,UklGRh4=",
         },
       ],
     };
@@ -117,11 +120,36 @@ test("native report draft survives validation, database save and parent/admin re
       assert.equal(report.meals[2].meal_type, "afternoon_snack");
       assert.equal(report.meals[2].photo_url, "data:image/webp;base64,UklGRh4=");
       assert.equal(report.activities.length, 2);
+      assert.equal(report.activities[0].photo_url, "data:image/png;base64,iVBORw0KGgo=");
       assert.equal(report.activities[1].location, "outdoor");
+      assert.equal(report.activities[1].photo_url, "data:image/webp;base64,UklGRh4=");
       assert.equal(report.sleep_notes, draft.sleepNotes);
+      assert.equal(report.sleep_photo_url, draft.sleepPhotoUrl);
       assert.equal(report.behavior_notes, draft.behavior);
       assert.equal(report.sleep_duration_min, 45);
+      const listRes = await service.getChildReports(child.id, {}, actor);
+      assert.equal(listRes.data[0].has_photos, true);
     }
+    // Admin can also create a midday report with optional photos omitted
+    const middayPayload = {
+      ...reportPayload({
+        childId: child.id,
+        date: reportToday(),
+        sleep: "30",
+        sleepNotes: "Short nap without photo",
+        mood: "happy",
+        behavior: "",
+        notes: "",
+        meals: [],
+        activities: [{ activity_type: "play", description: "Blocks without photo", location: "indoor" }],
+      }),
+      session: "midday",
+    };
+    assert.equal(createReportSchema.validate(middayPayload).error, undefined);
+    const adminSaved = await service.createReport(middayPayload, admin);
+    const adminRead = await service.getReport(adminSaved.id, parent);
+    assert.equal(adminRead.sleep_photo_url, null);
+    assert.equal(adminRead.activities[0].photo_url, null);
     await assert.rejects(
       service.getReport(saved.id, other),
       (e) => e.statusCode === 403,
@@ -141,6 +169,7 @@ test("native report draft survives validation, database save and parent/admin re
           ...draft,
           sleep: "",
           sleepNotes: "",
+          sleepPhotoUrl: "",
           behavior: "",
           notes: "",
           meals: [],

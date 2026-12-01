@@ -163,7 +163,7 @@ export const portalApi = {
     });
     return data;
   },
-  async checkoutPickup(body: { child_id: number; method: "biometric" | "manual"; guardian_user_id?: number | null; pickup_guardian_id?: number | null; identity_confirmed?: boolean; reason?: string; slot_id?: number }) {
+  async checkoutPickup(body: { child_id: number; method: "biometric" | "manual"; guardian_user_id?: number | null; pickup_guardian_id?: number | null; identity_confirmed: boolean; photo_confirmed?: boolean; photo_revision?: string; id_confirmed?: boolean; reason?: string; slot_id?: number }) {
     const { data } = await portalClient.post("/portal/checkout", body);
     return data;
   },

@@ -14,7 +14,6 @@ import {
   Notice,
   s,
 } from "../../components/design/System";
-import { artwork } from "../../theme/assets";
 import {
   getDirectMessages,
   sendDirectMessage,
@@ -34,6 +33,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
   const recipientId = Number(route.params?.recipientId);
   const validRecipient = Number.isSafeInteger(recipientId) && recipientId > 0;
   const [recipientRole,setRecipientRole]=useState<string | undefined>(route.params?.recipientRole);
+  const [recipientPhoto, setRecipientPhoto] = useState<string | null>(null);
   const isOffice = recipientRole === "admin";
   const recipientName: string = route.params?.recipientName || dict.tabs.Staff;
 
@@ -53,8 +53,9 @@ export function CaregiverChatScreen({ navigation, route }: any) {
   const lastTyping=useRef(0);
   useEffect(()=>{
     let active=true;
+    setRecipientPhoto(null);
     setRecipientRole(route.params?.recipientRole);
-    getCommunicationContacts().then(contacts=>{if(active)setRecipientRole(contacts.find(c=>c.id===recipientId)?.role);}).catch(()=>{});
+    getCommunicationContacts().then(contacts=>{if(active){const contact=contacts.find(c=>c.id===recipientId);setRecipientRole(contact?.role);setRecipientPhoto(contact?.photo_url || null);}}).catch(()=>{});
     return()=>{active=false;};
   },[recipientId,route.params?.recipientRole]);
 
@@ -173,7 +174,7 @@ export function CaregiverChatScreen({ navigation, route }: any) {
             onPress={() => navigation.goBack()}
           />
           <Avatar
-            source={recipientRole === 'caregiver' ? artwork.caregiver : undefined}
+            source={recipientPhoto ? {uri:recipientPhoto} : undefined}
             initials={recipientRole === 'caregiver' ? undefined : recipientName.slice(0, 2).toUpperCase()}
             size={42}
           />

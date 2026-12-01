@@ -86,16 +86,14 @@ async function recordAttendance(body,user,regular=false) {return transaction(asy
  await audit(client,actor,'ATTENDANCE_RECORDED','attendance',record.id,{child_id:child.id,event_type:record.event_type},child.daycare_id);return record;
 });}
 async function checkout(body,user) {
- // Browser-controlled scanner output is useful for lookup, not release evidence.
- // Fail closed even for direct service callers; never accept a score/slot as proof.
- if(body.method==='biometric')throw failure('Fingerprint-only pickup is unavailable until a trusted scanner provider is configured. Complete the manual identity check.',503);
+ // Scanner lookup must be accompanied by staff confirmation against the registered photo.
  const outcome = await transaction(async client=>{
  const [child]=await queryRows(client,'SELECT * FROM children WHERE id=$1 FOR UPDATE',[body.child_id]);
  if(!child||child.enrollment_status!=='active')throw failure('Active child not found.',404);
  const actor = await assertScope(client,user,child,'pickup');
  const [guardian]=body.pickup_guardian_id
   ? await queryRows(client,"SELECT id,daycare_id,name,NULL::int AS user_id,NULL::int AS link_id FROM pickup_guardians WHERE child_id=$1 AND id=$2 AND daycare_id=$3 AND status='approved' FOR SHARE",[child.id,body.pickup_guardian_id,child.daycare_id])
-  : await queryRows(client,"SELECT gl.id AS link_id,gl.user_id,u.daycare_id,u.name FROM guardian_links gl JOIN users u ON u.id=gl.user_id WHERE gl.child_id=$1 AND gl.user_id=$2 AND gl.pickup_authorized=TRUE AND u.status='active' FOR SHARE OF gl,u",[child.id,body.guardian_user_id]);
+  : await queryRows(client,"SELECT gl.id AS link_id,gl.user_id,u.daycare_id,u.name,to_jsonb(u)->>'photo_url' AS photo_url FROM guardian_links gl JOIN users u ON u.id=gl.user_id WHERE gl.child_id=$1 AND gl.user_id=$2 AND gl.pickup_authorized=TRUE AND u.status='active' FOR SHARE OF gl,u",[child.id,body.guardian_user_id]);
  if(!guardian)throw failure('This adult is not currently authorized for pickup.',403);
  if(guardian.daycare_id !== child.daycare_id)throw failure('Guardian does not belong to child daycare.',403);
  const [previous]=await queryRows(client,`SELECT event_type FROM attendance WHERE child_id=$1 AND ${zoneDay}=(clock_timestamp() AT TIME ZONE 'Africa/Addis_Ababa')::date ORDER BY event_time DESC,id DESC LIMIT 1`,[child.id]);
@@ -103,12 +101,25 @@ async function checkout(body,user) {
 
  let attendance;
  let verification;
- if(body.method==='manual') {
-  if(body.identity_confirmed!==true||!body.reason||body.reason.trim().length<12)throw failure('Record the identity check performed and confirm the adult identity.');
+ if(body.method==='biometric') {
+  if(body.identity_confirmed!==true || body.photo_confirmed!==true)throw failure('Confirm that the collecting adult matches the registered guardian photo.');
+  if(!guardian.user_id || !guardian.photo_url)throw failure('A registered guardian photo is required. Use the manual ID check.');
+  if(body.photo_revision!==require('./pickup-photo').photoRevision(guardian.photo_url))throw failure('The guardian photo changed. Scan again and review the current photo.',409);
+  if(!Number.isInteger(body.slot_id)||body.slot_id<1||body.slot_id>300)throw failure('A valid scanner slot is required.');
+  await client.query('SELECT pg_advisory_xact_lock($1,$2)',[child.daycare_id,17123]);
+  const references=await queryRows(client,'SELECT br.user_id,br.reference_data FROM biometric_references br JOIN users u ON u.id=br.user_id WHERE u.daycare_id=$1 AND br.active=TRUE FOR SHARE OF br',[child.daycare_id]);
+  const owners=new Set(references.filter(ref=>require('../biometric/biometric.service').storedSlot(ref.reference_data)===body.slot_id).map(ref=>ref.user_id));
+  if(owners.size!==1 || !owners.has(guardian.user_id))throw failure('The scanner slot is not uniquely linked to this authorized guardian.',403);
+  const note='Scanner lookup followed by staff confirmation against the registered guardian photo.';
+  [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);
+  [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,'success','biometric',$4,$5,$6) RETURNING id,verified_at,result,method",[child.id,guardian.user_id,user.id,attendance.id,note,child.daycare_id]);
+  await audit(client,actor,'PICKUP_COMPLETED','attendance',attendance.id,{child_id:child.id,guardian_user_id:guardian.user_id,guardian_name:guardian.name,verification_id:verification.id,method:'biometric',identity_check:'staff_photo_confirmation',photo_revision:body.photo_revision,slot_id:body.slot_id,evidence_source:'browser_reported_scanner'},child.daycare_id);
+ } else if(body.method==='manual') {
+  if(body.identity_confirmed!==true||body.id_confirmed!==true||typeof body.reason!=='string'||body.reason.trim().length<12)throw failure('Check the adult ID, confirm identity and record a verification note.');
   // Verify and release within one locked transaction; no reusable client-supplied success token.
   [attendance]=await queryRows(client,"INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkout',$3) RETURNING *",[child.id,user.id,child.daycare_id]);
   [verification]=await queryRows(client,"INSERT INTO guardian_verification_events(child_id,guardian_user_id,pickup_guardian_id,verified_by,result,method,attendance_id,manual_reason,daycare_id) VALUES($1,$2,$3,$4,'manual_fallback','manual',$5,$6,$7) RETURNING id,verified_at,result,method",[child.id,body.guardian_user_id||null,body.pickup_guardian_id||null,user.id,attendance.id,body.reason.trim(),child.daycare_id]);
-  await audit(client,actor,'PICKUP_COMPLETED','attendance',attendance.id,{child_id:child.id,guardian_user_id:body.guardian_user_id||null,pickup_guardian_id:body.pickup_guardian_id||null,guardian_name:guardian.name,verification_id:verification.id,method:'manual'},child.daycare_id);
+  await audit(client,actor,'PICKUP_COMPLETED','attendance',attendance.id,{child_id:child.id,guardian_user_id:body.guardian_user_id||null,pickup_guardian_id:body.pickup_guardian_id||null,guardian_name:guardian.name,verification_id:verification.id,method:'manual',identity_check:'staff_id_check',id_confirmed:true},child.daycare_id);
  } else {
   throw failure('Invalid pickup verification method specified.', 400);
  }

@@ -14,6 +14,7 @@ const createReportSchema = Joi.object({
   photo_url: require('../users/portrait.schema'),
   sleep_duration_min: Joi.number().integer().min(0).allow(null),
   sleep_notes: Joi.string().allow(null, ''),
+  sleep_photo_url: require('../users/portrait.schema'),
   mood: Joi.string().valid('happy', 'calm', 'fussy', 'tired', 'excited').allow(null),
   behavior_notes: Joi.string().allow(null, ''),
   general_observations: Joi.string().allow(null, ''),
@@ -33,8 +34,14 @@ const createReportSchema = Joi.object({
   activities: Joi.array().items(
     Joi.object({
       activity_type: Joi.string().valid('learning', 'play').required(),
-      description: Joi.string().required(),
+      description: Joi.string().allow('').default(''),
       location: Joi.string().valid('indoor', 'outdoor', 'n_a').allow(null),
+      photo_url: require('../users/portrait.schema'),
+    }).custom((val, helpers) => {
+      if (!(val.description && val.description.trim()) && !val.photo_url) {
+        return helpers.error('any.invalid');
+      }
+      return { ...val, description: (val.description || '').trim() };
     })
   ).default([]),
 });

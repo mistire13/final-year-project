@@ -25,7 +25,6 @@ import {
   IconButton,
   s,
 } from "../../components/design/System";
-import { artwork } from "../../theme/assets";
 import { useAuth } from "../../context/AuthContext";
 import { useDesign } from "../../context/DesignContext";
 import { useChild } from "../../context/ChildContext";
@@ -66,7 +65,7 @@ export function ProfileScreen({ navigation }: any) {
       <Card>
         <View style={[s.row, { alignItems: "flex-start" }]}>
           <Avatar
-            source={artwork.mother}
+            source={user?.photo_url ? {uri: user.photo_url} : undefined}
             initials={user?.name ? user.name.slice(0, 2).toUpperCase() : "PA"}
             size={50}
           />

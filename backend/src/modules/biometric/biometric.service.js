@@ -224,12 +224,14 @@ const identifyGuardianBySlot = async (childIdParam, slotIdParam, user) => {
   if (users.size === 0) return { candidate: null, reason_code: 'unlinked_slot', slot_id: slotId, reason: `No active guardian record in this daycare is linked to scanner slot #${slotId}.` };
   if (users.size > 1) return { candidate: null, reason_code: 'ambiguous_slot', slot_id: slotId, reason: `Scanner slot #${slotId} is linked to more than one guardian in this daycare. Ask an administrator to review the records.` };
   const [userId] = users;
-  const { rows: matches } = await db.query(`SELECT u.id, u.name, gl.relationship
+  const { rows: matches } = await db.query(`SELECT u.id, u.name, gl.relationship, to_jsonb(u)->>'photo_url' AS photo_url
     FROM guardian_links gl JOIN users u ON u.id=gl.user_id
     WHERE gl.child_id=$1 AND gl.user_id=$2 AND gl.pickup_authorized=TRUE AND u.status='active' AND u.daycare_id=$3`,
     [childId, userId, daycareId]);
   if (matches.length !== 1) return { candidate: null, reason_code: 'guardian_not_authorized', slot_id: slotId, reason: 'This slot does not identify an approved adult for this child. Verify the adult manually.' };
-  return { candidate: matches[0], requires_manual_verification: true };
+  return { candidate: { ...matches[0], photo_revision: require('../portal/pickup-photo').photoRevision(matches[0].photo_url) },
+    child: { id: child.id, full_name: child.full_name, photo_url: child.photo_url },
+    requires_staff_confirmation: true, requires_manual_verification: !matches[0].photo_url };
 };
 
 /**

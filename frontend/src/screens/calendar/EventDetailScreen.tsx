@@ -18,7 +18,6 @@ import {
   s,
 } from "../../components/design/System";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
-import { artwork } from "../../theme/assets";
 import { useDesign } from "../../context/DesignContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { formatLocalizedDate } from "../../i18n";

@@ -185,9 +185,9 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
           assert.equal((await request('/portal/attendance', { child_id: child.id, event_type: 'checkin' }, token)).status, 403);
         }
         assert.equal((await request('/portal/checkout', { child_id: f.childA1.id, guardian_user_id: f.parentA.id,
-          method: 'manual', identity_confirmed: true, reason: 'Checked identification document' }, token)).status, 403);
+          method: 'manual', identity_confirmed:true, id_confirmed:true, reason: 'Checked identification document' }, token)).status, 403);
         const pickup = { child_id: f.childA1.id, guardian_user_id: f.parentA.id,
-          method: 'manual', identity_confirmed: true, reason: 'Checked identification document' };
+          method: 'manual', identity_confirmed:true, id_confirmed:true, reason: 'Checked identification document' };
         assert.equal((await request('/portal/checkout', pickup)).status, 401);
         assert.equal((await request('/portal/checkout', pickup, 'invalid-session-token')).status, 401);
         const adminLogin = await request('/auth/login', { email: f.adminA.email, password });
@@ -199,14 +199,14 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
         const recovered = await request('/biometric/device-enroll', recover, adminLogin.body.token);
         assert.equal(recovered.status, 201, JSON.stringify(recovered.body));
         assert.equal((await request('/biometric/device-enroll', {...recover,slot_id:6}, adminLogin.body.token)).status, 409);
-        const biometricPickup = {child_id:f.childA1.id,guardian_user_id:f.parentA.id,method:'biometric',slot_id:5,reason:'Fingerprint scan reported at front desk'};
+        const biometricPickup = {identity_confirmed:true,photo_confirmed:true,photo_revision:'a'.repeat(64),child_id:f.childA1.id,guardian_user_id:f.parentA.id,method:'biometric',slot_id:5,reason:'Fingerprint scan reported at front desk'};
         const missingSlot = {...biometricPickup}; delete missingSlot.slot_id;
         assert.equal((await request('/portal/checkout', missingSlot, adminLogin.body.token)).status, 422);
-        assert.equal((await request('/portal/checkout', {...biometricPickup,slot_id:9}, adminLogin.body.token)).status, 503);
+        assert.equal((await request('/portal/checkout', {...biometricPickup,slot_id:9}, adminLogin.body.token)).status, 422);
         for (const plan of ['standard','premium']) {
           await db('daycares').where({id:f.daycareA.id}).update({subscription_plan:plan});
           const scanned = await request('/portal/checkout', biometricPickup, adminLogin.body.token);
-          assert.equal(scanned.status, 503, JSON.stringify(scanned.body));
+          assert.equal(scanned.status, 422, JSON.stringify(scanned.body));
           assert.equal(await db('attendance').where({child_id:f.childA1.id,event_type:'checkout'}).first(),undefined);
         }
         const released = await request('/portal/checkout', pickup, adminLogin.body.token);
@@ -438,7 +438,7 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
             child_id: f.childA1.id,
             guardian_user_id: f.parentA.id,
             method: 'manual',
-            identity_confirmed: true,
+            identity_confirmed:true, id_confirmed:true,
             reason: 'Mother presented National ID card 12345',
           },
           f.caregiverA1
@@ -477,7 +477,7 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
             child_id: f.childA1.id,
             guardian_user_id: f.unauthorizedAdultA.id,
             method: 'manual',
-            identity_confirmed: true,
+            identity_confirmed:true, id_confirmed:true,
             reason: 'Neighbor arrived to collect child',
           },
           f.adminA
@@ -496,7 +496,7 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
             child_id: f.childA1.id,
             guardian_user_id: f.parentB.id,
             method: 'manual',
-            identity_confirmed: true,
+            identity_confirmed:true, id_confirmed:true,
             reason: 'Cross daycare adult attempt',
           },
           f.adminA
@@ -514,14 +514,14 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
             child_id: f.childA1.id,
             guardian_user_id: f.parentA.id,
             method: 'manual',
-            identity_confirmed: true,
+            identity_confirmed:true, id_confirmed:true,
             reason: 'short',
           },
           f.adminA
         ),
         (err) => {
           assert.equal(err.statusCode, 422);
-          assert.match(err.message, /Record the identity check performed/i);
+          assert.match(err.message, /Check the adult ID/i);
           return true;
         }
       );
@@ -532,7 +532,7 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
           child_id: f.childA1.id,
           guardian_user_id: f.parentA.id,
           method: 'manual',
-          identity_confirmed: true,
+          identity_confirmed:true, id_confirmed:true,
           reason: 'Mother presented government issued driver license #ETH987654',
         },
         f.adminA
@@ -570,7 +570,7 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
             child_id: f.childA1.id,
             guardian_user_id: f.parentA.id,
             method: 'manual',
-            identity_confirmed: true,
+            identity_confirmed:true, id_confirmed:true,
             reason: 'Mother trying second checkout attempt',
           },
           f.adminA
@@ -637,7 +637,7 @@ test('Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions', asy
       await assert.rejects(biometric.identifyGuardianBySlot(child.id, 1, f.caregiverA1), denied);
       const checkin = await mod.portalService.recordAttendance({ child_id: child.id, event_type: 'checkin' }, f.caregiverA1);
       assert.equal(checkin.daycare_id, f.daycareA.id);
-      const release = { child_id: child.id, guardian_user_id: f.parentA.id, method: 'manual', identity_confirmed: true, reason: 'Photo ID checked against guardian record.' };
+      const release = { child_id: child.id, guardian_user_id: f.parentA.id, method: 'manual', identity_confirmed:true, id_confirmed:true, reason: 'Photo ID checked against guardian record.' };
       await assert.rejects(mod.portalService.checkout(release, f.caregiverA1), denied);
       await db('front_desk_assignments').where({ id: duty.id }).update({ can_pickup: true, can_attendance: false });
       await assert.rejects(mod.portalService.recordAttendance({ child_id: child.id, event_type: 'checkin' }, f.caregiverA1), denied);

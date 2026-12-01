@@ -51,8 +51,8 @@ const createReport = async (body, user) => {
 
     const insertHeaderSql = `
       INSERT INTO daily_reports
-        (child_id, caregiver_id, report_date, session, photo_url, sleep_duration_min, sleep_notes, mood, behavior_notes, general_observations, daycare_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        (child_id, caregiver_id, report_date, session, photo_url, sleep_duration_min, sleep_notes, sleep_photo_url, mood, behavior_notes, general_observations, daycare_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING *
     `;
     const headerVals = [
@@ -63,6 +63,7 @@ const createReport = async (body, user) => {
       body.photo_url || null,
       body.sleep_duration_min ?? null,
       body.sleep_notes || null,
+      body.sleep_photo_url || null,
       body.mood || null,
       body.behavior_notes || null,
       body.general_observations || null,
@@ -77,10 +78,10 @@ const createReport = async (body, user) => {
       await client.query('RELEASE SAVEPOINT insert_report');
     } catch (dbErr) {
       if (dbErr.code === '42703') {
-        if (body.photo_url || body.session === 'midday') {
+        if (body.photo_url || body.sleep_photo_url || body.session === 'midday') {
           throw Object.assign(new Error('Daily report photos and midday reports require the latest database migration.'), { statusCode: 503 });
         }
-        // Fallback for legacy DB schema lacking session / photo_url columns
+        // Fallback for legacy DB schema lacking session / photo columns
         await client.query('ROLLBACK TO SAVEPOINT insert_report');
         const fallbackSql = `
           INSERT INTO daily_reports
@@ -104,6 +105,7 @@ const createReport = async (body, user) => {
           ...fbRes.rows[0],
           session: body.session || 'end_of_day',
           photo_url: body.photo_url || null,
+          sleep_photo_url: body.sleep_photo_url || null,
         };
       } else if (dbErr.code === '23505') {
         const sessionLabel = body.session === 'midday' ? 'midday check-in' : 'end-of-day summary';
@@ -153,13 +155,33 @@ const createReport = async (body, user) => {
     const activities = [];
     if (Array.isArray(body.activities) && body.activities.length > 0) {
       for (const a of body.activities) {
-        const actRes = await client.query(
-          `INSERT INTO report_activities (report_id, activity_type, description, location)
-           VALUES ($1, $2, $3, $4)
-           RETURNING id, activity_type, description, location`,
-          [reportHeader.id, a.activity_type, a.description, a.location || null]
-        );
-        activities.push(actRes.rows[0]);
+        await client.query('SAVEPOINT insert_activity');
+        try {
+          const actRes = await client.query(
+            `INSERT INTO report_activities (report_id, activity_type, description, location, photo_url)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, activity_type, description, location, photo_url`,
+            [reportHeader.id, a.activity_type, a.description || '', a.location || null, a.photo_url || null]
+          );
+          activities.push(actRes.rows[0]);
+          await client.query('RELEASE SAVEPOINT insert_activity');
+        } catch (actErr) {
+          if (actErr.code === '42703') {
+            if (a.photo_url) {
+              throw Object.assign(new Error('Activity photos require the latest database migration.'), { statusCode: 503 });
+            }
+            await client.query('ROLLBACK TO SAVEPOINT insert_activity');
+            const fbAct = await client.query(
+              `INSERT INTO report_activities (report_id, activity_type, description, location)
+               VALUES ($1, $2, $3, $4)
+               RETURNING id, activity_type, description, location`,
+              [reportHeader.id, a.activity_type, a.description || '', a.location || null]
+            );
+            activities.push({ ...fbAct.rows[0], photo_url: null });
+          } else {
+            throw actErr;
+          }
+        }
       }
     }
 
@@ -193,6 +215,7 @@ const getReport = async (reportIdParam, user) => {
               WHEN cg.name IS NOT NULL THEN cg.name
               ELSE u.name
             END AS caregiver_name,
+            CASE WHEN ur.name = 'caregiver' THEN to_jsonb(u)->>'photo_url' WHEN cg.name IS NOT NULL THEN to_jsonb(cg)->>'photo_url' ELSE to_jsonb(u)->>'photo_url' END AS caregiver_photo_url,
             c.full_name AS child_name, c.daycare_id AS child_daycare_id, c.caregiver_id AS child_caregiver_id
      FROM daily_reports dr
      JOIN users u ON u.id = dr.caregiver_id
@@ -250,10 +273,22 @@ const getReport = async (reportIdParam, user) => {
   }
 
   // Query 3: Activities
-  const { rows: activities } = await db.query(
-    `SELECT id, activity_type, description, location FROM report_activities WHERE report_id = $1 ORDER BY id ASC`,
-    [reportId]
-  );
+  let activities;
+  try {
+    activities = (await db.query(
+      `SELECT id, activity_type, description, location, photo_url FROM report_activities WHERE report_id = $1 ORDER BY id ASC`,
+      [reportId]
+    )).rows;
+  } catch (actErr) {
+    if (actErr.code === '42703') {
+      activities = (await db.query(
+        `SELECT id, activity_type, description, location FROM report_activities WHERE report_id = $1 ORDER BY id ASC`,
+        [reportId]
+      )).rows.map((a) => ({ ...a, photo_url: null }));
+    } else {
+      throw actErr;
+    }
+  }
 
   return {
     ...report,
@@ -304,8 +339,13 @@ const getChildReports = async (childIdParam, query = {}, user) => {
   let rows;
   try {
     const res = await db.query(
-      `SELECT dr.id, dr.child_id, dr.report_date, dr.session, dr.photo_url,
-              (COALESCE(dr.photo_url, '') <> '' OR EXISTS (SELECT 1 FROM report_meals rm WHERE rm.report_id = dr.id AND COALESCE(rm.photo_url, '') <> '')) AS has_photos,
+      `SELECT dr.id, dr.child_id, dr.report_date, dr.session, dr.photo_url, dr.sleep_photo_url,
+              (
+                COALESCE(dr.photo_url, '') <> ''
+                OR COALESCE(dr.sleep_photo_url, '') <> ''
+                OR EXISTS (SELECT 1 FROM report_meals rm WHERE rm.report_id = dr.id AND COALESCE(rm.photo_url, '') <> '')
+                OR EXISTS (SELECT 1 FROM report_activities ra WHERE ra.report_id = dr.id AND COALESCE(ra.photo_url, '') <> '')
+              ) AS has_photos,
               dr.mood, dr.sleep_duration_min, dr.submitted_at, dr.daycare_id,
               CASE
                 WHEN ur.name = 'caregiver' THEN u.name
@@ -344,7 +384,7 @@ const getChildReports = async (childIdParam, query = {}, user) => {
          ORDER BY dr.report_date DESC`,
         [childId, startDate, endDate]
       );
-      rows = res.rows.map(r => ({ ...r, session: 'end_of_day', photo_url: null, has_photos: false }));
+      rows = res.rows.map(r => ({ ...r, session: 'end_of_day', photo_url: null, sleep_photo_url: null, has_photos: false }));
     } else {
       throw err;
     }

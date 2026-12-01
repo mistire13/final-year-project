@@ -35,11 +35,19 @@ const defaultMeals = (): MealDraft[] => [
   emptyMeal("lunch"),
   emptyMeal("afternoon_snack"),
 ];
-const emptyActivity = (): ActivityDraft => ({
-  activity_type: "learning",
+const emptyActivity = (
+  activity_type: ActivityDraft["activity_type"] = "learning",
+  location: ActivityDraft["location"] = "indoor",
+): ActivityDraft => ({
+  activity_type,
   description: "",
-  location: "indoor",
+  location,
+  photo_url: "",
 });
+const defaultActivities = (): ActivityDraft[] => [
+  emptyActivity("learning", "indoor"),
+  emptyActivity("play", "outdoor"),
+];
 async function pickReportImage(isAm: boolean): Promise<{ uri?: string; error?: string }> {
   try {
     const result = await launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.7 });
@@ -55,6 +63,56 @@ async function pickReportImage(isAm: boolean): Promise<{ uri?: string; error?: s
   } catch {
     return { error: isAm ? "የስልክ ፎቶዎችን መክፈት አልተቻለም።" : "Could not open image library." };
   }
+}
+function OptionalPhotoPicker({
+  photoUrl,
+  uploadLabel,
+  removeLabel,
+  disabled,
+  isAm,
+  onPick,
+  onRemove,
+  onError,
+}: {
+  photoUrl?: string;
+  uploadLabel: string;
+  removeLabel: string;
+  disabled: boolean;
+  isAm: boolean;
+  onPick: (uri: string) => void;
+  onRemove: () => void;
+  onError: (msg: string) => void;
+}) {
+  if (photoUrl) {
+    return (
+      <View style={{ marginVertical: 10 }}>
+        <Image
+          source={{ uri: photoUrl }}
+          style={{ width: "100%", height: 150, borderRadius: 12, marginBottom: 8 }}
+          resizeMode="cover"
+        />
+        <Button
+          title={removeLabel}
+          variant="outline"
+          disabled={disabled}
+          onPress={onRemove}
+        />
+      </View>
+    );
+  }
+  return (
+    <Button
+      title={uploadLabel}
+      variant="secondary"
+      disabled={disabled}
+      onPress={async () => {
+        const picked = await pickReportImage(isAm);
+        if (picked.error) { onError(picked.error); return; }
+        if (picked.uri) onPick(picked.uri);
+      }}
+      style={{ marginTop: 8, marginBottom: 6 }}
+    />
+  );
 }
 function Choices({
   title,
@@ -97,13 +155,13 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
   const [child, setChild] = useState<number | undefined>(route.params?.childId);
   const [date, setDate] = useState(reportToday),
     [sleep, setSleep] = useState(""),
-    [sleepNotes, setSleepNotes] = useState("");
+    [sleepNotes, setSleepNotes] = useState(""),
+    [sleepPhotoUrl, setSleepPhotoUrl] = useState("");
   const [mood, setMood] = useState("happy"),
     [behavior, setBehavior] = useState(""),
     [notes, setNotes] = useState("");
-  const [photoUrl, setPhotoUrl] = useState("");
   const [meals, setMeals] = useState<MealDraft[]>(defaultMeals),
-    [activities, setActivities] = useState<ActivityDraft[]>([emptyActivity()]);
+    [activities, setActivities] = useState<ActivityDraft[]>(defaultActivities);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [saved, setSaved] = useState<number>(),
@@ -114,12 +172,12 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
   const reset = () => {
     setSleep("");
     setSleepNotes("");
+    setSleepPhotoUrl("");
     setMood("happy");
     setBehavior("");
     setNotes("");
-    setPhotoUrl("");
     setMeals(defaultMeals());
-    setActivities([emptyActivity()]);
+    setActivities(defaultActivities());
     setSaved(undefined);
     setMessage("");
   };
@@ -139,20 +197,18 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
     }
     let payload;
     try {
-      payload = {
-        ...reportPayload({
-          childId: selected.id,
-          date,
-          sleep,
-          sleepNotes,
-          mood,
-          behavior,
-          notes,
-          meals,
-          activities,
-        }, locale),
-        ...(photoUrl ? { photo_url: photoUrl } : {}),
-      };
+      payload = reportPayload({
+        childId: selected.id,
+        date,
+        sleep,
+        sleepNotes,
+        sleepPhotoUrl,
+        mood,
+        behavior,
+        notes,
+        meals,
+        activities,
+      }, locale);
     } catch (error: any) {
       setMessage(error.message);
       return;
@@ -296,40 +352,24 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                     )
                   }
                 />
-                {meal.photo_url ? (
-                  <View style={{ marginBottom: 10 }}>
-                    <Image
-                      source={{ uri: meal.photo_url }}
-                      style={{ width: "100%", height: 150, borderRadius: 12, marginBottom: 8 }}
-                      resizeMode="cover"
-                    />
-                    <Button
-                      title={isAm ? "የምግቡን ፎቶ አስወግድ" : "Remove meal photo"}
-                      variant="outline"
-                      disabled={locked}
-                      onPress={() =>
-                        setMeals((rows) =>
-                          rows.map((r, i) => (i === index ? { ...r, photo_url: "" } : r)),
-                        )
-                      }
-                    />
-                  </View>
-                ) : (
-                  <Button
-                    title={isAm ? `${translateMealType(meal.meal_type, dict) || "የምግብ"} ፎቶ ጨምር` : `Upload ${translateMealType(meal.meal_type, dict) || "meal"} photo`}
-                    variant="secondary"
-                    disabled={locked}
-                    onPress={async () => {
-                      const picked = await pickReportImage(isAm);
-                      if (picked.error) { setMessage(picked.error); return; }
-                      if (picked.uri) {
-                        setMeals((rows) =>
-                          rows.map((r, i) => (i === index ? { ...r, photo_url: picked.uri } : r)),
-                        );
-                      }
-                    }}
-                  />
-                )}
+                <OptionalPhotoPicker
+                  photoUrl={meal.photo_url}
+                  uploadLabel={isAm ? `${translateMealType(meal.meal_type, dict) || "የምግብ"} ፎቶ ጨምር (አማራጭ)` : `Upload ${translateMealType(meal.meal_type, dict) || "meal"} photo (optional)`}
+                  removeLabel={isAm ? "የምግቡን ፎቶ አስወግድ" : "Remove meal photo"}
+                  disabled={locked}
+                  isAm={isAm}
+                  onError={setMessage}
+                  onPick={(uri) =>
+                    setMeals((rows) =>
+                      rows.map((r, i) => (i === index ? { ...r, photo_url: uri } : r)),
+                    )
+                  }
+                  onRemove={() =>
+                    setMeals((rows) =>
+                      rows.map((r, i) => (i === index ? { ...r, photo_url: "" } : r)),
+                    )
+                  }
+                />
                 {meals.length > 1 && (
                   <Button
                     title={isAm ? `ምግብ ${index + 1} አጥፋ` : `Remove meal ${index + 1}`}
@@ -368,10 +408,20 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
               maxLength={4000}
               onChangeText={setSleepNotes}
             />
+            <OptionalPhotoPicker
+              photoUrl={sleepPhotoUrl}
+              uploadLabel={isAm ? "የእንቅልፍ / እረፍት ፎቶ ጨምር (አማራጭ)" : "Upload sleep photo (optional)"}
+              removeLabel={isAm ? "የእንቅልፍ ፎቶ አስወግድ" : "Remove sleep photo"}
+              disabled={locked}
+              isAm={isAm}
+              onError={setMessage}
+              onPick={setSleepPhotoUrl}
+              onRemove={() => setSleepPhotoUrl("")}
+            />
           </Card>
           <Card>
             <Text size={18} weight="bold">
-              {isAm ? "2. የትምህርት እና የጨዋታ እንቅስቃሴ" : "2. Activities & Play"}
+              {isAm ? "2. የትምህርት እና የጨዋታ እንቅስቃሴ" : "2. Learning & Play Activities"}
             </Text>
             {activities.map((activity, index) => (
               <View key={index} style={{ marginTop: 16 }}>
@@ -425,14 +475,38 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                     )
                   }
                 />
-                <Button
-                  title={isAm ? `ጨዋታ ${index + 1} አጥፋ` : `Remove activity ${index + 1}`}
-                  variant="danger"
+                <OptionalPhotoPicker
+                  photoUrl={activity.photo_url}
+                  uploadLabel={
+                    activity.activity_type === "learning"
+                      ? (isAm ? "የትምህርት ፎቶ ጨምር (አማራጭ)" : "Upload learning photo (optional)")
+                      : (isAm ? "የጨዋታ ፎቶ ጨምር (አማራጭ)" : "Upload play photo (optional)")
+                  }
+                  removeLabel={isAm ? "የእንቅስቃሴውን ፎቶ አስወግድ" : "Remove activity photo"}
                   disabled={locked}
-                  onPress={() =>
-                    setActivities((rows) => rows.filter((_, i) => i !== index))
+                  isAm={isAm}
+                  onError={setMessage}
+                  onPick={(uri) =>
+                    setActivities((rows) =>
+                      rows.map((r, i) => (i === index ? { ...r, photo_url: uri } : r)),
+                    )
+                  }
+                  onRemove={() =>
+                    setActivities((rows) =>
+                      rows.map((r, i) => (i === index ? { ...r, photo_url: "" } : r)),
+                    )
                   }
                 />
+                {activities.length > 1 && (
+                  <Button
+                    title={isAm ? `ጨዋታ ${index + 1} አጥፋ` : `Remove activity ${index + 1}`}
+                    variant="danger"
+                    disabled={locked}
+                    onPress={() =>
+                      setActivities((rows) => rows.filter((_, i) => i !== index))
+                    }
+                  />
+                )}
               </View>
             ))}
             <Button
@@ -443,33 +517,6 @@ export function NativeDailyReportScreen({ route, navigation }: any) {
                 setActivities((rows) => [...rows, emptyActivity()])
               }
             />
-            {photoUrl ? (
-              <View style={{ marginTop: 12 }}>
-                <Image
-                  source={{ uri: photoUrl }}
-                  style={{ width: "100%", height: 170, borderRadius: 12, marginBottom: 8 }}
-                  resizeMode="cover"
-                />
-                <Button
-                  title={isAm ? "የእንቅስቃሴውን ፎቶ አስወግድ" : "Remove activity photo"}
-                  variant="outline"
-                  disabled={locked}
-                  onPress={() => setPhotoUrl("")}
-                />
-              </View>
-            ) : (
-              <Button
-                title={isAm ? "የእንቅስቃሴ ፎቶ ጨምር (አማራጭ)" : "Upload activity photo (optional)"}
-                variant="secondary"
-                disabled={locked}
-                onPress={async () => {
-                  const picked = await pickReportImage(isAm);
-                  if (picked.error) { setMessage(picked.error); return; }
-                  if (picked.uri) setPhotoUrl(picked.uri);
-                }}
-                style={{ marginTop: 10 }}
-              />
-            )}
           </Card>
           <Card>
             <Text size={18} weight="bold" style={{ marginBottom: 8 }}>
@@ -663,18 +710,32 @@ export function StaffReportDetailScreen({ route }: any) {
             </Text>
             <Text>{row.sleep_duration_min ?? "—"} min</Text>
             <Text>{row.sleep_notes || dict.common.noData}</Text>
+            {row.sleep_photo_url ? (
+              <Image
+                source={{ uri: row.sleep_photo_url }}
+                style={{ width: "100%", height: 160, borderRadius: 12, marginTop: 8 }}
+                resizeMode="cover"
+              />
+            ) : null}
           </Card>
           <Card>
             <Text size={18} weight="bold">
-              {isAm ? "2. የትምህርት እና የጨዋታ እንቅስቃሴ" : "2. Activities & Play"}
+              {isAm ? "2. የትምህርት እና የጨዋታ እንቅስቃሴ" : "2. Learning & Play Activities"}
             </Text>
             {row.activities?.length ? (
               row.activities.map((a: any) => (
-                <View key={a.id}>
+                <View key={a.id} style={{ marginTop: 8 }}>
                   <Text weight="bold">
                     {label(a.activity_type)} · {label(a.location || "n_a")}
                   </Text>
-                  <Text>{a.description}</Text>
+                  {!!a.description && <Text>{a.description}</Text>}
+                  {a.photo_url ? (
+                    <Image
+                      source={{ uri: a.photo_url }}
+                      style={{ width: "100%", height: 160, borderRadius: 12, marginTop: 6 }}
+                      resizeMode="cover"
+                    />
+                  ) : null}
                 </View>
               ))
             ) : (
