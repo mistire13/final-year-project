@@ -5,6 +5,7 @@ const {catalogFeatures,FEATURE_POLICY_VERSION}=require('./package-features');
 const {lookupVeritas,messageFor} = require('./veritas-client');
 const Joi = require('joi');
 const {banks,bankCodes,isBankAccount,receiptInput,referenceMatches,cbeReceipt}=require('./subscription-banks');
+const {providerReceipt}=require('../daycare-payments/receipt-evidence');
 const {addBillingPeriod,applyRenewalLocked,matchesRenewalTerms} = require('./subscriptions.service');
 const changes=require('./subscription-changes');
 const { getMessages, fillTemplate } = require('../../i18n/messages');
@@ -78,12 +79,34 @@ const resolutionSchema = Joi.object({
   reason:Joi.string().trim().min(12).max(1000).required(),
   evidence_reference:Joi.string().trim().min(4).max(200).required(),
 });
+const verificationSummary = row => row.verification ? {
+  code: row.verification.code,
+  outcome: row.verification.outcome,
+  matching_mode: row.verification.matching_mode,
+  reasons: Array.isArray(row.verification.reasons) ? row.verification.reasons : [],
+  extracted: row.verification.extracted || null,
+} : undefined;
+const verificationMessage = verification => {
+  if (!verification) return messageFor(undefined);
+  if (verification.code === 'matched') return 'Payment verified.';
+  const detail = Array.isArray(verification.reasons) && verification.reasons.length
+    ? verification.reasons.map(item => item?.message).filter(Boolean).join(' ')
+    : '';
+  if (verification.code === 'name_amount_mismatch' && detail) {
+    return `${messageFor('name_amount_mismatch').replace(/ Your payment remains pending for review\.$/, '')} (${detail}) Your payment remains pending for review.`;
+  }
+  if (verification.code === 'mismatch' && detail) {
+    return `Sent to manual review: ${detail} Your payment remains pending for review.`;
+  }
+  return messageFor(verification.code);
+};
 const safeIntent = row => ({ id: row.id, email:row.email, terms: row.terms, status: row.status, recipient: row.recipient,
   subscription_change_id:row.subscription_change_id,renewal_period_start:row.renewal_period_start,
   recipient_institution:row.terms?.recipient_institution, recipient_name:row.terms?.recipient_name,
   expires_at: row.expires_at, provider: row.provider, payment_reference: row.payment_reference, version: row.version,
   server_time: new Date().toISOString(),
-  message: row.status==='verification_pending' ? messageFor(row.verification?.code) : undefined });
+  verification: verificationSummary(row),
+  message: row.status==='verification_pending' ? verificationMessage(row.verification) : undefined });
 const canonicalReference = (reference, provider) => {
   const clean = reference.trim();
   // New CBE receipt tokens and URLs are case sensitive. Never rewrite them.
@@ -96,6 +119,48 @@ const cents = value => {
   const [whole, decimal = ''] = s.split('.');
   return BigInt(whole) * 100n + BigInt(decimal.padEnd(2, '0'));
 };
+const parseMoneyCents = value => {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return null;
+    return BigInt(Math.round(value * 100));
+  }
+  if (typeof value !== 'string') return null;
+  const stripped = value.trim().replace(/\s*(?:birr|etb|br)\.?\s*$/i, '').trim();
+  return cents(stripped);
+};
+const formatCents = value => {
+  if (typeof value !== 'bigint') return null;
+  const whole = value / 100n;
+  const frac = String(value % 100n).padStart(2, '0');
+  return `${whole}.${frac}`;
+};
+const cleanField = (value, max = 160) => {
+  if (value === undefined || value === null) return null;
+  const s = String(value).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+  return s ? s.slice(0, max) : null;
+};
+const addisDate = ms => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Africa/Addis_Ababa', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date(ms));
+const addisDateTime = ms => `${new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Addis_Ababa', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+}).format(new Date(ms))} EAT`;
+const isDateOnlyValue = raw => typeof raw === 'string' && !/\d{1,2}:\d{2}|T\d{2}/.test(raw.trim());
+function extractFeeCents(d) {
+  const combined = parseMoneyCents(d.totalFee ?? d.serviceCharge ?? d.totalCharges);
+  if (combined !== null) return combined;
+  let total = 0n;
+  let found = false;
+  for (const key of ['serviceFee', 'fee', 'bankFee', 'transactionFee', 'charge', 'commission', 'vat']) {
+    const part = parseMoneyCents(d[key]);
+    if (part !== null) {
+      total += part;
+      found = true;
+    }
+  }
+  return found ? total : 0n;
+}
 const account = value => String(value ?? '').replace(/[\s-]/g, '').toUpperCase();
 function accountsMatch(rawRecipient, expectedAccount) {
   const a = account(rawRecipient);
@@ -127,37 +192,209 @@ function providerData(result) {
 
 // Provider payloads differ. Only accept an unambiguous, complete provider result;
 // extraction, HTTP 200, and an outer success flag alone are not proof of payment.
-function matchesVerifiedPayment(result, intent, reference, policy = {}) {
-  if (!result || result.success !== true) return false;
-  const d = providerData(result);
-  if (!d) return false;
-  const status = String(d.status ?? d.transactionStatus ?? '').toLowerCase();
+function evaluateVerifiedPayment(result, intent, reference, policy = {}) {
+  const reasons = [];
+  if (!result || result.success !== true) {
+    return {
+      matched: false,
+      code: policy.environment === 'development' && policy.nameAmountOnly === true ? 'name_amount_mismatch' : 'mismatch',
+      reasons: [{ field: 'status', code: 'provider_failed', message: 'Verification service did not confirm a successful receipt lookup.' }],
+      extracted: null,
+    };
+  }
+  const normalized = providerReceipt(result, intent.provider);
+  const d = normalized || providerData(result);
+  if (!d) {
+    return {
+      matched: false,
+      code: policy.environment === 'development' && policy.nameAmountOnly === true ? 'name_amount_mismatch' : 'mismatch',
+      reasons: [{ field: 'status', code: 'provider_failed', message: 'Receipt payload was empty or marked unsuccessful.' }],
+      extracted: null,
+    };
+  }
+  const rawEnvelope = providerData(result) || d;
+  const rawOriginalDate = rawEnvelope.transactionDate ?? rawEnvelope.paymentDate ?? rawEnvelope.paidAt ?? rawEnvelope.date ?? rawEnvelope.timestamp ?? rawEnvelope.dateTime;
+  const rawStatus = d.status ?? d.transactionStatus;
+  const status = String(rawStatus ?? '').trim().toLowerCase();
   const ref = d.transactionReference ?? d.reference ?? d.receiptNumber ?? d.receiptNo ?? d.transactionId;
-  const amount = intent.provider === 'telebirr' ? (d.settledAmount ?? d.amount ?? d.transactionAmount) : (d.transactionAmount ?? d.amount ?? d.settledAmount);
+  const rawPrimaryAmount = intent.provider === 'telebirr'
+    ? (d.settledAmount ?? d.transferredAmount ?? d.netAmount ?? d.amount ?? d.transactionAmount)
+    : (d.transferredAmount ?? d.netAmount ?? d.transactionAmount ?? d.amount ?? d.settledAmount);
+  const expectedCents = cents(intent.amount);
+  const primaryCents = parseMoneyCents(rawPrimaryAmount);
+  const feeCents = extractFeeCents(d);
+  const totalPaidCents = parseMoneyCents(d.totalPaidAmount ?? d.totalAmount);
+  const netCents = primaryCents === null
+    ? null
+    : (expectedCents !== null && primaryCents === expectedCents)
+      ? primaryCents
+      : (feeCents > 0n && primaryCents > feeCents)
+        ? primaryCents - feeCents
+        : primaryCents;
   const currency = d.currency ?? d.currencyCode;
+  const effectiveCurrency = String(currency || '').trim().toUpperCase();
   const recipient = d.receiverAccount ?? d.receiverAccountNumber ?? d.creditedPartyAccount ?? d.creditedPartyAccountNo ?? d.beneficiaryAccount ?? d.receiverPhone;
   const receiver = d.receiverName ?? d.creditedPartyName ?? d.beneficiaryName ?? d.receiver;
-  const date = d.transactionDate ?? d.paymentDate ?? d.paidAt ?? d.date ?? d.timestamp ?? d.dateTime;
-  const at = new Date(date).getTime();
+  const dateValue = d.transactionDate ?? d.paymentDate ?? d.paidAt ?? d.date ?? d.timestamp ?? d.dateTime;
+  const at = dateValue != null ? new Date(dateValue).getTime() : NaN;
   const created = new Date(intent.created_at).getTime();
-  const nameAndAmountMatch=cents(amount)!==null && cents(amount)===cents(intent.amount)
-    && nameMatches(receiver,intent.terms?.recipient_name);
-  // Explicit local-development diagnostic mode only. Never accept a failed provider
-  // result or infer a payment from input alone.
-  if (policy.environment === 'development' && policy.nameAmountOnly === true) {
-    return nameAndAmountMatch && (!status || ['success','successful','completed','paid'].includes(status));
+  const expires = intent.expires_at ? new Date(intent.expires_at).getTime() : NaN;
+  const extracted = {
+    provider: intent.provider || null,
+    status: cleanField(rawStatus || (status || null), 40),
+    reference: cleanField(ref, 200),
+    amount: formatCents(netCents),
+    gross_amount: primaryCents !== null && primaryCents !== netCents ? formatCents(primaryCents) : null,
+    fee: feeCents > 0n ? formatCents(feeCents) : null,
+    total_paid: totalPaidCents !== null ? formatCents(totalPaidCents) : null,
+    currency: cleanField(effectiveCurrency || null, 16),
+    receiver: cleanField(receiver, 150),
+    receiver_account: cleanField(recipient, 80),
+    payer: cleanField(d.payer ?? d.payerName, 150),
+    payer_account: cleanField(d.payerAccount ?? d.payerPhone, 80),
+    transaction_date: Number.isFinite(at) ? new Date(at).toISOString() : cleanField(rawOriginalDate, 64),
+    reason: cleanField(d.reason ?? d.description, 200),
+  };
+
+  const paidStatuses = ['success', 'successful', 'completed', 'paid'];
+  const nameMatchesOk = nameMatches(receiver, intent.terms?.recipient_name);
+  const amountMatchesOk = expectedCents !== null && netCents !== null && netCents === expectedCents;
+  const nameAndAmountMode = policy.environment === 'development' && policy.nameAmountOnly === true;
+
+  if (nameAndAmountMode) {
+    if (status && !paidStatuses.includes(status)) {
+      reasons.push({ field: 'status', code: 'status_unpaid', message: `Payment is not completed (status: ${cleanField(status, 40)}).` });
+    }
+    if (!nameMatchesOk) {
+      reasons.push({
+        field: 'receiver',
+        code: 'name_mismatch',
+        expected: cleanField(intent.terms?.recipient_name, 150) || undefined,
+        actual: extracted.receiver || undefined,
+        message: `Receiver name mismatch: receipt showed "${extracted.receiver || 'missing'}" instead of "${cleanField(intent.terms?.recipient_name, 150) || 'configured holder'}".`,
+      });
+    }
+    if (!amountMatchesOk) {
+      reasons.push({
+        field: 'amount',
+        code: 'amount_mismatch',
+        expected: formatCents(expectedCents) || undefined,
+        actual: extracted.amount || undefined,
+        message: `Amount mismatch: receipt showed ${extracted.amount ? `${extracted.amount} ETB` : 'no amount'} (excluding fees) instead of ${formatCents(expectedCents)} ETB.`,
+      });
+    }
+    return { matched: reasons.length === 0, code: reasons.length === 0 ? 'matched' : 'name_amount_mismatch', reasons, extracted };
   }
-  const effectiveStatus = status;
-  const effectiveCurrency = String(currency || '').toUpperCase();
-  const maxAgeMs = policy.environment === 'development' ? 30 * 86400000 : 7 * 86400000;
-  return ['success', 'successful', 'completed', 'paid'].includes(effectiveStatus)
-    && referenceMatches(ref,reference,intent.provider,canonicalReference)
-    && nameAndAmountMatch
-    && effectiveCurrency === intent.currency
-    && (intent.provider === 'telebirr'
-      ? telebirrPhone(recipient) !== '' && telebirrPhone(recipient) === telebirrPhone(intent.recipient)
-      : accountsMatch(recipient, intent.recipient))
-    && Number.isFinite(at) && Number.isFinite(created) && at >= created - maxAgeMs && at <= Date.now() + 300000;
+
+  // Live & strict mode checks: paid status, reference, amount excluding bank fee,
+  // currency, receiver name, receiving account, and payment session timeframe.
+  const hasNativeBankPayload = ['cbe', 'abyssinia'].includes(intent.provider)
+    && parseMoneyCents(d.amount ?? d.transactionAmount) !== null
+    && [receiver, ref, rawOriginalDate].every(v => v != null && String(v).trim() !== '');
+  const resolvedStatus = status || (hasNativeBankPayload && result.success === true ? 'completed' : '');
+  const resolvedCurrency = effectiveCurrency || (hasNativeBankPayload ? 'ETB' : '');
+  if (!extracted.status && resolvedStatus) extracted.status = resolvedStatus;
+  if (!extracted.currency && resolvedCurrency) extracted.currency = resolvedCurrency;
+
+  if (!resolvedStatus) {
+    reasons.push({ field: 'status', code: 'status_missing', message: 'Payment status was missing from the provider receipt.' });
+  } else if (!paidStatuses.includes(resolvedStatus)) {
+    reasons.push({ field: 'status', code: 'status_unpaid', actual: resolvedStatus, message: `Payment is not marked paid/completed (provider status: "${resolvedStatus}").` });
+  }
+  if (!referenceMatches(ref, reference, intent.provider, canonicalReference)) {
+    reasons.push({
+      field: 'reference',
+      code: 'reference_mismatch',
+      expected: cleanField(reference, 200) || undefined,
+      actual: extracted.reference || undefined,
+      message: `Reference mismatch: receipt returned "${extracted.reference || 'missing'}" instead of "${cleanField(reference, 120)}".`,
+    });
+  }
+  if (!amountMatchesOk) {
+    reasons.push({
+      field: 'amount',
+      code: 'amount_mismatch',
+      expected: formatCents(expectedCents) || undefined,
+      actual: extracted.amount || undefined,
+      message: `Amount mismatch: receipt paid ${extracted.amount ? `${extracted.amount} ETB` : 'unreadable amount'}${feeCents > 0n ? ` (excluding ${formatCents(feeCents)} ETB bank fee)` : ''}, expected ${formatCents(expectedCents)} ETB.`,
+    });
+  }
+  if (resolvedCurrency !== String(intent.currency || 'ETB').toUpperCase()) {
+    reasons.push({
+      field: 'currency',
+      code: 'currency_mismatch',
+      expected: String(intent.currency || 'ETB').toUpperCase(),
+      actual: resolvedCurrency || undefined,
+      message: `Currency mismatch: receipt currency was "${resolvedCurrency || 'missing'}" instead of "${String(intent.currency || 'ETB').toUpperCase()}".`,
+    });
+  }
+  if (!nameMatchesOk) {
+    reasons.push({
+      field: 'receiver',
+      code: 'name_mismatch',
+      expected: cleanField(intent.terms?.recipient_name, 150) || undefined,
+      actual: extracted.receiver || undefined,
+      message: `Receiver name mismatch: receipt showed "${extracted.receiver || 'missing'}" instead of "${cleanField(intent.terms?.recipient_name, 150) || 'configured account holder'}".`,
+    });
+  }
+  const accountOk = intent.provider === 'telebirr'
+    ? telebirrPhone(recipient) !== '' && telebirrPhone(recipient) === telebirrPhone(intent.recipient)
+    : accountsMatch(recipient, intent.recipient);
+  if (!accountOk) {
+    reasons.push({
+      field: 'receiver_account',
+      code: recipient ? 'account_mismatch' : 'account_missing',
+      expected: cleanField(intent.recipient, 80) || undefined,
+      actual: extracted.receiver_account || undefined,
+      message: recipient
+        ? `Account mismatch: receipt paid to account "${extracted.receiver_account}" instead of "${cleanField(intent.recipient, 80)}".`
+        : `Account mismatch: receiving account was missing on the receipt (expected "${cleanField(intent.recipient, 80)}").`,
+    });
+  }
+  if (!Number.isFinite(at) || !Number.isFinite(created)) {
+    reasons.push({
+      field: 'date',
+      code: 'date_missing',
+      message: 'Payment date and time could not be verified from the receipt.',
+    });
+  } else {
+    const startMs = created - 60000;
+    const endMs = Number.isFinite(expires) ? Math.min(expires + 60000, Date.now() + 300000) : Date.now() + 300000;
+    if (isDateOnlyValue(rawOriginalDate)) {
+      const receiptDay = addisDate(at);
+      const startDay = addisDate(startMs);
+      const endDay = addisDate(endMs);
+      if (receiptDay < startDay || receiptDay > endDay) {
+        reasons.push({
+          field: 'date',
+          code: 'date_outside_window',
+          expected: startDay === endDay ? startDay : `${startDay} to ${endDay}`,
+          actual: receiptDay,
+          message: `Payment date mismatch: receipt date (${receiptDay}) is outside this payment session’s date (${startDay}).`,
+        });
+      }
+    } else if (at < startMs) {
+      reasons.push({
+        field: 'date',
+        code: 'date_outside_window',
+        expected: `${addisDateTime(created)} – ${addisDateTime(endMs)}`,
+        actual: addisDateTime(at),
+        message: `Payment time mismatch: receipt was paid at ${addisDateTime(at)}, before this payment session started at ${addisDateTime(created)}.`,
+      });
+    } else if (at > endMs) {
+      reasons.push({
+        field: 'date',
+        code: 'date_outside_window',
+        expected: `${addisDateTime(created)} – ${addisDateTime(endMs)}`,
+        actual: addisDateTime(at),
+        message: `Payment time mismatch: receipt time (${addisDateTime(at)}) is past this payment session’s timeframe (${addisDateTime(endMs)}).`,
+      });
+    }
+  }
+  return { matched: reasons.length === 0, code: reasons.length === 0 ? 'matched' : 'mismatch', reasons, extracted };
+}
+function matchesVerifiedPayment(result, intent, reference, policy = {}) {
+  return evaluateVerifiedPayment(result, intent, reference, policy).matched;
 }
 async function transaction(pool, work) {
   const c = await pool.connect();
@@ -275,7 +512,7 @@ function createPaymentService(pool, options = {}) {
     const id = crypto.randomUUID(), token = crypto.randomBytes(32).toString('base64url');
     const row = (await pool.query(`INSERT INTO subscription_payment_intents
       (id,secret_hash,email,terms,status,amount,currency,recipient,expires_at,provider)
-      VALUES($1,$2,$3,$4,'pending',$5,'ETB',$6,NOW()+INTERVAL '10 minutes',$7) RETURNING *`,
+      VALUES($1,$2,$3,$4,'pending',$5,'ETB',$6,NOW()+INTERVAL '3 minutes',$7) RETURNING *`,
     [id,secretHash(token),email,JSON.stringify(terms),price,destination.account_number,input.provider])).rows[0];
     return { ...safeIntent(row), token };
   }
@@ -373,7 +610,15 @@ function createPaymentService(pool, options = {}) {
     });
     if (row.status === 'verified' || row.status === 'consumed') return safeIntent(row);
     const check = await lookupVeritas({ ...input, reference }, { ...options, intent: row });
-    const verified = check.available && matchesVerifiedPayment(check.result, row, reference,matchingPolicy);
+    const evaluation = check.available
+      ? evaluateVerifiedPayment(check.result, row, reference, matchingPolicy)
+      : {
+          matched: false,
+          code: check.code,
+          reasons: [{ field: 'provider', code: check.code, message: check.reason || messageFor(check.code) }],
+          extracted: null,
+        };
+    const verified = check.available && evaluation.matched;
     const updated = await transaction(pool, async c => {
       // Lock in the same order as renewal and operator reconciliation.
       const daycare = row.daycare_id ? (await c.query('SELECT * FROM daycares WHERE id=$1 FOR UPDATE',[row.daycare_id])).rows[0] : null;
@@ -386,7 +631,16 @@ function createPaymentService(pool, options = {}) {
       await c.query('INSERT INTO subscription_payment_attempts(intent_id,provider,reference,outcome) VALUES($1,$2,$3,$4)',
         [id,input.provider,reference,verified?'matched':'needs_review']);
       const saved = (await c.query(`UPDATE subscription_payment_intents SET status=$2,verification=$3,version=version+1,updated_at=NOW() WHERE id=$1 RETURNING *`,
-        [id,verified?'verified':'verification_pending',JSON.stringify({source:'veritas',matching_mode:matchingMode, outcome:verified?'matched':'needs_review', code:verified?'matched':check.available?(matchingMode==='name_amount_test'?'name_amount_mismatch':'mismatch'):check.code, http_status:check.httpStatus, retryable:!!check.retryable})])).rows[0];
+        [id,verified?'verified':'verification_pending',JSON.stringify({
+          source:'veritas',
+          matching_mode:matchingMode,
+          outcome:verified?'matched':'needs_review',
+          code:verified?'matched':evaluation.code,
+          reasons:evaluation.reasons,
+          extracted:evaluation.extracted,
+          http_status:check.httpStatus,
+          retryable:!!check.retryable,
+        })])).rows[0];
       if (verified && daycare) {
         const actor = saved.created_by || (await c.query("SELECT id FROM users WHERE daycare_id=$1 AND role_id=1 AND status='active' ORDER BY id LIMIT 1",[daycare.id])).rows[0]?.id;
         try {
@@ -401,7 +655,7 @@ function createPaymentService(pool, options = {}) {
       return saved;
     });
     return { ...safeIntent(updated),scheduled_change:updated?.scheduled_change, ...(updated?.renewal_applied === undefined ? {} : {renewal_applied:updated.renewal_applied,subscription_ends_at:updated.subscription_ends_at}),
-      message: updated?.message || (updated?.status === 'verified' || updated?.status === 'consumed' ? 'Payment verified.' : messageFor(updated?.verification?.code)) };
+      message: updated?.message || (updated?.status === 'verified' || updated?.status === 'consumed' ? 'Payment verified.' : verificationMessage(updated?.verification)) };
   }
   async function list(query = {}) {
     const {limit,offset,search} = validate(Joi.object({
@@ -510,4 +764,4 @@ function createPaymentService(pool, options = {}) {
   }
   return { create, createRenewal, cancel, status, resumeRenewal, verify, list, review, recover, resolve, getSettings, updateSettings, publicSettings };
 }
-module.exports = { createPaymentService, verifySecret, secretHash, matchesVerifiedPayment, lookupVeritas, canonicalReference, telebirrPhone };
+module.exports = { createPaymentService, verifySecret, secretHash, evaluateVerifiedPayment, matchesVerifiedPayment, lookupVeritas, canonicalReference, telebirrPhone };

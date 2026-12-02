@@ -1,0 +1,84 @@
+.veritas-details-stack {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+  text-align: left;
+}
+
+.veritas-details-stack.is-compact {
+  margin: 0 0 18px;
+}
+
+.veritas-reasons-box {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.veritas-reasons-box strong {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.veritas-reasons-box ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.veritas-extracted-card {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #dcd8cc;
+  color: #10263b;
+  font-size: 0.9rem;
+}
+
+.veritas-extracted-card strong {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 0.92rem;
+  color: #10263b;
+}
+
+.veritas-extracted-card dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.veritas-extracted-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #ece8dc;
+  flex-wrap: wrap;
+}
+
+.veritas-extracted-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.veritas-extracted-row dt {
+  color: #637181;
+  font-weight: 600;
+}
+
+.veritas-extracted-row dd {
+  margin: 0;
+  font-weight: 700;
+  color: #10263b;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+

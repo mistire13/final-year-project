@@ -1268,6 +1268,17 @@ export const am: TranslationDictionary = {
     paymentPendingMsg: "ክፍያዎ እየታየ ነው። ቀድመው ከከፈሉ በድጋሚ አይክፈሉ።",
     alreadyConfirmedErr: "ይህ ክፍያ ቀድሞ ተረጋግጧል። እርዳታ ከፈለጉ ድጋፍ ሰጪውን ያነጋግሩ።",
     stillActiveErr: "ይህ የክፍያ ሂደት አሁንም ክፍት ነው። የደረሰኝ ቁጥሩን ማስተካከል ወይም ሁኔታውን ማደስ ይችላሉ።",
+    veritasReviewHeading: "ክፍያው ወደ እጅ ግምገማ የገባበት ምክንያት",
+    veritasExtractedHeading: "ከደረሰኝ የተወሰደ መረጃ (Veritas)",
+    veritasFieldReference: "የደረሰኝ ቁጥር",
+    veritasFieldStatus: "የባንክ ሁኔታ",
+    veritasFieldReceiver: "የተቀባይ ስም",
+    veritasFieldAccount: "የተቀባይ ሂሳብ",
+    veritasFieldAmount: "መጠን (ከክፍያ/ቻርጅ ውጭ)",
+    veritasFieldFee: "የባንክ አገልግሎት ክፍያ",
+    veritasFieldTotalPaid: "ጠቅላላ የተከፈለ",
+    veritasFieldPayer: "ከፋይ",
+    veritasFieldDate: "የግብይት ቀን እና ሰዓት",
   },
 
   receiptRef: {

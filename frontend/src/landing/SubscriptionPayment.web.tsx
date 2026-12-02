@@ -4,6 +4,7 @@ import ReceiptReference from '../portal/ReceiptReference.web';
 import { Cycle, PackageOffer, priceLabel } from '../portal/subscriptions';
 import { useLanguage } from '../context/LanguageContext';
 import { translateStatus } from '../i18n';
+import VeritasReceiptDetails, { PaymentVerificationInfo } from '../portal/VeritasReceiptDetails.web';
 import LottieVerified from './LottieVerified.web';
 
 export type PaymentSession = {
@@ -19,6 +20,7 @@ export type PaymentSession = {
   provider?: string;
   payment_reference?: string;
   server_time?: string;
+  verification?: PaymentVerificationInfo;
   message?: string;
 };
 
@@ -140,7 +142,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
     const computeSeconds = () => {
       const expiresMs = new Date(session.expires_at!).getTime();
       const nowMs = Date.now();
-      return Math.max(0, Math.floor((expiresMs - nowMs) / 1000));
+      return Math.max(0, Math.ceil((expiresMs - nowMs) / 1000));
     };
     setTimeLeft(computeSeconds());
     if (typeof setInterval !== 'undefined') {
@@ -300,7 +302,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   const timerMinutes = Math.floor((timeLeft ?? 0) / 60);
   const timerSeconds = (timeLeft ?? 0) % 60;
   const timerFormatted = `${String(timerMinutes).padStart(2, '0')}:${String(timerSeconds).padStart(2, '0')}`;
-  const isExpiringSoon = timeLeft !== null && timeLeft <= 120;
+  const isExpiringSoon = timeLeft !== null && timeLeft <= 60;
 
   if (restoreMissing) return <div className="journey">
     <div className="j-panel" role="alert"><h2>{co.sessionUnavailableTitle}</h2>
@@ -331,6 +333,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                 <span>{co.referenceLabel}</span> <code>{session.payment_reference}</code>
               </div>
             )}
+            <VeritasReceiptDetails verification={session?.verification} status={session?.status} compact />
             <button
               type="button"
               className="saas-btn saas-btn-primary celebration-cta"
@@ -474,6 +477,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
           <p role="status">
             {co.paymentStatusLabel} <strong>{translateStatus(session.status || 'pending', dict)}</strong>
           </p>
+          <VeritasReceiptDetails verification={session.verification} status={session.status} />
 
           {/* Soft Expiry Notice if timer reached zero */}
           {expired && !verified && session.status !== 'consumed' && (

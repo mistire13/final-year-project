@@ -1266,6 +1266,17 @@ export const en = {
     paymentPendingMsg: "Payment is pending review. If you already paid, do not pay again.",
     alreadyConfirmedErr: "This payment has already been confirmed. Keep this session and contact support if you need help.",
     stillActiveErr: "This payment session is still active. You can correct the reference or refresh its status.",
+    veritasReviewHeading: "Why this went to manual review",
+    veritasExtractedHeading: "Extracted receipt data (Veritas)",
+    veritasFieldReference: "Receipt reference",
+    veritasFieldStatus: "Provider status",
+    veritasFieldReceiver: "Receiver name",
+    veritasFieldAccount: "Receiver account",
+    veritasFieldAmount: "Amount (excluding fee)",
+    veritasFieldFee: "Bank fee",
+    veritasFieldTotalPaid: "Total debited",
+    veritasFieldPayer: "Payer",
+    veritasFieldDate: "Transaction date & time",
   },
 
   receiptRef: {

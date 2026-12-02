@@ -3,6 +3,7 @@ import { operatorApi, portalApi, apiError } from './api';
 import { Button, Card } from './ui.web';
 import { Cycle, PackageOffer, coreFeatures, coreFeaturesAm, dateLabel, offerPrice, plusFeatureLabels, plusFeatureLabelsAm, priceLabel } from './subscriptions';
 import ReceiptReference from './ReceiptReference.web';
+import VeritasReceiptDetails from './VeritasReceiptDetails.web';
 import { useLanguage } from '../context/LanguageContext';
 import { formatCurrencyETB, getActiveLocale, getDictionary, translateStatus } from '../i18n';
 import './journey.css';
@@ -584,6 +585,7 @@ function PaymentReview() {
         <p>{item.terms?.name || item.terms?.code} · {item.amount} {item.currency} · {item.provider || (isAm ? 'መንገድ አልተመረጠም' : 'No provider submitted')}</p>
         <p>{isAm ? 'መለያ፦' : 'Reference:'} {item.payment_reference || (isAm ? 'አልተሰጠም' : 'Not provided')} · {isAm ? 'ተቀባይ፦' : 'Pay to:'} {item.recipient || (isAm ? 'አልተዘጋጀም' : 'Not configured')}</p>
         <p>{isAm ? 'ተፈጥሯል' : 'Created'} {dateLabel(item.created_at, locale)}{item.application_id ? ` · ${isAm ? 'ማመልከቻ' : 'Application'} #${item.application_id} (${item.application_status ? translateStatus(item.application_status, dict) : (isAm ? 'ሁኔታው አይታወቅም' : 'status unavailable')})` : ` · ${isAm ? 'ገና ማመልከቻ የለም' : 'No application yet'}`}</p>
+        <VeritasReceiptDetails verification={item.verification} status={item.status} />
         {item.resolution && <p>{isAm ? 'ውሳኔ፦' : 'Resolution:'} {translateStatus(String(item.resolution.outcome), dict)} · {item.resolution.evidence_reference} · {item.resolution.reason}</p>}
         {selected !== item.id ? <div className="j-actions">
           {(item.status === 'verification_pending' || (item.status === 'pending' && !['telebirr', 'cbe', 'abyssinia'].includes(item.terms?.recipient_provider))) && <Button variant="secondary" onClick={() => open(item.id, 'review')}>{isAm ? 'ክፍያውን ገምግም' : 'Review payment'}</Button>}
