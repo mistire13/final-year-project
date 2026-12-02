@@ -790,6 +790,9 @@ export function Caregivers(ctx: PageContext) {
             title: dict.portal.pages.actionsCol,
             render: (r) => (
               <div className="p-row-actions">
+                <Button variant="quiet" onClick={() => open("caregiver-profile", r)}>
+                  {dict.overview.profileBtn}
+                </Button>
                 <Button variant="secondary small" onClick={() => open("assign-caregiver", r)}>
                   {dict.portal.pages.assignStudents}
                 </Button>
@@ -1556,9 +1559,15 @@ export function Monitoring(ctx: PageContext & { page: string }) {
                 title: dict.portal.pages.fingerprintCol,
                 render: (r) => {
                   const activeGuardian = data.users.some(u => u.id === r.user_id && u.status === "active");
+                  const profileBtn = (
+                    <Button variant="quiet small" onClick={() => open("parent-profile", { id: r.user_id })}>
+                      {dict.overview.profileBtn}
+                    </Button>
+                  );
                   if (r.enrolled) {
                     return (
                       <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        {profileBtn}
                         <Badge value={dict.portal.pages.enrolledFingerprintBadge} tone="green" />
                         <Button
                           variant="secondary small"
@@ -1574,14 +1583,14 @@ export function Monitoring(ctx: PageContext & { page: string }) {
                       </div>
                     );
                   }
-                  if (!r.pickup_authorized || !activeGuardian) return <span>{dict.portal.pages.requiresActiveGuardian}</span>;
-                  return <Button variant="secondary small" disabled={ctx.staff || ctx.preview}
+                  if (!r.pickup_authorized || !activeGuardian) return <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>{profileBtn}<span>{dict.portal.pages.requiresActiveGuardian}</span></div>;
+                  return <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>{profileBtn}<Button variant="secondary small" disabled={ctx.staff || ctx.preview}
                     onClick={() => open("enroll-biometric", {
                       id: r.id, guardian_link_id: r.id, child_id: r.child_id,
                       user_id: r.user_id, guardian_name: r.name, child_name: r.child_name,
                     })}>
                     {dict.portal.pages.enrollFingerprintBtn}
-                  </Button>;
+                  </Button></div>;
                 },
               },
             ]}
@@ -1948,6 +1957,22 @@ export function DaycareSettings(ctx: PageContext) {
         </div>
 
         <div className="p-detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+          <div>
+            <small>{isAm ? "የዴይኬር አርማ (ሎጎ)" : "Daycare Logo"}</small>
+            <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 12 }}>
+              {dc.logo_url ? (
+                <img
+                  src={dc.logo_url}
+                  alt={`${dc.name} logo`}
+                  style={{ width: 52, height: 52, borderRadius: 12, objectFit: "cover", border: "1px solid var(--line)", background: "#ffffff" }}
+                />
+              ) : (
+                <span style={{ fontSize: 13, color: "var(--muted)" }}>
+                  {isAm ? "እስካሁን አርማ አልተጫነም" : "No custom logo uploaded yet"}
+                </span>
+              )}
+            </div>
+          </div>
           <div>
             <small>{dict.portal.pages.legalNameLabel}</small>
             <p><strong>{dc.name}</strong></p>

@@ -326,6 +326,11 @@ const createInvoice = async (daycareId, data, actorId) => {
   ]);
 
   logger.info(`Child invoice created: ID ${insertRes.rows[0].id} for child ${child_id} (ETB ${numericAmount}) by ${actorId}`);
+  try {
+    const hub = require('../realtime/hub');
+    hub.publishResource(dcId, 'finances');
+    hub.publishResource(dcId, 'billing');
+  } catch {}
   return insertRes.rows[0];
 };
 
@@ -432,6 +437,13 @@ const generateMonthlyInvoices = async (daycareId, { billingPeriod, dueDate, defa
 
     await client.query('COMMIT');
     logger.info(`Monthly invoices generated for Daycare ${dcId}: ${generatedCount} generated, ${skippedCount} skipped, ETB ${totalBilled}`);
+    if (generatedCount > 0) {
+      try {
+        const hub = require('../realtime/hub');
+        hub.publishResource(dcId, 'finances');
+        hub.publishResource(dcId, 'billing');
+      } catch {}
+    }
 
     return {
       message: `Successfully generated ${generatedCount} invoices for period ${period}. (${skippedCount} already had invoices).`,

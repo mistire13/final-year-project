@@ -10,7 +10,7 @@ import React, {
 import { AppState, Platform } from "react-native";
 import { apiClient, tokenStorage, onSessionExpired } from "../api/client";
 import { User, AuthResponse, UserProfileMe } from "../types";
-import { setupNotifications, unregisterNotifications } from '../notifications/notificationService';
+import { requestNotificationPermissionsOnLaunch, setupNotifications, unregisterNotifications } from '../notifications/notificationService';
 import { DICTIONARIES, getActiveLocale, translateApiError } from "../i18n";
 import { hydrateLocaleIfUnset } from "./LanguageContext";
 
@@ -72,6 +72,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   const generation = useRef(0);
   const signingIn = useRef(false);
   const clearAuthNotice = () => setAuthNotice("");
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') {
+      void requestNotificationPermissionsOnLaunch();
+    }
+  }, []);
 
   useEffect(() => {
     if (!token || !user?.daycare_id || !user.id) return;

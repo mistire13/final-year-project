@@ -51,6 +51,7 @@ const getNotifications = async (user) => {
   let unnotifiedHealthCount = 0;
   let unpaidOrdersCount = 0;
   let unreadPickups = [];
+  let billingNotices = [];
 
   // 3. Role-specific items
   if (userRole === 'admin' || userRole === 'caregiver') {
@@ -98,6 +99,27 @@ const getNotifications = async (user) => {
       [userId, user.daycare_id]
     );
     unreadPickups = pickupRows.filter(item => !readPickupIds.includes(item.id));
+
+    const { rows: billRows } = await db.query(
+      `SELECT ci.id, ci.child_id, c.full_name AS child_name, ci.title,
+              ci.amount, ci.amount_paid, (ci.amount - ci.amount_paid)::numeric(10,2) AS balance_remaining,
+              ci.due_date::text AS due_date, ci.created_at,
+              (ci.due_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Addis_Ababa')::date) AS is_due_today,
+              (ci.due_date < (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Addis_Ababa')::date) AS is_overdue
+       FROM child_invoices ci
+       JOIN children c ON c.id = ci.child_id AND c.daycare_id = ci.daycare_id
+       WHERE ci.daycare_id = $2
+         AND ci.status <> 'cancelled'
+         AND ci.amount > ci.amount_paid
+         AND (ci.parent_id = $1 OR EXISTS (
+           SELECT 1 FROM guardian_links gl
+           WHERE gl.daycare_id = ci.daycare_id AND gl.child_id = ci.child_id AND gl.user_id = $1
+         ))
+       ORDER BY ci.due_date ASC, ci.id DESC
+       LIMIT 20`,
+      [userId, user.daycare_id]
+    );
+    billingNotices = billRows;
   }
 
   const totalBadges =
@@ -106,7 +128,8 @@ const getNotifications = async (user) => {
     unreadAnnouncementsCount +
     unnotifiedHealthCount +
     unpaidOrdersCount +
-    unreadPickups.length;
+    unreadPickups.length +
+    billingNotices.filter(b => b.is_due_today || b.is_overdue).length;
 
   return {
     total_badges: totalBadges,
@@ -117,6 +140,11 @@ const getNotifications = async (user) => {
     pickups: {
       count: unreadPickups.length,
       recent: unreadPickups.slice(0, 10),
+    },
+    billing: {
+      count: billingNotices.length,
+      due_count: billingNotices.filter(b => b.is_due_today || b.is_overdue).length,
+      recent: billingNotices,
     },
     alerts: {
       count: activeAlertsCount,

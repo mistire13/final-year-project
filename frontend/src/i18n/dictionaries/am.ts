@@ -605,7 +605,7 @@ export const am: TranslationDictionary = {
       severityCol: "ክብደት",
       parentInformedCol: "ለወላጅ ተነግሯል",
       recordCol: "መዝገብ",
-      biometricNotice: "የአሻራ ምዝገባ እና የዛሬ ማንነት ማረጋገጫ የተለያዩ ናቸው። የአሻራ መሳሪያ እስኪገናኝ ድረስ የተፈቀደላቸው ሰራተኞች በመታወቂያ ማረጋገጫ መጠቀም ይችላሉ።",
+      biometricNotice: "የአሻራ ምዝገባ እና የልጅ መውሰድ ማረጋገጫ በChrome ወይም Edge ላይ ከተገናኘ የUSB R307S የጣት አሻራ ስካነር እና ከተመዘገበ ፎቶ ማረጋገጫ ጋር ይሰራሉ። ስካነር ካልተገናኘ ወይም ካልተደገፈ የተፈቀደላቸው ሰራተኞች በመታወቂያ ማረጋገጫ መጠቀም ይችላሉ።",
       pickupContactsRequestsTitle: "ልጅ የሚወስዱ ሰዎች እና ጥያቄዎች",
       pickupContactsRequestsDesc: "አዲስ ሰዎችን ይገምግሙ እና ልጅ የመውሰድ ፈቃድ ያስተዳድሩ። የመተግበሪያ መግቢያ የተለየ ነው።",
       addPickupContactBtn: "ልጅ የሚወስድ ሰው ጨምር",
@@ -1279,6 +1279,12 @@ export const am: TranslationDictionary = {
     veritasFieldTotalPaid: "ጠቅላላ የተከፈለ",
     veritasFieldPayer: "ከፋይ",
     veritasFieldDate: "የግብይት ቀን እና ሰዓት",
+    cancelSessionBtn: "የክፍያ ሂደቱን ሰርዝ",
+    cancelSessionTitle: "ያልተከፈለ የክፍያ ሂደትን መሰረዝ ይፈልጋሉ?",
+    cancelSessionAck: "ለዚህ የክፍያ ሂደት ገንዘብ አላስተላለፍኩም፤ ሌላ የክፍያ መንገድ ለመምረጥ ወይም እንደገና ለመጀመር መሰረዝ እፈልጋለሁ።",
+    cancelSessionConfirm: "መሰረዙን አረጋግጥ",
+    cancelSessionKeep: "ሂደቱን አቆይ",
+    sessionCancelledMsg: "የክፍያ ሂደቱ ተሰርዟል። ዝግጁ ሲሆኑ የክፍያ መንገድ መምረጥ ይችላሉ።",
   },
 
   receiptRef: {

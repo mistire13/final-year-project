@@ -9,6 +9,7 @@ export function PaymentVerificationScreen({ navigation, route }: any) {
   const {dict, locale} = useLanguage();
   const [busy,setBusy]=useState(false);
   const [reference,setReference]=useState('');
+  const [paidOnline, setPaidOnline] = useState(false);
   const [error,setError]=useState(typeof route.params?.initialError === 'string' ? route.params.initialError : '');
   const capabilities=useRemoteResource('payment-capabilities',getPaymentCapabilities,{demo_enabled:false,online_enabled:false});
   const pay=async()=>{
@@ -22,10 +23,21 @@ export function PaymentVerificationScreen({ navigation, route }: any) {
   };
   const orderId=Number(route.params?.orderId);
   const initialProvider = route.params?.initialProvider;
-  return <Page title={dict.finances.payNow} subtitle={Number.isSafeInteger(orderId)&&orderId>0?`#${orderId}`:undefined} back>
+  return <Page title={dict.finances.payNow} subtitle={route.params?.orderRef || (Number.isSafeInteger(orderId)&&orderId>0?`#${orderId}`:undefined)} back>
     {Number.isSafeInteger(orderId)&&orderId>0
-      ? <ReceiptPaymentCard purpose="order" targetId={orderId} initialProvider={initialProvider}/>
+      ? <ReceiptPaymentCard purpose="order" targetId={orderId} initialProvider={initialProvider} onApplied={() => setPaidOnline(true)}/>
       : <Notice>{dict.store.myOrdersTitle}</Notice>}
+    {paidOnline && (
+      <Button
+        title={locale === 'am' ? 'የትዕዛዝ ማረጋገጫውን ይመልከቱ' : 'View Order Confirmation'}
+        onPress={() => navigation.replace('OrderConfirmation', {
+          orderRef: route.params?.orderRef || `#ORD-${orderId}`,
+          totalAmount: route.params?.totalAmount || 0,
+          paymentMethod: initialProvider || 'bank_transfer',
+          paymentVerified: true,
+        })}
+      />
+    )}
     {!capabilities.data.demo_enabled && !!error && <Notice tone="error">{error}</Notice>}
     {capabilities.data.demo_enabled&&<>
     <Card><Text size={23} weight="bold">{reference?dict.common.status.paid:dict.finances.payNow}</Text>

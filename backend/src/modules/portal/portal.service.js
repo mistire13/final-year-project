@@ -178,7 +178,7 @@ async function snapshot(date,days,user,staffOnly=false) {
   const users=await queryRows(client,(staffOnly && !isAdmin)?`SELECT u.id,u.name,u.email,u.status,r.name AS role${extraColsSql} FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=$1 OR u.id=ANY($2::int[])`:`SELECT u.id,u.name,u.email,u.status,r.name AS role,u.created_at${extraColsSql} FROM users u JOIN roles r ON r.id=u.role_id WHERE ($1::integer IS NULL OR u.daycare_id=$1) ORDER BY u.name`,(staffOnly && !isAdmin)?[actor.id,guardians.map(g=>g.user_id)]:[daycareId]);
   const guardianRequests=await queryRows(client,"SELECT * FROM pickup_guardians WHERE child_id=ANY($1::int[]) ORDER BY created_at DESC",[ids]);
   const verifications=await queryRows(client,"SELECT v.id,v.child_id,v.guardian_user_id,v.pickup_guardian_id,COALESCE(p.name,u.name) AS guardian_name,v.verified_by,v.result,v.method,v.verified_at,v.attendance_id FROM guardian_verification_events v LEFT JOIN pickup_guardians p ON p.id=v.pickup_guardian_id LEFT JOIN users u ON u.id=v.guardian_user_id WHERE v.child_id=ANY($1::int[]) AND (v.verified_at AT TIME ZONE 'Africa/Addis_Ababa')::date BETWEEN $2::date-($3::int-1) AND $2::date",[ids,date,days]);
-  const [daycare] = daycareId ? await queryRows(client, 'SELECT id, name, slug, contact_email, contact_phone, address, license_number, status, subscription_plan, subscription_status, subscription_started_at, subscription_ends_at, trial_ends_at, max_children, version, created_at FROM daycares WHERE id=$1', [daycareId]) : [null];
+  const [daycare] = daycareId ? await queryRows(client, "SELECT id, name, slug, contact_email, contact_phone, address, license_number, to_jsonb(daycares)->>'logo_url' AS logo_url, status, subscription_plan, subscription_status, subscription_started_at, subscription_ends_at, trial_ends_at, max_children, version, created_at FROM daycares WHERE id=$1", [daycareId]) : [null];
   const featureAccess=await getDaycareFeatures(client,daycareId);
   if(daycare){daycare.features=featureAccess.features;daycare.package_code=featureAccess.package_code;daycare.package_name=featureAccess.package_name;daycare.subscription_active=featureAccess.active;}
   if(daycare && isAdmin){
@@ -218,13 +218,21 @@ async function snapshot(date,days,user,staffOnly=false) {
 }
 
 async function updateSettings(body, user) {
+  const portraitSchema = require('../users/portrait.schema');
   return transaction(async client => {
     const actor = await activeActor(client, user, true);
     const dcId = actor.daycare_id;
     if (!dcId) throw failure('No daycare associated with your account.', 400);
 
     if (!Number.isSafeInteger(body.version) || body.version<1) throw failure("Reload center settings before saving.",422);
-    const { name, contact_email, contact_phone, address, license_number } = body;
+    const { name, contact_email, contact_phone, address, license_number, logo_url } = body;
+    let nextLogo;
+    const hasLogoUpdate = Object.prototype.hasOwnProperty.call(body, 'logo_url');
+    if (hasLogoUpdate) {
+      const checked = portraitSchema.validate(logo_url);
+      if (checked.error) throw failure('Center logo must be a valid JPEG, PNG, or WebP image (max 2 MB) or URL.', 422);
+      nextLogo = checked.value ? checked.value.trim() : null;
+    }
     const [updated] = await queryRows(
       client,
       `UPDATE daycares
@@ -233,14 +241,17 @@ async function updateSettings(body, user) {
            contact_phone = COALESCE($3, contact_phone),
            address = COALESCE($4, address),
            license_number = COALESCE($5, license_number),
+           logo_url = CASE WHEN $8::boolean THEN $9 ELSE logo_url END,
            updated_at = NOW()
        WHERE id = $6 AND version = $7
        RETURNING *`,
-      [name, contact_email, contact_phone, address, license_number, dcId, body.version]
+      [name ?? null, contact_email ?? null, contact_phone ?? null, address ?? null, license_number ?? null, dcId, body.version, hasLogoUpdate, nextLogo ?? null]
     );
 
     if (!updated) throw failure('Center settings changed. Reload before saving.',409);
-    await audit(client, actor, 'DAYCARE_SETTINGS_UPDATED', 'daycares', dcId, body, dcId);
+    const auditMeta = { ...body };
+    if (hasLogoUpdate) auditMeta.logo_url = nextLogo ? '[updated]' : null;
+    await audit(client, actor, 'DAYCARE_SETTINGS_UPDATED', 'daycares', dcId, auditMeta, dcId);
     return updated;
   });
 }

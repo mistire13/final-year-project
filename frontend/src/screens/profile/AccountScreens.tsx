@@ -293,7 +293,7 @@ export function OrdersScreen({ navigation }: any) {
 
           {selectedOrder.payment_status !== "paid" && selectedOrder.order_status!=='cancelled' && (
             <Button
-              title={dict.checkout.paymentMethodLabel}
+              title={locale === "am" ? "በመስመር ላይ ክፈል / ደረሰኝ አረጋግጥ" : "Pay / Verify Receipt Online"}
               variant="outline"
               onPress={() => {
                 const target = selectedOrder;
@@ -355,7 +355,7 @@ export function NotificationsScreen({ navigation }: any) {
   }, [load, navigation]);
   useRealtime(event => {
     if ((event.type === 'ready' && event.reconnected) || event.type === 'message.changed' || event.type === 'message.read' || event.type === 'pickup.recorded' ||
-      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'attendance'].includes(event.resource))) void load(true);
+      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'attendance', 'billing', 'finances'].includes(event.resource))) void load(true);
   });
   return (
     <Page title={dict.profile.notifications} back refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }}>
@@ -368,6 +368,42 @@ export function NotificationsScreen({ navigation }: any) {
         <ActivityIndicator />
       ) : (
         <>
+          {inbox.billing?.recent && inbox.billing.recent.length > 0 && (
+            <>
+              <Text size={18} weight="bold" style={{ marginBottom: 4 }}>
+                {isAm ? "የወርሃዊ ክፍያ እና የደረሰኝ ማሳሰቢያዎች" : "Care Fees & Due Payments"}
+              </Text>
+              {inbox.billing.recent.map((bill: any) => (
+                <Card
+                  key={`bill-${bill.id}`}
+                  style={{ marginTop: 12, borderColor: bill.is_due_today || bill.is_overdue ? "#F59E0B" : "#CBD5E1", borderWidth: 1 }}
+                  onPress={() => navigation.navigate("ChildCareFees")}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <Text weight="bold" size={15} style={{ flex: 1, color: "#10263D" }}>
+                      {bill.title}
+                    </Text>
+                    <View style={{ backgroundColor: bill.is_overdue ? "#B91C1C" : bill.is_due_today ? "#D97706" : "#0F766E", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
+                      <Text size={10} color="#fff" weight="bold">
+                        {bill.is_overdue ? (isAm ? "ጊዜው ያለፈ" : "OVERDUE") : bill.is_due_today ? (isAm ? "ዛሬ የሚከፈል" : "DUE TODAY") : (isAm ? "አዲስ ደረሰኝ" : "INVOICE")}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text size={13} color="#4B5563" style={{ marginVertical: 4 }}>
+                    {bill.child_name} · {Number(bill.balance_remaining).toLocaleString()} ETB · {dict.finances.dueDate}: {String(bill.due_date || "").slice(0, 10)}
+                  </Text>
+                  <Button
+                    title={isAm ? "አሁን ይክፈሉ / ደረሰኝ ያስገቡ" : "View & Pay Bill"}
+                    variant="outline"
+                    style={{ marginTop: 8 }}
+                    onPress={() => navigation.navigate("ChildCareFees")}
+                  />
+                </Card>
+              ))}
+              <View style={{ height: 20 }} />
+            </>
+          )}
+
           {inbox.pickups?.recent && inbox.pickups.recent.length > 0 && (
             <>
               <Text size={18} weight="bold" style={{ marginBottom: 4 }}>

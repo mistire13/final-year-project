@@ -4,6 +4,7 @@ import { Button, Card } from './ui.web';
 import { Cycle, PackageOffer, coreFeatures, coreFeaturesAm, dateLabel, offerPrice, plusFeatureLabels, plusFeatureLabelsAm, priceLabel } from './subscriptions';
 import ReceiptReference from './ReceiptReference.web';
 import VeritasReceiptDetails from './VeritasReceiptDetails.web';
+import { canCancelPaymentSession } from '../landing/paymentSession';
 import { useLanguage } from '../context/LanguageContext';
 import { formatCurrencyETB, getActiveLocale, getDictionary, translateStatus } from '../i18n';
 import './journey.css';
@@ -313,6 +314,8 @@ export function DaycareSubscription() {
   const [value, setValue] = useState<any>(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
   const [intent, setIntent] = useState<any>(null), [provider, setProvider] = useState('cbe'), [reference, setReference] = useState(''), [suffix, setSuffix] = useState('');
   const [restartAcknowledged, setRestartAcknowledged] = useState(false);
+  const [cancelIntentOpen, setCancelIntentOpen] = useState(false);
+  const [cancelIntentAck, setCancelIntentAck] = useState(false);
   const [bankAccounts, setBankAccounts] = useState<{ provider: 'telebirr' | 'cbe' | 'abyssinia'; institution: string }[]>([]);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -436,9 +439,27 @@ export function DaycareSubscription() {
   };
 
   const expiredIntent = !!intent?.expires_at && new Date(intent.expires_at).getTime() <= Date.now();
-  const mayRestart = !!intent && !['verified','consumed'].includes(intent.status) && (expiredIntent || ['rejected','resolved'].includes(intent.status));
+  const mayRestart = !!intent && !['verified','consumed'].includes(intent.status) && (expiredIntent || ['rejected','resolved','cancelled'].includes(intent.status));
+  const mayCancelIntent = canCancelPaymentSession(intent) && !expiredIntent && !mayRestart;
+  const cancelIntent = async () => {
+    if (!intent || !cancelIntentAck || busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await portalApi.cancelPaymentIntent(intent.id, intent.token);
+      try { if (value?.id) window.sessionStorage.removeItem(`ankelba_renewal_${value.id}`); } catch {}
+      setIntent(null);
+      setReference('');
+      setSuffix('');
+      setCancelIntentOpen(false);
+      setCancelIntentAck(false);
+      setNotice(dict.checkout.sessionCancelledMsg);
+      await load();
+    } catch (e) { setError(apiError(e)); }
+    finally { setBusy(false); }
+  };
   return <div className="journey"><Card title={dict.portal.subCard.title}><p>{dict.portal.subCard.subtitle}</p>{error && <p role="alert" className="j-error">{error}</p>}{notice && <p role="status">{notice}</p>}{value && <><Summary value={value} showPlanBreakdown/><label>{dict.portal.subCard.paymentMethod}<select value={provider} disabled={busy||!!intent} onChange={event=>setProvider(event.target.value)}><option value="">{dict.portal.subCard.chooseMethod}</option>{bankAccounts.map(bank=><option key={bank.provider} value={bank.provider}>{bank.institution}</option>)}</select></label>{!bankAccounts.length&&<p>{isAm ? 'እድሳት ከመጀመርዎ በፊት የመቀበያ ሂሳብ ያዘጋጁ።' : 'Configure a receiving account before starting a renewal.'}</p>}<Button onClick={create} disabled={busy || !!intent || ['paid','blocked'].includes(value.scheduled_change?.status) || !bankAccounts.some(bank=>bank.provider===provider)}>{value.scheduled_change ? dict.portal.subCard.payScheduled : dict.portal.subCard.startRenewal}</Button></>}</Card>
     {intent && <Card title={dict.portal.subCard.renewalTitle}><p>{isAm ? `${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} ወደ ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'የተዘጋጀው ሂሳብ'} ይክፈሉ። ${intent.terms?.recipient_provider==='cbe'?'ከዚያ የCBE ደረሰኝ ሊንክ ወይም FT ቁጥር ያስገቡ።':'ከዚያ የግብይት መለያ ቁጥርዎን ያስገቡ።'}` : `Pay ${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} to ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'the configured receiving account'}. ${intent.terms?.recipient_provider==='cbe'?'Then paste your CBE receipt link or enter your FT transaction reference.':'Then enter your transaction reference.'}`}</p><p role="status">{dict.portal.subCard.statusLabel}: {translateStatus(String(intent.status), dict)}</p>
+      <VeritasReceiptDetails verification={intent.verification} status={intent.status} />
       {['verified','consumed'].includes(intent.status) ? <Button disabled={busy} onClick={apply}>{intent.status === 'consumed' ? (isAm ? 'የተመዘገበውን እድሳት አድስ' : 'Refresh recorded renewal') : (isAm ? 'የተረጋገጠውን እድሳት ተግብር' : 'Apply verified renewal')}</Button> : mayRestart ? <div className="j-panel">
         <p>{isAm ? 'ይህ የክፍያ ሂደት ከአሁን በኋላ ለማረጋገጫ ክፍት አይደለም። ቀድመው ከከፈሉ በድጋሚ አይክፈሉ፤ ደረሰኝዎን ይዘው የድጋፍ ቡድኑን ያነጋግሩ።' : 'This payment session is no longer available for verification. If you already paid, do not pay again; contact the platform team with your reference.'}</p>
         <label><input type="checkbox" checked={restartAcknowledged} onChange={e => setRestartAcknowledged(e.target.checked)} /> {isAm ? 'እንደገና መጀመር ቀድሞ የተከፈለውን ክፍያ እንደማይመልስ ወይም እንደማያስተላልፍ ተረድቻለሁ።' : 'I understand that starting again does not refund or transfer a previous payment.'}</label>
@@ -449,7 +470,12 @@ export function DaycareSubscription() {
         <label>{intent.terms?.recipient_provider === 'telebirr' ? (isAm ? 'የቴሌብር የግብይት ቁጥር' : 'Telebirr transaction reference') : intent.terms?.recipient_provider === 'cbe' ? (isAm ? 'የCBE ደረሰኝ ሊንክ ወይም FT ቁጥር' : 'CBE receipt link or FT reference') : (isAm ? 'የግብይት መለያ ወይም የCBE ደረሰኝ ሊንክ' : 'Transaction reference or CBE receipt link')}<input required type="text" maxLength={intent.terms?.recipient_provider === 'cbe' ? 2048 : 150} value={reference} onChange={e => setReference(e.target.value)} placeholder={intent.terms?.recipient_provider === 'cbe' ? (isAm ? 'የደረሰኝ ሊንክ ይለጥፉ ወይም FT ቁጥር ያስገቡ' : 'Paste receipt link or enter FT reference') : (isAm ? 'የግብይት ቁጥር' : 'Transaction reference')} /></label>
         {intent.terms?.recipient_provider === 'abyssinia' && <><label>{isAm ? 'የሂሳብ መጨረሻ (5 አሃዞች)' : 'Account suffix (5 digits)'}<input inputMode="numeric" autoComplete="off" required pattern="[0-9]{5}" maxLength={5} value={suffix} onChange={event => setSuffix(event.target.value)} /></label><p>{isAm ? 'በደረሰኝዎ ላይ የሚፈለገውን ባለ 5 አሃዝ መጨረሻ ቁጥር ያስገቡ።' : 'Use the account suffix required by your receipt verification details.'}</p></>}
         <p>{isAm ? 'በደረሰኝዎ ላይ የሚታየውን ቁጥር ያስገቡ። ወዲያውኑ ሊረጋገጡ ያልቻሉ ክፍያዎች ለአስተዳዳሪ እይታ ይቆያሉ።' : 'Use the reference shown on your receipt. Payments that cannot be verified remain pending for operator review.'}</p>{busy && <p role="status">{dict.portal.subCard.checkingRef}</p>}{intent.message && <p role="status">{intent.message}</p>}
-        <div className="j-actions"><Button type="submit" disabled={busy}>{dict.portal.subCard.verifyPayment}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => void check(false)}>{dict.portal.subCard.refreshStatus}</Button></div>
+        <div className="j-actions"><Button type="submit" disabled={busy}>{dict.portal.subCard.verifyPayment}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => void check(false)}>{dict.portal.subCard.refreshStatus}</Button>{mayCancelIntent && !cancelIntentOpen && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setCancelIntentOpen(true); setCancelIntentAck(false); }}>{dict.checkout.cancelSessionBtn}</Button>}</div>
+        {mayCancelIntent && cancelIntentOpen && <div className="j-panel" role="region" aria-label={dict.checkout.cancelSessionTitle} style={{ marginTop: 12 }}>
+          <p style={{ marginTop: 0 }}><strong>{dict.checkout.cancelSessionTitle}</strong></p>
+          <label><input type="checkbox" checked={cancelIntentAck} disabled={busy} onChange={e => setCancelIntentAck(e.target.checked)} /> {dict.checkout.cancelSessionAck}</label>
+          <div className="j-actions"><Button type="button" disabled={busy || !cancelIntentAck} onClick={() => void cancelIntent()}>{dict.checkout.cancelSessionConfirm}</Button><Button type="button" variant="ghost" disabled={busy} onClick={() => { setCancelIntentOpen(false); setCancelIntentAck(false); }}>{dict.checkout.cancelSessionKeep}</Button></div>
+        </div>}
       </form>}</Card>}
     {value && (
       <Card title={dict.portal.dataSovereigntyTitle}>

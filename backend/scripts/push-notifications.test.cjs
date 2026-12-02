@@ -152,10 +152,230 @@ test('in-app pickup notifications appear for linked parents and clear on read_pi
       await prefs.save({ id: parent.id, daycare_id: daycare.id }, { read_pickup_id: checkoutEvent.id });
       const afterRead = await getNotifications({ id: parent.id, role: 'parent', daycare_id: daycare.id });
       assert.equal(afterRead.pickups.count, 0);
+
+      // Standard & Plus invoices trigger invoice push + due worker enqueues payment_due + billing messages use billing channel.
+      const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      const security = require('../src/modules/auth/legacy-security');
+      const parentAccount = await security.findAccount(pool, { id: parent.id });
+      await db('push_devices').insert({ daycare_id: daycare.id, user_id: parent.id, token: 'ExpoPushToken[billparent123]', active: true, session_kind: 'legacy', session_state: security.authState(parentAccount), session_expires_at: new Date(Date.now() + 3600000) });
+      const [inv] = await db('child_invoices').insert({
+        daycare_id: daycare.id, child_id: child.id, parent_id: parent.id, invoice_type: 'care_fee',
+        billing_period: todayIso.slice(0, 7), title: 'Monthly Fee Due Check', amount: '2500.00', amount_paid: '0.00',
+        due_date: todayIso, status: 'pending',
+      }).returning('*');
+      const queuedInvoice = await db('push_activity_deliveries').where({ daycare_id: daycare.id, event_type: 'invoice', event_id: inv.id });
+      assert.equal(queuedInvoice.length, 1);
+
+      const dueWorker = require('../src/modules/finances/due-worker').createDueBillingWorker({ pool, logger: { error: () => {} } });
+      const dueRes = await dueWorker.run();
+      assert.ok(dueRes.enqueued >= 1);
+      const queuedDue = await db('push_activity_deliveries').where({ daycare_id: daycare.id, event_type: 'payment_due', event_id: inv.id });
+      assert.equal(queuedDue.length, 1);
+
+      const billInbox = await getNotifications({ id: parent.id, role: 'parent', daycare_id: daycare.id });
+      assert.equal(billInbox.billing.count, 1);
+      assert.equal(billInbox.billing.due_count, 1);
+
+      const billingDelivered = [];
+      const pushWorker = require('../src/modules/notifications/push-worker').createPushWorker({
+        pool,
+        logger: { error: () => {} },
+        fetchImpl: async (_url, options) => { billingDelivered.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ data: { status: 'ok', id: 'bill-ticket' } }) }; },
+      });
+      await pushWorker.run();
+      assert.equal(billingDelivered.length, 2);
+      assert.deepEqual(billingDelivered.map(d => d.data.type).sort(), ['invoice', 'payment_due']);
+      assert.ok(billingDelivered.every(d => d.channelId === 'billing' && !d.body.includes('Hanna')));
     } finally {
       for (const k of modKeys) delete require.cache[k];
       if (prevDb) require.cache[dbKey] = prevDb;
       else delete require.cache[dbKey];
     }
+  });
+});
+
+test('075 delivers pushes across health, attendance absent, alerts, events, care receipts, orders, multi-day due reminders, and respects billing preferences and tenant RLS', async () => {
+  await withCurrentDatabase(async ({ db, pool }) => {
+    await db('roles').insert([{ id: 1, name: 'admin' }, { id: 2, name: 'caregiver' }, { id: 3, name: 'parent' }]).onConflict('id').ignore();
+    const [daycareA, daycareB] = await db('daycares').insert([
+      { name: 'Sunrise Kids Academy', slug: 'sunrise-kids', contact_email: 'a@example.invalid', status: 'active' },
+      { name: 'Other Daycare', slug: 'other-kids', contact_email: 'b@example.invalid', status: 'active' },
+    ]).returning('*');
+    const [adminA, caregiverA, parentA, otherParentA, parentB] = await db('users').insert([
+      { name: 'Admin A', email: 'admin-a@example.invalid', role_id: 1, daycare_id: daycareA.id, password_hash: 'synthetic', status: 'active' },
+      { name: 'Caregiver A', email: 'care-a@example.invalid', role_id: 2, daycare_id: daycareA.id, password_hash: 'synthetic', status: 'active' },
+      { name: 'Parent A', email: 'parent-a@example.invalid', role_id: 3, daycare_id: daycareA.id, password_hash: 'synthetic', status: 'active' },
+      { name: 'Other Parent A', email: 'other-a@example.invalid', role_id: 3, daycare_id: daycareA.id, password_hash: 'synthetic', status: 'active' },
+      { name: 'Parent B', email: 'parent-b@example.invalid', role_id: 3, daycare_id: daycareB.id, password_hash: 'synthetic', status: 'active' },
+    ]).returning('*');
+    const [childA] = await db('children').insert({
+      full_name: 'Dawit Bekele', dob: '2022-02-01', gender: 'male', enrollment_status: 'active', daycare_id: daycareA.id,
+    }).returning('*');
+    await db('guardian_links').insert({
+      child_id: childA.id, user_id: parentA.id, relationship: 'Father', pickup_authorized: true, created_by: adminA.id, daycare_id: daycareA.id,
+    });
+
+    const security = require('../src/modules/auth/legacy-security');
+    for (const u of [caregiverA, parentA, otherParentA, parentB]) {
+      const acct = await security.findAccount(pool, { id: u.id });
+      await db('push_devices').insert({
+        daycare_id: u.daycare_id,
+        user_id: u.id,
+        token: `ExpoPushToken[user${u.id}]`,
+        active: true,
+        session_kind: 'legacy',
+        session_state: security.authState(acct),
+        session_expires_at: new Date(Date.now() + 3600000),
+      });
+    }
+
+    // Run domain inserts as ankelba_tenant under RLS to ensure 075 triggers work cleanly under tenant role.
+    const client = await pool.connect();
+    let invA;
+    let ordA;
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL ROLE ankelba_tenant');
+      await client.query("SELECT set_config('app.daycare_id', $1, true), set_config('app.current_daycare_id', $1, true), set_config('app.current_role', 'admin', true)", [String(daycareA.id)]);
+      await client.query(
+        `INSERT INTO health_records (child_id, recorded_by, record_type, description, severity, daycare_id) VALUES ($1, $2, 'health', 'Mild fever checked', 'low', $3)`,
+        [childA.id, caregiverA.id, daycareA.id],
+      );
+      await client.query(
+        `INSERT INTO attendance (child_id, recorded_by, event_type, daycare_id) VALUES ($1, $2, 'absent', $3)`,
+        [childA.id, caregiverA.id, daycareA.id],
+      );
+      await client.query(
+        `INSERT INTO alerts (author_id, title, urgency, recipient_scope, daycare_id) VALUES ($1, 'Water maintenance', 'high', 'all', $2)`,
+        [adminA.id, daycareA.id],
+      );
+      await client.query(
+        `INSERT INTO events (created_by, title, event_date, event_type, cancelled, daycare_id) VALUES ($1, 'Art Showcase', CURRENT_DATE + 3, 'activity_day', false, $2)`,
+        [adminA.id, daycareA.id],
+      );
+      invA = (await client.query(
+        `INSERT INTO child_invoices (daycare_id, child_id, parent_id, invoice_type, billing_period, title, amount, amount_paid, due_date, status)
+         VALUES ($1, $2, $3, 'care_fee', '2026-12', 'December Tuition', 3000.00, 0.00, (timezone('Africa/Addis_Ababa', now()))::date, 'pending') RETURNING *`,
+        [daycareA.id, childA.id, parentA.id],
+      )).rows[0];
+      await client.query(
+        `INSERT INTO child_payments (daycare_id, invoice_id, amount_paid, payment_method, reference_code, receipt_number, recorded_by)
+         VALUES ($1, $2, 3000.00, 'telebirr_transfer', 'REF-CARE-01', 'REC-202612-0001', $3)`,
+        [daycareA.id, invA.id, adminA.id],
+      );
+      ordA = (await client.query(
+        `INSERT INTO orders (parent_id, total, order_status, payment_status, daycare_id)
+         VALUES ($1, 450.00, 'placed', 'pending', $2) RETURNING *`,
+        [parentA.id, daycareA.id],
+      )).rows[0];
+      await client.query(
+        `UPDATE orders SET order_status = 'ready_for_pickup', payment_status = 'paid' WHERE id = $1 AND daycare_id = $2`,
+        [ordA.id, daycareA.id],
+      );
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+
+    // Cross-daycare parent must never receive deliveries queued for daycareA.
+    const leakedB = await pool.query(
+      `SELECT 1 FROM push_activity_deliveries WHERE user_id = $1`,
+      [parentB.id],
+    );
+    assert.equal(leakedB.rows.length, 0);
+
+    // Due worker emits recurring daily reminders when calendar date advances in Africa/Addis_Ababa, without duplicating same day.
+    const day1 = new Date('2026-12-03T10:00:00+03:00');
+    const day2 = new Date('2026-12-04T10:00:00+03:00');
+    const dueWorkerDay1 = require('../src/modules/finances/due-worker').createDueBillingWorker({ pool, logger: { error: () => {} }, now: () => day1 });
+    await dueWorkerDay1.run();
+    await dueWorkerDay1.run(); // idempotent on same calendar day
+    const dueWorkerDay2 = require('../src/modules/finances/due-worker').createDueBillingWorker({ pool, logger: { error: () => {} }, now: () => day2 });
+    await dueWorkerDay2.run();
+
+    const dueRows = await pool.query(
+      `SELECT dedupe_key FROM push_activity_deliveries WHERE event_type = 'payment_due' AND event_id = $1 AND user_id = $2 ORDER BY dedupe_key`,
+      [invA.id, parentA.id],
+    );
+    assert.deepEqual(dueRows.rows.map(r => r.dedupe_key), [
+      `payment_due:${invA.id}:2026-12-03`,
+      `payment_due:${invA.id}:2026-12-04`,
+    ]);
+
+    // Deliver all queued pushes with EXPO_ACCESS_TOKEN set and inspect payloads & daycare branding title.
+    const prevExpoToken = process.env.EXPO_ACCESS_TOKEN;
+    process.env.EXPO_ACCESS_TOKEN = 'test-expo-token';
+    const sentPayloads = [];
+    const sentAuthHeaders = [];
+    try {
+      const pushWorker = require('../src/modules/notifications/push-worker').createPushWorker({
+        pool,
+        logger: { error: () => {} },
+        fetchImpl: async (_url, options) => {
+          sentAuthHeaders.push(options.headers.Authorization || null);
+          sentPayloads.push(JSON.parse(options.body));
+          return { ok: true, json: async () => ({ data: { status: 'ok', id: 'ticket-ok' } }) };
+        },
+      });
+      await pushWorker.run();
+    } finally {
+      if (prevExpoToken === undefined) delete process.env.EXPO_ACCESS_TOKEN;
+      else process.env.EXPO_ACCESS_TOKEN = prevExpoToken;
+    }
+
+    assert.ok(sentAuthHeaders.every(h => h === 'Bearer test-expo-token'));
+    const parentAPayloads = sentPayloads.filter(p => p.to === `ExpoPushToken[user${parentA.id}]`);
+    const parentATypes = parentAPayloads.map(p => p.data.type);
+    for (const expectedType of ['health_record', 'absent', 'alert', 'event', 'invoice', 'care_receipt', 'order', 'payment_due']) {
+      assert.ok(parentATypes.includes(expectedType), `Expected parentA push for type ${expectedType}, got ${parentATypes.join(',')}`);
+    }
+    assert.equal(parentAPayloads.filter(p => p.data.type === 'order').length, 2);
+    assert.ok(parentAPayloads.every(p => p.title === 'Sunrise Kids Academy'));
+    assert.ok(parentAPayloads.every(p => !p.body.includes('Dawit') && !p.body.includes('fever')));
+
+    // Caregiver and unlinked parent received alert + event, NOT parent-private child/billing notifications.
+    const otherParentTypes = sentPayloads.filter(p => p.to === `ExpoPushToken[user${otherParentA.id}]`).map(p => p.data.type).sort();
+    assert.deepEqual(otherParentTypes, ['alert', 'event']);
+    const caregiverTypes = sentPayloads.filter(p => p.to === `ExpoPushToken[user${caregiverA.id}]`).map(p => p.data.type).sort();
+    assert.deepEqual(caregiverTypes, ['alert', 'event']);
+
+    // Billing opt-out mutes billing pushes while leaving activity pushes enabled, and provider errors persist last_error.
+    await pool.query(
+      `UPDATE users SET ui_preferences = '{"notifications":{"activity":true,"billing":false}}'::jsonb WHERE id = $1`,
+      [parentA.id],
+    );
+    const [invMuted] = await db('child_invoices').insert({
+      daycare_id: daycareA.id, child_id: childA.id, parent_id: parentA.id, invoice_type: 'care_fee',
+      billing_period: '2027-01', title: 'January Tuition', amount: 3000.00, amount_paid: 0.00,
+      due_date: '2027-01-05', status: 'pending',
+    }).returning('*');
+    const [reportA] = await db('daily_reports').insert({
+      child_id: childA.id, caregiver_id: caregiverA.id, report_date: '2026-12-03', daycare_id: daycareA.id,
+    }).returning('*');
+
+    const mutedRunPayloads = [];
+    const failingWorker = require('../src/modules/notifications/push-worker').createPushWorker({
+      pool,
+      logger: { error: () => {} },
+      fetchImpl: async (_url, options) => {
+        mutedRunPayloads.push(JSON.parse(options.body));
+        return {
+          ok: true,
+          json: async () => ({ data: { status: 'error', message: 'Invalid credentials', details: { error: 'InvalidCredentials' } } }),
+        };
+      },
+    });
+    await failingWorker.run();
+
+    assert.equal(mutedRunPayloads.length, 1);
+    assert.equal(mutedRunPayloads[0].data.type, 'report');
+    const mutedInvDelivery = await db('push_activity_deliveries').where({ event_type: 'invoice', event_id: invMuted.id }).first();
+    assert.equal(mutedInvDelivery.status, 'cancelled');
+    const erroredReportDelivery = await db('push_activity_deliveries').where({ event_type: 'report', event_id: reportA.id }).first();
+    assert.equal(erroredReportDelivery.status, 'failed');
+    assert.ok(String(erroredReportDelivery.last_error).includes('InvalidCredentials'));
   });
 });

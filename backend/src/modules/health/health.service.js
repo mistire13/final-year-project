@@ -65,6 +65,7 @@ const createRecord = async (body, user) => {
     null,
     child.daycare_id
   );
+  try { require('../realtime/hub').publishResource(child.daycare_id, 'health'); } catch {}
 
   return {
     ...rows[0],

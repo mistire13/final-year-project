@@ -37,7 +37,7 @@ function validateNewPassword(value) {
 async function publicProfile(user) {
   const result = {
     id: user.id, name: user.name, email: user.email, phone: user.phone || null, role: user.role, status: user.status,
-    daycare_id: user.daycare_id, daycare_name: user.daycare_name, daycare_status: user.daycare_status,
+    daycare_id: user.daycare_id, daycare_name: user.daycare_name, daycare_logo_url: user.daycare_logo_url || null, daycare_status: user.daycare_status,
     subscription_plan: user.subscription_plan, trial_ends_at: user.trial_ends_at,
     profile_complete: user.profile_complete, photo_url: user.photo_url || null,
     preferred_language: normalizeLanguage(user.preferred_language),

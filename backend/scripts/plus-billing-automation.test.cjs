@@ -119,5 +119,15 @@ test('Plus billing previews, concurrent invoice runs, reminders, opt-in, retries
     assert.deepEqual((await db('child_invoices').where({daycare_id:center.id,billing_period:'2026-11'}).orderBy('child_id')).map(row=>row.amount),['900.00','1800.00']);
     const retryAudit=await db('audit_logs').where({daycare_id:center.id,action:'BILLING_AUTOMATION_UPDATED'}).orderBy('id','desc').first();
     assert.deepEqual(retryAudit.metadata.retried_run_ids,[String(exhausted.id)]);
+    // Verify exact due-date reminders fire with push_event_type='billing'.
+    await db('users').where({id:parent.id}).update({ui_preferences:JSON.stringify({notifications:{messages:true,billing_email:false}})});
+    const dueQueued=await service.enqueue(center.id);
+    assert.equal(dueQueued,2);
+    const dueReminders=await db('billing_automation_reminders').where({daycare_id:center.id,kind:'due'});
+    assert.equal(dueReminders.length,2);
+    assert.equal(await worker.deliver(center.id),2);
+    const billingMsgs=await db('messages').where({daycare_id:center.id,recipient_id:parent.id,push_event_type:'billing'});
+    assert.equal(billingMsgs.length,4);
+    assert.equal(billingMsgs.filter(m=>m.body.includes('2026-12')).length,2);
   });
 });

@@ -67,8 +67,17 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
         <Text size={22} weight="bold" style={{ marginTop: 6, color: "#10263D" }}>
           {orderRef}
         </Text>
-        <Text size={12} color="#2B8A3E" weight="medium" style={{ marginTop: 6 }}>
-          ● {dict.common.status.pending}
+        <Text
+          size={12}
+          color={route.params?.paymentVerified || totalAmount === 0 ? "#2B8A3E" : "#B45309"}
+          weight="medium"
+          style={{ marginTop: 6 }}
+        >
+          ● {route.params?.paymentVerified
+            ? dict.common.status.paid
+            : route.params?.reviewPending
+              ? (isAm ? "ማረጋገጫ በመጠባበቅ ላይ" : "Pending review")
+              : dict.common.status.pending}
         </Text>
       </Card>
 

@@ -1,5 +1,5 @@
-import React, { useState, useCallback } from "react";
-import { View, Switch, Linking } from "react-native";
+import React, { useState, useCallback, useEffect } from "react";
+import { View, Switch, Linking, Platform } from "react-native";
 import { PencilSimple } from "phosphor-react-native/src/icons/PencilSimple";
 import { UsersThree } from "phosphor-react-native/src/icons/UsersThree";
 import { Receipt } from "phosphor-react-native/src/icons/Receipt";
@@ -31,14 +31,55 @@ import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { getWebPortalUrl } from "../../utils/host";
+import {
+  getNotificationStatus,
+  requestNotificationPermissionsOnLaunch,
+  setupNotifications,
+  NotificationStatus,
+} from "../../notifications/notificationService";
 
 export function ProfileScreen({ navigation }: any) {
   const { user, logout, refreshUser } = useAuth();
   const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const { preferences, preferencesSaving, togglePreference, persistenceError } = useDesign();
   const { selectedChild } = useChild();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState("");
+  const [pushStatus, setPushStatus] = useState<NotificationStatus | null>(null);
+  const [enablingPush, setEnablingPush] = useState(false);
+
+  const loadPushStatus = useCallback(async () => {
+    if (Platform.OS === "web") return;
+    const st = await getNotificationStatus();
+    setPushStatus(st);
+  }, []);
+
+  useEffect(() => {
+    void loadPushStatus();
+    const unsub = navigation.addListener?.("focus", () => {
+      void loadPushStatus();
+    });
+    return () => {
+      if (typeof unsub === "function") unsub();
+    };
+  }, [navigation, loadPushStatus]);
+
+  const handleEnablePush = async () => {
+    if (enablingPush) return;
+    setEnablingPush(true);
+    try {
+      const granted = await requestNotificationPermissionsOnLaunch();
+      if (granted && user?.id) {
+        await setupNotifications(true, `${user.id}:${user.daycare_id ?? ""}`);
+      } else if (!granted && pushStatus && !pushStatus.canAskAgain) {
+        await Linking.openSettings();
+      }
+      await loadPushStatus();
+    } finally {
+      setEnablingPush(false);
+    }
+  };
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -140,16 +181,17 @@ export function ProfileScreen({ navigation }: any) {
           { key: "activity", name: dict.home.dailyReport, Icon: Smiley },
           { key: "messages", name: dict.tabs.Messages, Icon: ChatCircle },
           { key: "announcements", name: dict.messages.announcementsTab, Icon: SpeakerHigh },
+          { key: "billing", name: dict.finances.title, Icon: CreditCard },
         ].map((item, i) => (
           <MenuRow
             key={item.key}
             title={item.name}
             icon={item.Icon}
-            last={i === 2}
+            last={i === 3}
           >
             <Switch
               accessibilityLabel={item.name}
-              value={preferences[item.key]}
+              value={item.key === "billing" ? (preferences.billing ?? preferences.messages) : preferences[item.key]}
               disabled={preferencesSaving}
               onValueChange={() => togglePreference(item.key)}
               trackColor={{ false: "#E3E2E5", true: "#061224" }}
@@ -158,6 +200,39 @@ export function ProfileScreen({ navigation }: any) {
           </MenuRow>
         ))}
       </Card>
+      {Platform.OS !== "web" && pushStatus && (!pushStatus.granted || !pushStatus.remoteRegistered) && (
+        <Card style={{ marginTop: 10 }}>
+          <Text size={14} weight="semibold">
+            {!pushStatus.granted
+              ? (isAm ? "የስልክ ማሳወቂያዎች ታግደዋል" : "Device notifications are disabled")
+              : (isAm ? "የጀርባ የግፊት ማሳወቂያ መመዝገብ አልተቻለም" : "Background push registration incomplete")}
+          </Text>
+          <Text size={12} color="#5A6679" style={{ marginTop: 4, lineHeight: 18 }}>
+            {!pushStatus.granted
+              ? (isAm
+                  ? "ሪፖርቶች፣ መልዕክቶች እና የክፍያ ማሳሰቢያዎች በስልክዎ ላይ እንዲደርሱ የማሳወቂያ ፍቃድ ይስጡ።"
+                  : "Allow notifications so reports, chat messages, and payment alerts reach your phone.")
+              : (pushStatus.lastError || (isAm
+                  ? "የFirebase ወይም የEAS ውቅር በዚህ መተግበሪያ ውስጥ ገና አልተጠናቀቀም።"
+                  : "Push token could not register with Expo/FCM in this build."))}
+          </Text>
+          {!pushStatus.granted ? (
+            <Button
+              title={
+                enablingPush
+                  ? dict.common.loading
+                  : pushStatus.canAskAgain
+                    ? (isAm ? "ማሳወቂያዎችን ፍቀድ" : "Allow Notifications")
+                    : (isAm ? "የስልክ ቅንብሮችን ክፈት" : "Open Device Settings")
+              }
+              variant="secondary"
+              disabled={enablingPush}
+              onPress={() => void handleEnablePush()}
+              style={{ marginTop: 12, minHeight: 42, paddingVertical: 8 }}
+            />
+          ) : null}
+        </Card>
+      )}
       <Text
         size={13}
         color="#747B87"

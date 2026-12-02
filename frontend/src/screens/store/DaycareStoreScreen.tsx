@@ -7,6 +7,7 @@ import { MagnifyingGlass } from "phosphor-react-native/src/icons/MagnifyingGlass
 import { Plus } from "phosphor-react-native/src/icons/Plus";
 import { ArrowLeft } from "phosphor-react-native/src/icons/ArrowLeft";
 import { Receipt } from "phosphor-react-native/src/icons/Receipt";
+import { Package } from "phosphor-react-native/src/icons/Package";
 import {
   Page,
   Text,
@@ -20,7 +21,6 @@ import {
 } from "../../components/design/System";
 import { useChild } from "../../context/ChildContext";
 import { useAuth } from "../../context/AuthContext";
-import { artwork } from "../../theme/assets";
 import { getStoreProducts, StoreProduct } from "../../api/parentApi";
 import { getWebPortalUrl } from "../../utils/host";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
@@ -49,14 +49,6 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
     (p) =>
       p.name.toLowerCase().includes(search.trim().toLowerCase())
   );
-
-  const getProductArtwork = (name: string) => {
-    const lower = name.toLowerCase();
-    if (lower.includes("pencil") || lower.includes("art")) return artwork.pencils;
-    if (lower.includes("book") || lower.includes("exercise")) return artwork.book;
-    if (lower.includes("napkin") || lower.includes("hygiene")) return artwork.napkins;
-    return artwork.uniform;
-  };
 
   return (
     <Page
@@ -239,12 +231,26 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
                 key={p.id}
                 style={{ width: singleColumn ? "100%" : "48%", padding: 0, overflow: "hidden", marginBottom: 14 }}
               >
-                <View style={{ width: "100%", aspectRatio: 1 }}>
-                  <Image
-                    source={p.image_url ? { uri: p.image_url } : getProductArtwork(p.name)}
-                    style={{ width: "100%", height: "100%" }}
-                    resizeMode="cover"
-                  />
+                <View style={{ width: "100%", aspectRatio: 1, backgroundColor: "#F5F2E8" }}>
+                  {p.image_url ? (
+                    <Image
+                      source={{ uri: p.image_url }}
+                      style={{ width: "100%", height: "100%" }}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: "#F5F2E8",
+                      }}
+                    >
+                      <Package size={40} color="#8D95A2" />
+                    </View>
+                  )}
                   <View style={{ position: "absolute", top: 10, left: 8 }}>
                     <Badge
                       title={
@@ -284,6 +290,7 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
                           price: priceNum,
                           stock_quantity: stock,
                           in_stock: !isOutOfStock,
+                          image_url: p.image_url || undefined,
                         })
                       }
                       style={{

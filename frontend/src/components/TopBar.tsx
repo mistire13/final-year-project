@@ -35,13 +35,31 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <View style={styles.container}>
       {/* Brand Logo & Name */}
-      <View style={styles.brandContainer}>
-        <View style={styles.logoBadge}>
-          <Sparkle size={18} color={colors.accentGold} weight="fill" />
-        </View>
-        <View>
-          <Text style={[styles.brandTitle, { fontFamily: getFontFamily('bold', locale) }]}>{dict.common.appName}</Text>
-          <Text style={[styles.brandSubtitle, { fontFamily: getFontFamily('semibold', locale), letterSpacing: locale === 'am' ? 0 : 0.8 }]}>{dict.portal.brandSubtitle}</Text>
+      <View style={[styles.brandContainer, { flex: 1, minWidth: 0, marginRight: 8 }]}>
+        {user?.daycare_logo_url ? (
+          <Image
+            source={{ uri: user.daycare_logo_url }}
+            style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.bgMuted, borderWidth: 1, borderColor: colors.borderCard }}
+            resizeMode="cover"
+          />
+        ) : (
+          <View style={styles.logoBadge}>
+            {user?.daycare_name ? (
+              <Text style={{ color: colors.textWhite, fontSize: 13, fontFamily: getFontFamily('bold', locale) }}>
+                {getInitials(user.daycare_name)}
+              </Text>
+            ) : (
+              <Sparkle size={18} color={colors.accentGold} weight="fill" />
+            )}
+          </View>
+        )}
+        <View style={{ flexShrink: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={[styles.brandTitle, { fontFamily: getFontFamily('bold', locale) }]}>
+            {user?.daycare_name || dict.common.appName}
+          </Text>
+          <Text numberOfLines={1} style={[styles.brandSubtitle, { fontFamily: getFontFamily('semibold', locale), letterSpacing: locale === 'am' ? 0 : 0.8 }]}>
+            {dict.portal.brandSubtitle}
+          </Text>
         </View>
       </View>
 

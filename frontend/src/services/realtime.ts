@@ -5,7 +5,7 @@ import { notifyIncomingMessage, notifyChildActivity } from '../notifications/not
 export type RealtimeEvent =
   | { type: 'ready'; reconnected?: boolean }
   | { type: 'disconnected' }
-  | { type: 'message.changed' | 'message.read'; messageId: number; senderId: number; recipientId: number; notificationKind?: 'health' }
+  | { type: 'message.changed' | 'message.read'; messageId: number; senderId: number; recipientId: number; notificationKind?: 'health' | 'billing' }
   | { type: 'pickup.recorded'; eventId: number; childId: number }
   | { type: 'resource.changed'; resource: string }
   | { type: 'typing'; userId: number; active: boolean };
@@ -73,7 +73,7 @@ function connect(token: string, connection: Connection) {
           data.senderId !== connection.userId && !connection.notifiedMessages.has(data.messageId)) {
           connection.notifiedMessages.add(data.messageId);
           if (connection.notifiedMessages.size > 200) connection.notifiedMessages.delete(connection.notifiedMessages.values().next().value!);
-          void notifyIncomingMessage(data.notificationKind === 'health' ? 'health' : 'message').catch(() => {});
+          void notifyIncomingMessage(data.notificationKind === 'health' ? 'health' : data.notificationKind === 'billing' ? 'billing' : 'message').catch(() => {});
         }
         publish(connection, data);
       } else if (connection.ready && data.type === 'pickup.recorded' &&
@@ -83,6 +83,13 @@ function connect(token: string, connection: Connection) {
         }
         publish(connection, { type: 'pickup.recorded', eventId: data.eventId, childId: data.childId });
       } else if (connection.ready && data.type === 'resource.changed' && typeof data.resource === 'string') {
+        if (Platform.OS !== 'web') {
+          if (data.resource === 'reports') void notifyChildActivity('report').catch(() => {});
+          else if (data.resource === 'health') void notifyChildActivity('health').catch(() => {});
+          else if (data.resource === 'alerts') void notifyChildActivity('alert').catch(() => {});
+          else if (data.resource === 'events') void notifyChildActivity('event').catch(() => {});
+          else if (data.resource === 'store') void notifyChildActivity('order').catch(() => {});
+        }
         publish(connection, { type: 'resource.changed', resource: data.resource });
       } else if (connection.ready && data.type === 'typing' && Number.isSafeInteger(data.userId) && typeof data.active === 'boolean') {
         publish(connection, data);

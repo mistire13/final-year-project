@@ -29,8 +29,8 @@ export function installWakeupRetry(
   client: AxiosInstance,
   options: WakeupRetryOptions = {},
 ): number {
-  const maxRetries = options.maxRetries ?? 5;
-  const baseDelayMs = options.baseDelayMs ?? 1500;
+  const maxRetries = options.maxRetries ?? 2;
+  const baseDelayMs = options.baseDelayMs ?? 800;
 
   return client.interceptors.response.use(
     (response) => response,

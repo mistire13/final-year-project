@@ -45,7 +45,8 @@ import { AttendanceHistoryScreen } from "../screens/attendance/AttendanceHistory
 import { PaymentVerificationScreen } from "../screens/store/PaymentVerificationScreen";
 import { ReportsHistoryScreen } from "../screens/reports/ReportsHistoryScreen";
 import { ParentBillsScreen } from "../screens/finances/ParentBillsScreen";
-import { subscribeNotificationResponses } from '../notifications/notificationService';
+import { subscribeNotificationResponses, syncBillingNotifications } from '../notifications/notificationService';
+import { subscribeRealtime } from '../services/realtime';
 
 export type RootStackParamList = {
   HelpSupport: undefined;
@@ -94,17 +95,35 @@ export function RootNavigator() {
   const routeNotification=(data:Record<string,unknown>)=>{
     if(!navigationRef.isReady()){pendingNotification.current=data;return;}
     const id=Number(data.eventId);const childId=Number(data.childId);
+    const validChild=Number.isSafeInteger(childId)&&childId>0?childId:undefined;
     if(data.type==='announcement' && Number.isSafeInteger(id) && id>0) navigationRef.navigate('AnnouncementDetail',{announcementId:id});
-    else if(data.type==='report' && user?.role==='parent' && Number.isSafeInteger(id) && id>0) navigationRef.navigate('FullDailyReport',{reportId:id,childId:Number.isSafeInteger(childId)&&childId>0?childId:undefined});
-    else if((data.type==='checkin'||data.type==='pickup') && user?.role==='parent') navigationRef.navigate('AttendanceHistory',{childId:Number.isSafeInteger(childId)&&childId>0?childId:undefined});
+    else if(data.type==='alert') navigationRef.navigate('Notifications');
+    else if(data.type==='event' && Number.isSafeInteger(id) && id>0) navigationRef.navigate('EventDetail',{eventId:id});
+    else if(data.type==='event') navigationRef.navigate('CalendarPage');
+    else if(data.type==='report' && user?.role==='parent' && Number.isSafeInteger(id) && id>0) navigationRef.navigate('FullDailyReport',{reportId:id,childId:validChild});
+    else if(data.type==='report' && user?.role==='parent') navigationRef.navigate('MainTabs',{screen:'Reports'});
+    else if((data.type==='health'||data.type==='health_record') && user?.role==='parent') navigationRef.navigate('HealthNotices',{childId:validChild});
+    else if((data.type==='checkin'||data.type==='pickup'||data.type==='absent') && user?.role==='parent') navigationRef.navigate('AttendanceHistory',{childId:validChild});
+    else if((data.type==='billing'||data.type==='invoice'||data.type==='payment_due'||data.type==='payment_requested'||data.type==='care_receipt') && user?.role==='parent') navigationRef.navigate('ChildCareFees');
+    else if(data.type==='order' && user?.role==='parent') navigationRef.navigate('Orders');
     else if(data.type==='message') navigationRef.navigate('MainTabs',{screen:'Messages'});
   };
   const notificationHandler=useRef(routeNotification);notificationHandler.current=routeNotification;
   useEffect(()=>{
     pendingNotification.current=null;
     if(!token||!user?.id)return;
-    return subscribeNotificationResponses(data=>notificationHandler.current(data));
-  },[token,user?.id]);
+    const unsubNotif = subscribeNotificationResponses(data=>notificationHandler.current(data));
+    if (user.role === 'parent' && user.daycare_id) {
+      void syncBillingNotifications(user.id, user.daycare_id);
+      const unsubRealtime = subscribeRealtime(token, (event) => {
+        if (event.type === 'resource.changed' && (event.resource === 'billing' || event.resource === 'finances')) {
+          void syncBillingNotifications(user.id, user.daycare_id!);
+        }
+      }, user.id);
+      return () => { unsubNotif(); unsubRealtime(); };
+    }
+    return unsubNotif;
+  },[token,user?.id,user?.daycare_id,user?.role]);
   const parent=user?.role === "parent";
   const staff=user?.role === "admin" || user?.role === "caregiver";
   return (

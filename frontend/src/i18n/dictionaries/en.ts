@@ -603,7 +603,7 @@ export const en = {
       severityCol: "Severity",
       parentInformedCol: "Parent informed",
       recordCol: "Record",
-      biometricNotice: "Enrollment and today's identity check are separate. Biometric device integration is pending; authorized staff can use the recorded manual pickup workflow.",
+      biometricNotice: "Enrollment and pickup verification use a connected USB R307S fingerprint scanner in Chrome or Edge alongside registered photo confirmation. When no scanner is connected or supported, authorized staff can use the recorded manual ID check.",
       pickupContactsRequestsTitle: "Pickup contacts & requests",
       pickupContactsRequestsDesc: "Review new adults and manage pickup-only permission. App access is separate.",
       addPickupContactBtn: "Add pickup contact",
@@ -1277,6 +1277,12 @@ export const en = {
     veritasFieldTotalPaid: "Total debited",
     veritasFieldPayer: "Payer",
     veritasFieldDate: "Transaction date & time",
+    cancelSessionBtn: "Cancel payment session",
+    cancelSessionTitle: "Cancel unpaid payment session?",
+    cancelSessionAck: "I have NOT sent a transfer for this payment session and want to cancel it to choose another method or start over.",
+    cancelSessionConfirm: "Confirm cancellation",
+    cancelSessionKeep: "Keep session",
+    sessionCancelledMsg: "Payment session cancelled. Choose a payment method when ready.",
   },
 
   receiptRef: {

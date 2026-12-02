@@ -512,7 +512,7 @@ function createPaymentService(pool, options = {}) {
     const id = crypto.randomUUID(), token = crypto.randomBytes(32).toString('base64url');
     const row = (await pool.query(`INSERT INTO subscription_payment_intents
       (id,secret_hash,email,terms,status,amount,currency,recipient,expires_at,provider)
-      VALUES($1,$2,$3,$4,'pending',$5,'ETB',$6,NOW()+INTERVAL '3 minutes',$7) RETURNING *`,
+      VALUES($1,$2,$3,$4,'pending',$5,'ETB',$6,NOW()+INTERVAL '5 minutes',$7) RETURNING *`,
     [id,secretHash(token),email,JSON.stringify(terms),price,destination.account_number,input.provider])).rows[0];
     return { ...safeIntent(row), token };
   }

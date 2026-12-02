@@ -6,26 +6,101 @@ import { apiClient } from '../api/client';
 import { getActiveLocale } from '../i18n';
 
 export type ReminderEvent = { id: number; event_date: string; event_time?: string | null };
+export type NotificationStatus = {
+  granted: boolean;
+  canAskAgain: boolean;
+  status: string;
+  remoteRegistered: boolean;
+  hasProjectId: boolean;
+  lastError: string | null;
+};
 const TOKEN_KEY = 'ankelba_expo_push_token';
+const BILLING_SEEN_KEY = 'ankelba_notified_billing_keys';
 const REMINDER_PREFIX = 'ankelba-event-';
 let remoteRegistered = false;
+let lastRegistrationError: string | null = null;
 let registrationGeneration = 0;
 let registration: Promise<void> | null = null;
+let permissionPrompt: Promise<boolean> | null = null;
 let registrationIdentity: string | undefined;
+let channelsConfigured = false;
+const notifiedBillingMemory = new Set<string>();
 
 Notifications.setNotificationHandler({ handleNotification: async () => ({
   shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false,
 }) });
 
+function resolvedProjectId(): string | undefined {
+  return (
+    Constants.expoConfig?.extra?.eas?.projectId ??
+    Constants.easConfig?.projectId ??
+    process.env.EXPO_PUBLIC_EAS_PROJECT_ID ??
+    undefined
+  );
+}
+
+async function ensureChannels(): Promise<void> {
+  if (Platform.OS !== 'android' || channelsConfigured) return;
+  await Promise.all([
+    Notifications.setNotificationChannelAsync('messages', { name:'Messages', importance:Notifications.AndroidImportance.HIGH, sound:'default' }),
+    Notifications.setNotificationChannelAsync('activity', { name:'Daycare updates', importance:Notifications.AndroidImportance.HIGH, sound:'default' }),
+    Notifications.setNotificationChannelAsync('billing', { name:'Care fees & billing', importance:Notifications.AndroidImportance.HIGH, sound:'default' }),
+    Notifications.setNotificationChannelAsync('reminders', { name:'Event reminders', importance:Notifications.AndroidImportance.HIGH, sound:'default' }),
+  ]);
+  channelsConfigured = true;
+}
+
 async function permission(ask: boolean): Promise<boolean> {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('messages', { name:'Messages', importance:Notifications.AndroidImportance.DEFAULT });
-    await Notifications.setNotificationChannelAsync('activity', { name:'Daycare updates', importance:Notifications.AndroidImportance.DEFAULT });
-    await Notifications.setNotificationChannelAsync('reminders', { name:'Event reminders', importance:Notifications.AndroidImportance.DEFAULT });
+  if (ask && permissionPrompt) return permissionPrompt;
+  const run = async () => {
+    let result = await Notifications.getPermissionsAsync();
+    if (!result.granted && ask && result.canAskAgain) {
+      result = await Notifications.requestPermissionsAsync({
+        ios: { allowAlert: true, allowBadge: true, allowSound: true },
+      });
+    }
+    if (result.granted) {
+      await ensureChannels().catch(() => {});
+    }
+    return result.granted;
+  };
+  if (!ask) return run();
+  permissionPrompt = run().finally(() => {
+    permissionPrompt = null;
+  });
+  return permissionPrompt;
+}
+
+export async function getNotificationStatus(): Promise<NotificationStatus> {
+  const hasProjectId = Boolean(resolvedProjectId());
+  try {
+    const result = await Notifications.getPermissionsAsync();
+    return {
+      granted: Boolean(result.granted),
+      canAskAgain: Boolean(result.canAskAgain),
+      status: String(result.status || (result.granted ? 'granted' : 'denied')),
+      remoteRegistered,
+      hasProjectId,
+      lastError: lastRegistrationError,
+    };
+  } catch (err: any) {
+    return {
+      granted: false,
+      canAskAgain: false,
+      status: 'unknown',
+      remoteRegistered: false,
+      hasProjectId,
+      lastError: err?.message || lastRegistrationError,
+    };
   }
-  let result=await Notifications.getPermissionsAsync();
-  if (!result.granted && ask && result.canAskAgain) result=await Notifications.requestPermissionsAsync();
-  return result.granted;
+}
+
+export async function requestNotificationPermissionsOnLaunch(): Promise<boolean> {
+  try {
+    return await permission(true);
+  } catch {
+    return false;
+  }
 }
 
 export async function setupNotifications(askPermission=true, identity?:string): Promise<void> {
@@ -45,19 +120,39 @@ export async function setupNotifications(askPermission=true, identity?:string): 
 async function register(generation:number,askPermission:boolean): Promise<void> {
   remoteRegistered=false;
   try {
-    if (!await permission(askPermission)) return;
-    const projectId=Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-    if (!projectId || generation!==registrationGeneration) return;
-    const token=(await Notifications.getExpoPushTokenAsync({projectId})).data;
+    const granted = await permission(askPermission);
+    if (!granted) {
+      lastRegistrationError = 'Notification permission not granted on this device.';
+      return;
+    }
+    const projectId = resolvedProjectId();
     if (generation!==registrationGeneration) return;
+    let tokenResult: Notifications.ExpoPushToken;
+    try {
+      tokenResult = projectId
+        ? await Notifications.getExpoPushTokenAsync({ projectId })
+        : await Notifications.getExpoPushTokenAsync();
+    } catch (tokenErr: any) {
+      lastRegistrationError = tokenErr?.message || 'Push token unavailable (check EAS projectId and Firebase setup).';
+      return;
+    }
+    const token=tokenResult?.data;
+    if (!token || generation!==registrationGeneration) {
+      lastRegistrationError = 'Empty push token returned by Expo notifications.';
+      return;
+    }
     const old=await SecureStore.getItemAsync(TOKEN_KEY);
     if (generation!==registrationGeneration) return;
     if (old && old!==token) await apiClient.delete('/notifications/devices',{data:{token:old}}).catch(()=>{});
     if (generation!==registrationGeneration) return;
     await apiClient.post('/notifications/devices',{token});
     await SecureStore.setItemAsync(TOKEN_KEY,token);
+    lastRegistrationError = null;
     remoteRegistered=generation===registrationGeneration;
-  } catch { remoteRegistered=false; }
+  } catch (err: any) {
+    lastRegistrationError = err?.message || 'Failed to register device for notifications.';
+    remoteRegistered=false;
+  }
 }
 
 export async function unregisterNotifications(): Promise<void> {
@@ -91,20 +186,27 @@ export function subscribeNotificationResponses(onResponse:(data:Record<string,un
   return ()=>subscription.remove();
 }
 
-export async function notifyIncomingMessage(kind:'message'|'health'='message'): Promise<void> {
+export async function notifyIncomingMessage(kind:'message'|'health'|'billing'='message'): Promise<void> {
   if (remoteRegistered || AppState.currentState !== 'active') return;
   try {
     const {data}=await apiClient.get('/notifications/preferences');
-    const category=kind==='health'?'activity':'messages';
-    if (data?.notifications?.[category]===false || !await permission(false)) return;
+    const category=kind==='health'?'activity':kind==='billing'?'billing':'messages';
+    const prefAllowed = kind === 'health'
+      ? data?.notifications?.activity !== false
+      : kind === 'billing'
+      ? (data?.notifications?.billing ?? data?.notifications?.messages) !== false
+      : data?.notifications?.messages !== false;
+    if (!prefAllowed || !await permission(false)) return;
     const am = getActiveLocale() === 'am';
     await Notifications.scheduleNotificationAsync({
       content:{
         title: am ? 'አንቀልባ' : 'Ankelba',
         body: kind === 'health'
           ? (am ? 'ዴይኬሩ ስለ ልጅዎ የጤና መረጃ ልኳል።' : 'Your daycare shared a health update.')
+          : kind === 'billing'
+          ? (am ? 'የዴይኬር ክፍያ ማሳወቂያ ደርሶዎታል።' : 'You have a daycare care-fee billing update.')
           : (am ? 'አዲስ መልዕክት ደርሶዎታል።' : 'You have a new message.'),
-        data:{type:'message'},
+        data:{type:kind==='billing'?'billing':kind==='health'?'health':'message'},
         sound:'default',
       },
       trigger: Platform.OS==='android' ? {channelId:category,type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:1} : null,
@@ -112,23 +214,119 @@ export async function notifyIncomingMessage(kind:'message'|'health'='message'): 
   } catch { /* Live in-app messaging remains available if alerts are disabled. */ }
 }
 
-export async function notifyChildActivity(kind:'checkin'|'pickup'='pickup', childId?:number, eventId?:number): Promise<void> {
+async function seenBillingKeys(): Promise<string[]> {
+  try {
+    const raw = await SecureStore.getItemAsync(BILLING_SEEN_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function markBillingKeySeen(key: string): Promise<boolean> {
+  if (notifiedBillingMemory.has(key)) return false;
+  const persisted = await seenBillingKeys();
+  if (persisted.includes(key)) {
+    notifiedBillingMemory.add(key);
+    return false;
+  }
+  notifiedBillingMemory.add(key);
+  const next = [...persisted, key].slice(-120);
+  await SecureStore.setItemAsync(BILLING_SEEN_KEY, JSON.stringify(next)).catch(() => {});
+  return true;
+}
+
+export async function notifyBillingEvent(
+  kind: 'invoice_generated' | 'payment_due' | 'payment_requested',
+  key: string,
+  invoiceId?: number,
+  childId?: number,
+): Promise<void> {
+  try {
+    if (!await permission(false)) return;
+    if (!await markBillingKeySeen(key)) return;
+    const am = getActiveLocale() === 'am';
+    const body = kind === 'payment_due'
+      ? (am ? 'የክፍያ ቀን ደርሷል። ለመክፈል በአንቀልባ ውስጥ ክፍያዎችን ይክፈቱ።' : 'A care fee payment is due. Open Bills in Ankelba to pay or submit your receipt.')
+      : kind === 'payment_requested'
+      ? (am ? 'የክፍያ ጥያቄ ደረሰኝዎን እየጠበቀ ነው።' : 'A payment request is awaiting your receipt in Ankelba.')
+      : (am ? 'አዲስ የወርሃዊ ክፍያ ደረሰኝ ተዘጋጅቷል። በአንቀልባ ውስጥ ክፍያዎችን ይክፈቱ።' : 'A new care fee invoice is ready. Open Bills in Ankelba to view and pay.');
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: am ? 'አንቀልባ · ክፍያ' : 'Ankelba Billing',
+        body,
+        data: {
+          type: kind === 'payment_due' ? 'payment_due' : 'invoice',
+          ...(invoiceId ? { eventId: invoiceId } : {}),
+          ...(childId ? { childId } : {}),
+        },
+        sound: 'default',
+      },
+      trigger: Platform.OS === 'android' ? { channelId: 'billing', type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 1 } : null,
+    });
+  } catch { /* Non-fatal if OS alerts are disabled. */ }
+}
+
+export async function syncBillingNotifications(userId: number, daycareId: number): Promise<void> {
+  if (!userId || !daycareId || remoteRegistered) return;
+  try {
+    const [inboxRes, prefsRes] = await Promise.all([
+      apiClient.get('/notifications'),
+      apiClient.get('/notifications/preferences').catch(() => ({ data: {} })),
+    ]);
+    const billingPref = prefsRes?.data?.notifications?.billing ?? prefsRes?.data?.notifications?.messages;
+    if (billingPref === false) return;
+    const items: any[] = inboxRes?.data?.billing?.recent || [];
+    if (!items.length) return;
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const dueItem = items.find(i => i.is_due_today || i.is_overdue);
+    if (dueItem) {
+      await notifyBillingEvent('payment_due', `due:${daycareId}:${userId}:${dueItem.id}:${todayStr}`, Number(dueItem.id), Number(dueItem.child_id));
+      return;
+    }
+    const latest = items[0];
+    if (latest?.id) {
+      await notifyBillingEvent('invoice_generated', `inv:${daycareId}:${userId}:${latest.id}`, Number(latest.id), Number(latest.child_id));
+    }
+  } catch { /* Keep sync silent if offline. */ }
+}
+
+export async function notifyChildActivity(
+  kind:'checkin'|'pickup'|'absent'|'report'|'health'|'alert'|'event'|'order'|'care_receipt'='pickup',
+  childId?:number,
+  eventId?:number,
+): Promise<void> {
   if (remoteRegistered || AppState.currentState !== 'active') return;
   try {
     const {data}=await apiClient.get('/notifications/preferences');
-    if (data?.notifications?.activity===false || !await permission(false)) return;
+    const channel = ['alert','event'].includes(kind) ? 'activity' : ['order','care_receipt'].includes(kind) ? 'billing' : 'activity';
+    const prefAllowed = ['alert','event'].includes(kind)
+      ? data?.notifications?.announcements !== false
+      : ['order','care_receipt'].includes(kind)
+      ? (data?.notifications?.billing ?? data?.notifications?.messages) !== false
+      : data?.notifications?.activity !== false;
+    if (!prefAllowed || !await permission(false)) return;
     const am = getActiveLocale() === 'am';
-    const body = kind === 'pickup'
-      ? (am ? 'ልጅዎ ከዴይኬር በሰላም ተወስዷል።' : 'Your child was safely checked out at pickup.')
-      : (am ? 'ልጅዎ በዴይኬር ተቀብሏል።' : 'Your child has checked in at daycare.');
+    const bodies: Record<string, string> = {
+      pickup: am ? 'ልጅዎ ከዴይኬር በሰላም ተወስዷል።' : 'Your child was safely checked out at pickup.',
+      checkin: am ? 'ልጅዎ በዴይኬር ተቀብሏል።' : 'Your child has checked in at daycare.',
+      absent: am ? 'ልጅዎ ዛሬ አለመገኘቱ ተመዝግቧል።' : 'An absence was recorded for today.',
+      report: am ? 'የዛሬ የልጅዎ ሪፖርት ደርሷል።' : 'A new daily report is ready.',
+      health: am ? 'ዴይኬሩ ስለ ልጅዎ የጤና ወይም የሁኔታ መረጃ መዝግቧል።' : 'Your daycare recorded a health or incident update.',
+      alert: am ? 'ከዴይኬሩ አስቸኳይ ማሳሰቢያ ደርሷል።' : 'An urgent daycare alert was posted.',
+      event: am ? 'አዲስ የዴይኬር ዝግጅት ተጨምሯል።' : 'A new daycare event was added to the calendar.',
+      order: am ? 'የሱቅ ትዕዛዝዎ ሁኔታ ተዘምኗል።' : 'Your daycare shop order status was updated.',
+      care_receipt: am ? 'የወርሃዊ ክፍያዎ ተረጋግጧል።' : 'Your care fee payment was confirmed.',
+    };
     await Notifications.scheduleNotificationAsync({
       content:{
         title: am ? 'አንቀልባ' : 'Ankelba',
-        body,
+        body: bodies[kind] || bodies.pickup,
         data:{type:kind, ...(childId ? {childId} : {}), ...(eventId ? {eventId} : {})},
         sound:'default',
       },
-      trigger: Platform.OS==='android' ? {channelId:'activity',type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:1} : null,
+      trigger: Platform.OS==='android' ? {channelId:channel,type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:1} : null,
     });
   } catch { /* In-app notifications remain available if alerts are disabled. */ }
 }

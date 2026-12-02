@@ -409,14 +409,27 @@ export function BiometricStatusBadge() {
   );
 }
 
-export function BiometricPickupModal({ row, data, onSave, onClose }: {
-  row: any; data: Dataset; onSave: (values: any) => Promise<void> | void; onClose: () => void;
+export function BiometricPickupModal({ row, data, onSave, onClose, inline = false }: {
+  row: any; data: Dataset; onSave: (values: any) => Promise<void> | void; onClose: () => void; inline?: boolean;
 }) {
   const { locale } = useLanguage();
   const [busy, setBusy] = useState(false);
-  return <Modal title={locale === "am" ? "መውሰድን ያረጋግጡ" : "Verify pickup"} onClose={onClose} closeDisabled={busy}>
+  const content = (
     <PickupVerification row={row} data={data} onSave={onSave} onClose={onClose}
       onBusyChange={setBusy} preview={isPortalPreviewPath(window.location.pathname)} />
+  );
+  if (inline) {
+    return (
+      <section className="pf-section">
+        <div className="pf-section-head">
+          <h3>{locale === "am" ? "መውሰድን ያረጋግጡ" : "Verify pickup"}</h3>
+        </div>
+        {content}
+      </section>
+    );
+  }
+  return <Modal title={locale === "am" ? "መውሰድን ያረጋግጡ" : "Verify pickup"} onClose={onClose} closeDisabled={busy}>
+    {content}
   </Modal>;
 }
 
@@ -424,6 +437,7 @@ export function BiometricEnrollModal({
   row,
   onSuccess,
   onClose,
+  inline = false,
 }: {
   row: {
     guardian_link_id: number;
@@ -436,6 +450,7 @@ export function BiometricEnrollModal({
   };
   onSuccess: () => void;
   onClose: () => void;
+  inline?: boolean;
 }) {
   const { locale } = useLanguage();
   const isAm = locale === "am";
@@ -763,13 +778,8 @@ export function BiometricEnrollModal({
     }
   };
 
-  return (
-    <Modal
-      title={`${guardianEnrolled && !completed ? (isAm ? "አሻራ እንደገና ይመዝግቡ" : "Re-enroll Fingerprint") : (isAm ? "አሻራ ይመዝግቡ" : "Enroll Fingerprint")} · ${row.guardian_name}`}
-      onClose={onClose}
-      closeDisabled={busy || enrolling}
-    >
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+  const bodyContent = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {row.registration && <p role="status" style={{ margin: 0, color: 'var(--green)' }}>{isAm ? "ደረጃ 2 ከ 2 · ቤተሰቡ ተመዝግቧል። የወላጁን አሻራ ይመዝግቡ።" : "Step 2 of 2 · Family saved. Enroll the parent’s fingerprint."}</p>}
         <div style={{ background: "#F0FDF4", padding: "12px 14px", borderRadius: 8, border: "1px solid #BBF7D0", fontSize: 13, color: "#166534" }}>
           <strong>{isAm ? "የአዋቂ አሳዳጊ አሻራ ምዝገባ (SRS FR-BIO-01 & FR-BIO-02)" : "Adult Guardian Biometric Enrollment (SRS FR-BIO-01 & FR-BIO-02)"}</strong>
@@ -917,6 +927,22 @@ export function BiometricEnrollModal({
           )}
         </div>
       </div>
+  );
+
+  const modalTitle = `${guardianEnrolled && !completed ? (isAm ? "አሻራ እንደገና ይመዝግቡ" : "Re-enroll Fingerprint") : (isAm ? "አሻራ ይመዝግቡ" : "Enroll Fingerprint")} · ${row.guardian_name}`;
+  if (inline) {
+    return (
+      <section className="pf-section">
+        <div className="pf-section-head">
+          <h3>{modalTitle}</h3>
+        </div>
+        {bodyContent}
+      </section>
+    );
+  }
+  return (
+    <Modal title={modalTitle} onClose={onClose} closeDisabled={busy || enrolling}>
+      {bodyContent}
     </Modal>
   );
 }

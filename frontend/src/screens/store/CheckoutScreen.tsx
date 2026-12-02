@@ -40,6 +40,8 @@ function CheckoutScreenContent({ navigation }: any) {
   const isAm = locale === "am";
   const [method, setMethod] = useState<string>("pay_at_daycare");
   const [accounts, setAccounts] = useState<DaycareReceivingAccount[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [accountsError, setAccountsError] = useState("");
   const [demoEnabled, setDemoEnabled] = useState(false);
   const [cbeLink, setCbeLink] = useState("");
   const [telebirrRef, setTelebirrRef] = useState("");
@@ -50,18 +52,26 @@ function CheckoutScreenContent({ navigation }: any) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const loadAccounts = React.useCallback(async (isMounted: () => boolean = () => true) => {
+    setAccountsLoading(true);
+    setAccountsError("");
+    try {
+      const accs = await receivingAccounts();
+      if (!isMounted()) return;
+      setAccounts(accs);
+    } catch (err: any) {
+      if (!isMounted()) return;
+      setAccountsError(translateApiError(err, dict));
+    } finally {
+      if (isMounted()) setAccountsLoading(false);
+    }
+  }, [dict]);
+
   useEffect(() => {
     let active = true;
-    receivingAccounts().then(accs => {
-      if (active) {
-        setAccounts(accs);
-        if (accs.length > 0 && method === "pay_at_daycare") {
-          // default stays pay_at_daycare or user can select
-        }
-      }
-    }).catch(() => { });
+    void loadAccounts(() => active);
     return () => { active = false; };
-  }, []);
+  }, [loadAccounts]);
 
   useEffect(() => {
     let active = true;
@@ -145,14 +155,23 @@ function CheckoutScreenContent({ navigation }: any) {
             const req = await createReceiptRequest('order', created.id, method as ReceiptProvider, reqKey);
             const verified = await verifyDaycareReceipt(req, proofRef, suffix.trim(), image ?? undefined);
 
-            navigation.replace("OrderConfirmation", {
-              orderRef: reference,
-              totalAmount: Number(created.total),
-              paymentMethod: method,
-              paymentVerified: verified.status === 'applied',
-              reviewPending: verified.status === 'review_pending',
-              statusMessage: verified.message || (verified.status === 'applied' ? (isAm ? 'ክፍያ ተረጋግጧል' : 'Payment verified') : (isAm ? 'ደረሰኝ ለማረጋገጫ ተልኳል' : 'Receipt submitted for daycare review')),
-            });
+            if (verified.status === 'applied') {
+              navigation.replace("OrderConfirmation", {
+                orderRef: reference,
+                totalAmount: Number(created.total),
+                paymentMethod: method,
+                paymentVerified: true,
+                reviewPending: false,
+                statusMessage: verified.message || (isAm ? 'ክፍያ ተረጋግጧል' : 'Payment verified'),
+              });
+            } else {
+              navigation.replace("PaymentVerification", {
+                orderId: created.id,
+                orderRef: reference,
+                totalAmount: Number(created.total),
+                initialProvider: method as ReceiptProvider,
+              });
+            }
             return;
           } catch (verifyErr: any) {
             // If verification failed or needs follow-up, take user to PaymentVerification
@@ -328,6 +347,25 @@ function CheckoutScreenContent({ navigation }: any) {
         {dict.finances.payNow}
       </Text>
 
+      {accountsLoading ? (
+        <View style={[s.row, { gap: 10, paddingVertical: 10, marginBottom: 10 }]}>
+          <ActivityIndicator size="small" color="#061224" />
+          <Text size={13} color="#5A6679">
+            {isAm ? "የኦንላይን የክፍያ ዘዴዎችን በመጫን ላይ..." : "Loading online payment methods..."}
+          </Text>
+        </View>
+      ) : accountsError ? (
+        <View style={{ marginBottom: 12 }}>
+          <Notice tone="error">{accountsError}</Notice>
+          <Button
+            title={dict.common.retry}
+            variant="secondary"
+            onPress={() => void loadAccounts()}
+            style={{ minHeight: 42, paddingVertical: 8 }}
+          />
+        </View>
+      ) : null}
+
       {paymentOptions.map((p) => (
         <View key={p.key} style={{ marginBottom: 12 }}>
           <Pressable
@@ -417,7 +455,7 @@ function CheckoutScreenContent({ navigation }: any) {
                     autoCorrect={false}
                     editable={!submitting && !picking}
                   />
-                  <Text size={11} color="#7A828F">{isAm ? "ምሳሌ፦ https://apps.cbe.com.et:2018/..." : "Example: https://apps.cbe.com.et:2018/..."}</Text>
+                  <Text size={11} color="#7A828F">{isAm ? "ምሳሌ፦ https://mbreciept.cbe.com.et/..." : "Example: https://mbreciept.cbe.com.et/..."}</Text>
                 </View>
               )}
 

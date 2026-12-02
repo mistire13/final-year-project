@@ -120,7 +120,7 @@ export function EventDetailScreen({ navigation, route }: any) {
           <Button
             title={reminded ? (locale === "am" ? "አጥፋ" : "Turn Off") : dict.common.save}
             variant={reminded ? "outline" : "primary"}
-            onPress={() => toggleReminder(event.id)}
+            onPress={() => toggleReminder(event.id, event)}
             style={{ minHeight: 44, paddingHorizontal: 14, alignSelf: "stretch", maxWidth: "100%" }}
           />
         </View>

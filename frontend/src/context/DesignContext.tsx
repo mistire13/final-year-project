@@ -1,5 +1,6 @@
 import { apiClient } from "../api/client";
 import { useAuth } from "./AuthContext";
+import { scheduleEventReminder, cancelEventReminder, ReminderEvent } from "../notifications/notificationService";
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
 export type Guardian = {
   id: number;
@@ -22,7 +23,7 @@ export type PreviewOrder = {
 type State = {
   persistenceError: string;
   reminders: number[];
-  toggleReminder: (eventId: number) => void;
+  toggleReminder: (eventId: number, event?: ReminderEvent) => void;
   readAnnouncementIds: number[];
   preferencesLoaded: boolean;
   markAnnouncementRead: (announcementId: number) => void;
@@ -50,8 +51,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     activity: true,
     messages: true,
     announcements: true,
+    billing: true,
   });
-  useEffect(()=>{preferenceRequest.current++;preferenceBusy.current=false;setPreferencesSaving(false);setOrder(null);setGuardians([]);setReminders([]);setReadAnnouncementIds([]);setPreferencesLoaded(false);setPersistenceError('');setPreferences({activity:true,messages:true,announcements:true});},[user?.id,user?.daycare_id]);
+  useEffect(()=>{preferenceRequest.current++;preferenceBusy.current=false;setPreferencesSaving(false);setOrder(null);setGuardians([]);setReminders([]);setReadAnnouncementIds([]);setPreferencesLoaded(false);setPersistenceError('');setPreferences({activity:true,messages:true,announcements:true,billing:true});},[user?.id,user?.daycare_id]);
   useEffect(()=>{
     let active=true;
     if(!user?.daycare_id){setPreferencesLoaded(true);return;}
@@ -82,10 +84,19 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       value={{
         persistenceError,
         reminders,
-        toggleReminder: (id) => {
+        toggleReminder: (id, event) => {
           const enabled=!reminders.includes(id);
           setReminders(ids=>enabled?[...ids,id]:ids.filter(x=>x!==id));
           void persist({reminder:{event_id:id,enabled}});
+          if (user?.id && user?.daycare_id) {
+            if (enabled && event) {
+              void scheduleEventReminder(event, user.id, user.daycare_id).catch((err: any) => {
+                if (err?.message) setPersistenceError(err.message);
+              });
+            } else if (!enabled) {
+              void cancelEventReminder(id, user.id, user.daycare_id).catch(() => {});
+            }
+          }
         },
         readAnnouncementIds,
         preferencesLoaded,

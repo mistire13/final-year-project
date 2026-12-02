@@ -4,6 +4,7 @@ export const receivingAccounts=async():Promise<DaycareReceivingAccount[]> => (aw
 export const receiptRequests=async(purpose:ReceiptPurpose,targetId:number):Promise<DaycareReceiptRequest[]> => (await apiClient.get('/daycare-payments/requests',{params:{purpose,target_id:targetId}})).data.items||[];
 export const createReceiptRequest=async(purpose:ReceiptPurpose,targetId:number,provider:ReceiptProvider,requestKey:string):Promise<DaycareReceiptRequest> => (await apiClient.post('/daycare-payments/requests',{purpose,target_id:targetId,provider,request_key:requestKey})).data;
 export const getReceiptRequest=async(id:string):Promise<DaycareReceiptRequest> => (await apiClient.get(`/daycare-payments/requests/${encodeURIComponent(id)}`)).data;
+export const cancelDaycareReceipt=async(id:string,version:number):Promise<DaycareReceiptRequest> => (await apiClient.post(`/daycare-payments/requests/${encodeURIComponent(id)}/cancel`,{version,acknowledge_unpaid:true})).data;
 export async function verifyDaycareReceipt(
   request: DaycareReceiptRequest,
   reference: string,

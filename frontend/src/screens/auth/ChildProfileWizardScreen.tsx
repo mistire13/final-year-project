@@ -24,6 +24,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Warning } from "phosphor-react-native/src/icons/Warning";
@@ -71,15 +72,18 @@ import {
   GroupRecord,
 } from "../../api/parentApi";
 
-// ─── Design Tokens ───────────────────────────────────────────────────────────
-const BRAND = "#2D6A4F";
-const BRAND_LIGHT = "#E8F5EE";
-const ACCENT = "#F4A261";
-const DANGER = "#E76F51";
+// ─── Design Tokens (Aligned to Ankelba #FFFBED / #061224 System) ──────────────
+const BRAND = "#061224";
+const BRAND_LIGHT = "#FEF3D6";
+const BRAND_TEXT = "#7C5808";
+const ACCENT = "#F4B400";
+const DANGER = "#C92A2A";
 const SURFACE = "#FFFFFF";
-const BG = "#F7FAF8";
-const TEXT_DARK = "#1B2E24";
-const TEXT_MUTED = "#6B7A72";
+const BG = "#FFFBED";
+const TEXT_DARK = "#061224";
+const TEXT_MUTED = "#5A6679";
+const BORDER_WARM = "#ECE7DD";
+const SURFACE_WARM = "#FFFCF3";
 
 // ─── Step config ─────────────────────────────────────────────────────────────
 const STEPS = [
@@ -192,15 +196,15 @@ function InlineField({
         multiline={multiline}
         keyboardType={keyboardType}
         style={{
-          backgroundColor: SURFACE,
-          borderWidth: 1.5,
-          borderColor: "#DCE6E1",
-          borderRadius: 12,
+          backgroundColor: "#EEECEF",
+          borderWidth: 1,
+          borderColor: BORDER_WARM,
+          borderRadius: 14,
           paddingHorizontal: 14,
-          paddingVertical: multiline ? 12 : 10,
+          paddingVertical: multiline ? 12 : 11,
           fontSize: 15,
           color: TEXT_DARK,
-          minHeight: multiline ? 80 : undefined,
+          minHeight: multiline ? 84 : 46,
           textAlignVertical: multiline ? "top" : "center",
         }}
       />
@@ -234,21 +238,24 @@ function StepIndicator({ step, total }: { step: number; total: number }) {
       <View
         style={{
           flexDirection: "row",
+          flexWrap: "wrap",
           justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
           marginBottom: 6,
         }}
       >
-        <Text size={12} color={TEXT_MUTED} weight="medium">
+        <Text size={12} color={TEXT_MUTED} weight="semibold">
           {step} / {total}
         </Text>
-        <Text size={12} color={BRAND} weight="semibold">
+        <Text size={12} color={BRAND} weight="bold" style={{ flexShrink: 1, textAlign: "right" }}>
           {stepNames[step - 1] || STEPS[step - 1].label}
         </Text>
       </View>
       <View
         style={{
           height: 6,
-          backgroundColor: "#DCE6E1",
+          backgroundColor: "#EFE9D8",
           borderRadius: 3,
           overflow: "hidden",
         }}
@@ -367,19 +374,19 @@ function StepChildInfo({
       <View
         style={{
           backgroundColor: SURFACE,
-          borderRadius: 16,
+          borderRadius: 20,
           padding: 16,
-          marginBottom: 20,
-          borderWidth: 1.5,
-          borderColor: "#DCE6E1",
+          marginBottom: 18,
+          borderWidth: 1,
+          borderColor: BORDER_WARM,
           shadowColor: "#000",
           shadowOpacity: 0.03,
-          shadowRadius: 6,
+          shadowRadius: 8,
           elevation: 1,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 170 }}>
             <View
               style={{
                 width: 32,
@@ -389,23 +396,25 @@ function StepChildInfo({
                 alignItems: "center",
                 justifyContent: "center",
                 marginRight: 8,
+                flexShrink: 0,
               }}
             >
               <User size={18} color={BRAND} weight="bold" />
             </View>
-            <Text size={15} weight="bold" color={TEXT_DARK}>
+            <Text size={15} weight="bold" color={TEXT_DARK} style={{ flexShrink: 1 }}>
               {isAm ? "የወላጅ / አሳዳጊ መረጃ" : "Parent / Guardian Information"}
             </Text>
           </View>
           <View
             style={{
               backgroundColor: BRAND_LIGHT,
-              paddingHorizontal: 8,
-              paddingVertical: 3,
-              borderRadius: 6,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 8,
+              flexShrink: 0,
             }}
           >
-            <Text size={11} weight="semibold" color={BRAND}>
+            <Text size={11} weight="semibold" color={BRAND_TEXT}>
               {isAm ? "መለያው ተያይዟል" : "Account Linked"}
             </Text>
           </View>
@@ -420,28 +429,29 @@ function StepChildInfo({
 
         <View
           style={{
-            backgroundColor: "#F8FAF9",
-            borderRadius: 10,
+            backgroundColor: SURFACE_WARM,
+            borderRadius: 12,
             padding: 12,
             borderWidth: 1,
-            borderColor: "#E5ECE8",
+            borderColor: BORDER_WARM,
+            gap: 6,
           }}
         >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
             <Text size={12} color={TEXT_MUTED}>{isAm ? "ኢሜይል (የመግቢያ መለያ)፦" : "Email (Login Account):"}</Text>
-            <Text size={12} weight="semibold" color={TEXT_DARK}>
+            <Text size={12} weight="semibold" color={TEXT_DARK} style={{ flexShrink: 1 }}>
               {user?.email || (isAm ? "የመለያ ኢሜይል" : "Account email")}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
             <Text size={12} color={TEXT_MUTED}>{isAm ? "የመለያ ድርሻ፦" : "Account Role:"}</Text>
             <Text size={12} weight="semibold" color={BRAND}>
               {isAm ? "ወላጅ / አሳዳጊ" : "Parent / Guardian"}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
             <Text size={12} color={TEXT_MUTED}>{isAm ? "የመለያ ሁኔታ፦" : "Account Status:"}</Text>
-            <Text size={12} weight="semibold" color="#16A34A">
+            <Text size={12} weight="semibold" color="#2E7D32">
               {isAm ? "● ንቁ እና የተፈቀደ" : "● Active & Authorized"}
             </Text>
           </View>
@@ -452,19 +462,19 @@ function StepChildInfo({
       <View
         style={{
           backgroundColor: SURFACE,
-          borderRadius: 16,
+          borderRadius: 20,
           padding: 16,
-          marginBottom: 20,
-          borderWidth: 1.5,
-          borderColor: "#DCE6E1",
+          marginBottom: 18,
+          borderWidth: 1,
+          borderColor: BORDER_WARM,
           shadowColor: "#000",
           shadowOpacity: 0.03,
-          shadowRadius: 6,
+          shadowRadius: 8,
           elevation: 1,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 170 }}>
             <View
               style={{
                 width: 32,
@@ -474,20 +484,22 @@ function StepChildInfo({
                 alignItems: "center",
                 justifyContent: "center",
                 marginRight: 8,
+                flexShrink: 0,
               }}
             >
               <Baby size={18} color="#2563EB" weight="bold" />
             </View>
-            <Text size={15} weight="bold" color={TEXT_DARK}>
+            <Text size={15} weight="bold" color={TEXT_DARK} style={{ flexShrink: 1 }}>
               {isAm ? "የልጅ መገለጫ እና ማንነት" : "Child Profile & Identity"}
             </Text>
           </View>
           <View
             style={{
               backgroundColor: "#E8F2FB",
-              paddingHorizontal: 8,
-              paddingVertical: 3,
-              borderRadius: 6,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 8,
+              flexShrink: 0,
             }}
           >
             <Text size={11} weight="semibold" color="#2563EB">
@@ -506,8 +518,8 @@ function StepChildInfo({
 
         {/* Date of Birth & Age */}
         <View style={{ marginBottom: 14 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-            <Text size={13} weight="semibold" color={TEXT_MUTED}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
+            <Text size={13} weight="semibold" color={TEXT_MUTED} style={{ flexShrink: 1 }}>
               {isAm ? "የትውልድ ቀን (YYYY-MM-DD) *" : "Date of Birth (YYYY-MM-DD) *"}
             </Text>
             {calculatedAge ? (
@@ -519,7 +531,7 @@ function StepChildInfo({
                   borderRadius: 6,
                 }}
               >
-                <Text size={12} weight="bold" color={BRAND}>
+                <Text size={12} weight="bold" color={BRAND_TEXT}>
                   {calculatedAge}
                 </Text>
               </View>
@@ -529,16 +541,17 @@ function StepChildInfo({
             value={dob}
             onChangeText={setDob}
             placeholder="2023-04-15"
-            placeholderTextColor="#A0AEA6"
+            placeholderTextColor="#9295A1"
             style={{
-              backgroundColor: SURFACE,
-              borderWidth: 1.5,
-              borderColor: "#DCE6E1",
-              borderRadius: 12,
+              backgroundColor: "#EEECEF",
+              borderWidth: 1,
+              borderColor: BORDER_WARM,
+              borderRadius: 14,
               paddingHorizontal: 14,
-              paddingVertical: 10,
+              paddingVertical: 11,
               fontSize: 15,
               color: TEXT_DARK,
+              minHeight: 46,
             }}
           />
 
@@ -555,12 +568,12 @@ function StepChildInfo({
                     key={p.val}
                     onPress={() => setDob(p.val)}
                     style={{
-                      paddingHorizontal: 9,
-                      paddingVertical: 4,
-                      borderRadius: 8,
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 10,
                       borderWidth: 1,
-                      borderColor: isSelected ? BRAND : "#D1DED8",
-                      backgroundColor: isSelected ? BRAND_LIGHT : "#FAFCFB",
+                      borderColor: isSelected ? BRAND : BORDER_WARM,
+                      backgroundColor: isSelected ? BRAND_LIGHT : SURFACE_WARM,
                     }}
                   >
                     <Text
@@ -598,10 +611,10 @@ function StepChildInfo({
                 onPress={() => setGender(g.val)}
                 style={{
                   flex: 1,
-                  paddingVertical: 10,
-                  borderRadius: 12,
-                  borderWidth: active ? 2 : 1.5,
-                  borderColor: active ? BRAND : "#DCE6E1",
+                  paddingVertical: 11,
+                  borderRadius: 14,
+                  borderWidth: active ? 2 : 1,
+                  borderColor: active ? BRAND : BORDER_WARM,
                   backgroundColor: active ? BRAND_LIGHT : SURFACE,
                   alignItems: "center",
                 }}
@@ -645,8 +658,8 @@ function StepChildInfo({
                     paddingHorizontal: 14,
                     paddingVertical: 10,
                     borderRadius: 12,
-                    borderWidth: active ? 2 : 1.5,
-                    borderColor: active ? BRAND : "#DCE6E1",
+                    borderWidth: active ? 2 : 1,
+                    borderColor: active ? BRAND : BORDER_WARM,
                     backgroundColor: active ? BRAND_LIGHT : SURFACE,
                   }}
                 >
@@ -658,7 +671,7 @@ function StepChildInfo({
                     {grp.name}
                   </Text>
                   {grp.description ? (
-                    <Text size={10} color={active ? BRAND : TEXT_MUTED} style={{ marginTop: 2 }}>
+                    <Text size={10} color={active ? BRAND_TEXT : TEXT_MUTED} style={{ marginTop: 2 }}>
                       {grp.description}
                     </Text>
                   ) : null}
@@ -674,45 +687,47 @@ function StepChildInfo({
       <View
         style={{
           backgroundColor: SURFACE,
-          borderRadius: 16,
+          borderRadius: 20,
           padding: 16,
-          marginBottom: 20,
-          borderWidth: 1.5,
-          borderColor: "#DCE6E1",
+          marginBottom: 18,
+          borderWidth: 1,
+          borderColor: BORDER_WARM,
           shadowColor: "#000",
           shadowOpacity: 0.03,
-          shadowRadius: 6,
+          shadowRadius: 8,
           elevation: 1,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 180 }}>
             <View
               style={{
                 width: 32,
                 height: 32,
                 borderRadius: 10,
-                backgroundColor: "#F3E8FF",
+                backgroundColor: "#F3EEF9",
                 alignItems: "center",
                 justifyContent: "center",
                 marginRight: 8,
+                flexShrink: 0,
               }}
             >
-              <Users size={18} color="#7C3AED" weight="bold" />
+              <Users size={18} color="#7E57C2" weight="bold" />
             </View>
-            <Text size={15} weight="bold" color={TEXT_DARK}>
+            <Text size={15} weight="bold" color={TEXT_DARK} style={{ flexShrink: 1 }}>
               {isAm ? "ዝምድና እና የመውሰድ ፍቃድ" : "Relationship & Pickup Authorization"}
             </Text>
           </View>
           <View
             style={{
-              backgroundColor: "#F3E8FF",
-              paddingHorizontal: 8,
-              paddingVertical: 3,
-              borderRadius: 6,
+              backgroundColor: "#F3EEF9",
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 8,
+              flexShrink: 0,
             }}
           >
-            <Text size={11} weight="semibold" color="#7C3AED">
+            <Text size={11} weight="semibold" color="#7E57C2">
               {isAm ? "ደህንነት እና ርክክብ" : "Safety & Release"}
             </Text>
           </View>
@@ -745,8 +760,8 @@ function StepChildInfo({
                   paddingHorizontal: 14,
                   paddingVertical: 9,
                   borderRadius: 12,
-                  borderWidth: active ? 2 : 1.5,
-                  borderColor: active ? BRAND : "#DCE6E1",
+                  borderWidth: active ? 2 : 1,
+                  borderColor: active ? BRAND : BORDER_WARM,
                   backgroundColor: active ? BRAND_LIGHT : SURFACE,
                 }}
               >
@@ -767,11 +782,11 @@ function StepChildInfo({
           disabled
           accessibilityLabel={isAm ? "የመውሰድ ፍቃድ በዴይኬሩ አስተዳደር ይተዳደራል" : "Pickup approval is managed by daycare administration"}
           style={{
-            backgroundColor: pickupAuthorized ? "#F0FDF4" : "#FFFBEB",
-            borderRadius: 12,
+            backgroundColor: pickupAuthorized ? "#E8F8EE" : "#FEF7E6",
+            borderRadius: 14,
             padding: 14,
-            borderWidth: 1.5,
-            borderColor: pickupAuthorized ? "#86EFAC" : "#FDE68A",
+            borderWidth: 1,
+            borderColor: pickupAuthorized ? "#A7E3BC" : "#F3D999",
             flexDirection: "row",
             alignItems: "flex-start",
           }}
@@ -782,26 +797,37 @@ function StepChildInfo({
               height: 22,
               borderRadius: 6,
               borderWidth: 2,
-              borderColor: pickupAuthorized ? "#16A34A" : "#D97706",
-              backgroundColor: pickupAuthorized ? "#16A34A" : "transparent",
+              borderColor: pickupAuthorized ? "#2E7D32" : "#B7791F",
+              backgroundColor: pickupAuthorized ? "#2E7D32" : "transparent",
               alignItems: "center",
               justifyContent: "center",
               marginTop: 2,
               marginRight: 10,
+              flexShrink: 0,
             }}
           >
             {pickupAuthorized ? <Check size={14} color="#FFFFFF" weight="bold" /> : null}
           </View>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Text size={13} weight="bold" color={pickupAuthorized ? "#166534" : "#92400E"}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <Text size={13} weight="bold" color={pickupAuthorized ? "#1E5E24" : "#8A5A12"} style={{ flexShrink: 1 }}>
                 {isAm ? "ልጅን ከዴይኬር ለመውሰድ የተፈቀደ" : "Authorized for Daycare Pickup"}
               </Text>
-              <Text size={11} weight="bold" color={pickupAuthorized ? "#16A34A" : "#D97706"}>
-                {pickupAuthorized ? (isAm ? "የተፈቀደ" : "AUTHORIZED") : (isAm ? "ያልተፈቀደ" : "NOT AUTHORIZED")}
-              </Text>
+              <View
+                style={{
+                  backgroundColor: pickupAuthorized ? "#D1F2DC" : "#FCE9B8",
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 6,
+                  flexShrink: 0,
+                }}
+              >
+                <Text size={10.5} weight="bold" color={pickupAuthorized ? "#1E5E24" : "#8A5A12"}>
+                  {pickupAuthorized ? (isAm ? "የተፈቀደ" : "AUTHORIZED") : (isAm ? "ያልተፈቀደ" : "NOT AUTHORIZED")}
+                </Text>
+              </View>
             </View>
-            <Text size={12} color={pickupAuthorized ? "#15803D" : "#B45309"} style={{ marginTop: 4, lineHeight: 17 }}>
+            <Text size={12} color={pickupAuthorized ? "#23692A" : "#9A6717"} style={{ marginTop: 6, lineHeight: 18 }}>
               {isAm
                 ? "ይህ በዴይኬሩ የተመዘገበው የፍቃድ ሁኔታ ነው። ለውጥ ለመጠየቅ አስተዳደሩን ያነጋግሩ፤ ይህ ቅጽ የመውሰድ ፍቃድ አይሰጥም።"
                 : "This is the daycare's recorded approval status. Contact administration to request a change; this care form cannot grant pickup permission."}
@@ -813,12 +839,12 @@ function StepChildInfo({
       {/* ─── LIVE SUMMARY PREVIEW CARD ─── */}
       <View
         style={{
-          backgroundColor: "#F7FAF8",
-          borderRadius: 14,
+          backgroundColor: SURFACE_WARM,
+          borderRadius: 16,
           padding: 14,
           marginBottom: 16,
           borderWidth: 1,
-          borderColor: "#D2E0D8",
+          borderColor: BORDER_WARM,
         }}
       >
         <Text size={12} weight="bold" color={BRAND} style={{ marginBottom: 6 }}>
@@ -949,13 +975,14 @@ function StepAllergies({
           style={{
             backgroundColor: SURFACE,
             borderWidth: 1.5,
-            borderColor: dropdownOpen ? BRAND : "#DCE6E1",
-            borderRadius: 12,
+            borderColor: dropdownOpen ? BRAND : BORDER_WARM,
+            borderRadius: 14,
             paddingHorizontal: 14,
             paddingVertical: 12,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
+            gap: 8,
             shadowColor: "#000",
             shadowOpacity: dropdownOpen ? 0.05 : 0.02,
             shadowRadius: 4,
@@ -1180,17 +1207,19 @@ function StepAllergies({
         ) : (
           <View
             style={{
-              backgroundColor: "#F8FAF9",
-              borderRadius: 10,
+              backgroundColor: SURFACE_WARM,
+              borderRadius: 12,
               padding: 12,
               borderWidth: 1,
-              borderColor: "#E2ECE6",
+              borderColor: BORDER_WARM,
               flexDirection: "row",
+              flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "space-between",
+              gap: 10,
             }}
           >
-            <Text size={12} color={TEXT_MUTED}>
+            <Text size={12} color={TEXT_MUTED} style={{ flexShrink: 1 }}>
               {isAm ? "ምንም የምግብ አለርጂ አልተመረጠም።" : "No food allergies currently selected."}
             </Text>
             <Pressable
@@ -1200,11 +1229,11 @@ function StepAllergies({
               style={{
                 backgroundColor: BRAND_LIGHT,
                 paddingHorizontal: 10,
-                paddingVertical: 5,
+                paddingVertical: 6,
                 borderRadius: 8,
               }}
             >
-              <Text size={11} color={BRAND} weight="bold">
+              <Text size={11} color={BRAND_TEXT} weight="bold">
                 {isAm ? "✓ \"የታወቀ አለርጂ የለም\" ምልክት አድርግ" : "✓ Mark \"No Known Allergies\""}
               </Text>
             </Pressable>
@@ -1227,15 +1256,15 @@ function StepAllergies({
             value={customInput}
             onChangeText={setCustomInput}
             placeholder={isAm ? "ሌላ ምግብ ይጻፉ (ምሳሌ፦ ማንጎ፣ ሰናፍጭ)…" : "Type other food (e.g. Mango, Mustard, Food Dye)…"}
-            placeholderTextColor="#A0AEA6"
+            placeholderTextColor="#9295A1"
             onSubmitEditing={addCustomAllergy}
             returnKeyType="done"
             style={{
               flex: 1,
-              backgroundColor: SURFACE,
-              borderWidth: 1.5,
-              borderColor: "#DCE6E1",
-              borderRadius: 12,
+              backgroundColor: "#EEECEF",
+              borderWidth: 1,
+              borderColor: BORDER_WARM,
+              borderRadius: 14,
               paddingHorizontal: 14,
               paddingVertical: 10,
               fontSize: 14,
@@ -1355,10 +1384,10 @@ function StepMedical({
       <View
         style={{
           backgroundColor: SURFACE,
-          borderRadius: 16,
+          borderRadius: 20,
           padding: 16,
-          borderWidth: 1.5,
-          borderColor: "#DCE6E1",
+          borderWidth: 1,
+          borderColor: BORDER_WARM,
           marginBottom: 20,
         }}
       >
@@ -1447,11 +1476,11 @@ function StepEmergency({ contacts, setContacts }: any) {
           key={c.id}
           style={{
             backgroundColor: SURFACE,
-            borderRadius: 16,
+            borderRadius: 20,
             padding: 16,
             marginBottom: 16,
-            borderWidth: 1.5,
-            borderColor: "#DCE6E1",
+            borderWidth: 1,
+            borderColor: BORDER_WARM,
           }}
         >
           <View
@@ -1848,6 +1877,14 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
     }
   };
 
+  const wizardBrand = user?.daycare_name?.trim() || dict.common.appName;
+  const wizardInitials = wizardBrand
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "DC";
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: BG }}
@@ -1856,16 +1893,12 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
       {/* Header */}
       <SafeAreaView edges={["top"]}
         style={{
-          backgroundColor: SURFACE,
-          paddingTop: 8,
-          paddingBottom: 12,
-          paddingHorizontal: 16,
+          backgroundColor: BG,
+          paddingTop: 10,
+          paddingBottom: 14,
+          paddingHorizontal: 18,
           borderBottomWidth: 1,
-          borderBottomColor: "#E8EDEA",
-          shadowColor: "#000",
-          shadowOpacity: 0.04,
-          shadowRadius: 8,
-          elevation: 2,
+          borderBottomColor: BORDER_WARM,
         }}
       >
         <View
@@ -1873,13 +1906,41 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            marginBottom: 10,
-            flexWrap: "wrap",
-            gap: 8,
+            marginBottom: 12,
+            gap: 10,
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, flexShrink: 1 }}>
-            <BrandMark size={26} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+            {user?.daycare_logo_url ? (
+              <Image
+                source={{ uri: user.daycare_logo_url }}
+                style={{ width: 32, height: 32, borderRadius: 10, borderWidth: 1, borderColor: BORDER_WARM, backgroundColor: SURFACE }}
+                resizeMode="cover"
+              />
+            ) : user?.daycare_name ? (
+              <View
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: BRAND,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text size={12} weight="bold" color="#FFFFFF">
+                  {wizardInitials}
+                </Text>
+              </View>
+            ) : (
+              <BrandMark size={28} />
+            )}
+            <Text size={17} weight="bold" color={TEXT_DARK} numberOfLines={1} ellipsizeMode="tail" style={{ flexShrink: 1 }}>
+              {wizardBrand}
+            </Text>
+          </View>
+
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Go to Home Dashboard"
@@ -1887,42 +1948,17 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                backgroundColor: "#EBF3FF",
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                minHeight: 44,
-                borderRadius: 8,
-              }}
-            >
-              <House size={13} color={BRAND} weight="bold" style={{ marginRight: 4 }} />
-              <Text size={11} weight="bold" color={BRAND}>
-                {dict.tabs.Home}
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", flexShrink: 1, gap: 8 }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Go to First Page / Welcome"
-              onPress={async () => {
-                await logout();
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: "#F4F5F7",
+                backgroundColor: SURFACE,
                 borderWidth: 1,
-                borderColor: "#E2E4E8",
-                paddingHorizontal: 8,
-                paddingVertical: 5,
-                minHeight: 44,
-                borderRadius: 8,
+                borderColor: BORDER_WARM,
+                paddingHorizontal: 11,
+                minHeight: 40,
+                borderRadius: 20,
               }}
             >
-              <ArrowLeft size={13} color="#4A5568" weight="bold" style={{ marginRight: 3 }} />
-              <Text size={11} weight="bold" color="#4A5568">
-                {dict.common.back}
+              <House size={14} color={BRAND} weight="bold" style={{ marginRight: 5 }} />
+              <Text size={12} weight="semibold" color={BRAND}>
+                {dict.tabs.Home}
               </Text>
             </Pressable>
 
@@ -1935,17 +1971,14 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                backgroundColor: "#FFF5F5",
-                borderWidth: 1,
-                borderColor: "#FED7D7",
-                paddingHorizontal: 8,
-                paddingVertical: 5,
-                minHeight: 44,
-                borderRadius: 8,
+                backgroundColor: "#FCE9E3",
+                paddingHorizontal: 11,
+                minHeight: 40,
+                borderRadius: 20,
               }}
             >
-              <SignOut size={13} color={DANGER} weight="bold" style={{ marginRight: 3 }} />
-              <Text size={11} weight="bold" color={DANGER}>
+              <SignOut size={14} color={DANGER} weight="bold" style={{ marginRight: 5 }} />
+              <Text size={12} weight="semibold" color={DANGER}>
                 {dict.auth.signOut}
               </Text>
             </Pressable>
@@ -1957,7 +1990,7 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
       <ScrollView
         ref={scrollRef}
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 24, paddingBottom: 32 }}
+        contentContainerStyle={{ padding: 20, paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -1972,12 +2005,12 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
       {/* Bottom Navigation */}
       <SafeAreaView edges={["bottom"]}
         style={{
-          backgroundColor: SURFACE,
-          paddingHorizontal: 24,
-          paddingTop: 14,
+          backgroundColor: BG,
+          paddingHorizontal: 20,
+          paddingTop: 12,
           paddingBottom: 14,
           borderTopWidth: 1,
-          borderTopColor: "#E8EDEA",
+          borderTopColor: BORDER_WARM,
           flexDirection: "row",
           flexWrap: "wrap",
           gap: 12,
@@ -1991,13 +2024,15 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             style={{
               flex: 1,
               minWidth: 100,
+              minHeight: 52,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
               paddingVertical: 14,
-              borderRadius: 14,
-              borderWidth: 1.5,
-              borderColor: "#DCE6E1",
+              borderRadius: 26,
+              backgroundColor: SURFACE,
+              borderWidth: 1,
+              borderColor: BORDER_WARM,
               gap: 8,
             }}
           >
@@ -2015,19 +2050,20 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             style={{
               flex: 2,
               minWidth: 140,
+              minHeight: 52,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
               paddingVertical: 14,
-              borderRadius: 14,
+              borderRadius: 26,
               backgroundColor: BRAND,
               gap: 8,
             }}
           >
-            <Text size={15} weight="semibold" color="#fff">
+            <Text size={15} weight="semibold" color="#FFFFFF">
               {dict.common.continue}
             </Text>
-            <ArrowRight size={18} color="#fff" weight="bold" />
+            <ArrowRight size={18} color="#FFFFFF" weight="bold" />
           </Pressable>
         ) : (
           <Pressable
@@ -2038,21 +2074,22 @@ export function ChildProfileWizardScreen({ navigation, route }: any) {
             style={{
               flex: 2,
               minWidth: 140,
+              minHeight: 52,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
               paddingVertical: 14,
-              borderRadius: 14,
-              backgroundColor: saving ? "#7AAB92" : BRAND,
+              borderRadius: 26,
+              backgroundColor: saving ? "#5A6679" : BRAND,
               gap: 8,
             }}
           >
             {saving ? (
-              <ActivityIndicator color="#fff" size="small" />
+              <ActivityIndicator color="#FFFFFF" size="small" />
             ) : (
               <>
-                <CheckCircle size={20} color="#fff" weight="fill" />
-                <Text size={15} weight="semibold" color="#fff">
+                <CheckCircle size={20} color="#FFFFFF" weight="fill" />
+                <Text size={15} weight="semibold" color="#FFFFFF">
                   {dict.common.done}
                 </Text>
               </>

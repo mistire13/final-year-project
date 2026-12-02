@@ -1958,15 +1958,24 @@ html.lang-am .ankelba-portal .p-stat b {
 
 .p-chat-message.own {
   align-self: flex-end;
-  color: var(--cream-card);
+  color: #ffffff;
   background: var(--navy);
   border-color: var(--navy);
   border-radius: var(--radius-md) 5px var(--radius-md) var(--radius-md);
 }
 
-.p-chat-message p {
+.p-chat-message p,
+.ankelba-portal .p-chat-message p {
   margin: 2px 0 4px;
+  color: var(--navy);
   white-space: pre-wrap;
+}
+
+.p-chat-message.own strong,
+.p-chat-message.own p,
+.ankelba-portal .p-chat-message.own strong,
+.ankelba-portal .p-chat-message.own p {
+  color: #ffffff;
 }
 
 .p-chat-message time {
@@ -1977,7 +1986,7 @@ html.lang-am .ankelba-portal .p-stat b {
 }
 
 .p-chat-message.own time {
-  color: var(--line);
+  color: #cbd5e1;
 }
 
 .p-chat-state,
@@ -2569,7 +2578,31 @@ html.lang-am .ankelba-portal .p-stat b {
 
 .p-nav-overview { margin-bottom: 12px; }
 .p-workspace-brand { flex-direction: column; align-items: flex-start; gap: 8px; padding-bottom: 16px; }
-.p-workspace-wordmark, .p-workspace-center { display: flex; align-items: center; gap: 10px; }
+.p-workspace-wordmark, .p-workspace-center { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+.p-workspace-title { font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+.p-brand img.p-workspace-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: var(--cream-card);
+  flex-shrink: 0;
+  filter: none;
+}
+.p-workspace-monogram {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--navy);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 .p-workspace-center {
   width: 100%;
   padding: 8px 10px;

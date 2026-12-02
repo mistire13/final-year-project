@@ -17,7 +17,7 @@ export function onSessionExpired(listener: () => void): () => void {
 
 export const apiClient = axios.create({
   baseURL: getApiBaseUrl(),
-  timeout: 30000,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -26,6 +26,12 @@ export const apiClient = axios.create({
 function compactUserSnapshot(user: UserProfileMe): UserProfileMe {
   return {
     ...user,
+    daycare_logo_url:
+      typeof user.daycare_logo_url === 'string' &&
+      user.daycare_logo_url.startsWith('data:') &&
+      user.daycare_logo_url.length > 1500
+        ? undefined
+        : user.daycare_logo_url,
     linked_children: Array.isArray(user.linked_children)
       ? user.linked_children.map((child) => ({
           ...child,

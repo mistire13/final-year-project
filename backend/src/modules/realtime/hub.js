@@ -220,7 +220,7 @@ function buildMessageEvent(row, type) {
     messageId: Number(row.id),
     senderId: Number(row.sender_id),
     recipientId: Number(row.recipient_id),
-    ...(row.push_event_type === 'health' && type === 'message.changed' ? { notificationKind: 'health' } : {}),
+    ...( ['health', 'billing'].includes(row.push_event_type) && type === 'message.changed' ? { notificationKind: row.push_event_type } : {} ),
   };
 }
 function eventFor(row, type) {

@@ -104,7 +104,7 @@ function createBillingAutomation(pool,options={}){
       AND EXISTS(SELECT 1 FROM guardian_links g WHERE g.daycare_id=i.daycare_id AND g.child_id=i.child_id AND g.user_id=u.id)`,[daycareId])).rows;
     const day=localDay(now());let count=0;
     for(const invoice of invoices){const due=String(invoice.due_date).slice(0,10),delta=Math.round((Date.parse(day+'T00:00:00Z')-Date.parse(due+'T00:00:00Z'))/86400000);
-      const kind=delta<0&&delta>=-config.reminder_before_days?'before':delta>=config.reminder_after_days?'after':null;if(!kind)continue;
+      const kind=delta===0?'due':delta<0&&delta>=-config.reminder_before_days?'before':delta>=config.reminder_after_days?'after':null;if(!kind)continue;
       const channels=[...(config.in_app_reminders&&invoice.ui_preferences?.notifications?.messages!==false?['in_app']:[]),...(config.email_reminders&&invoice.ui_preferences?.notifications?.billing_email===true?['email']:[])];
       for(const channel of channels){const inserted=await c.query(`INSERT INTO billing_automation_reminders(daycare_id,invoice_id,user_id,channel,kind) VALUES($1,$2,$3,$4,$5) ON CONFLICT(daycare_id,invoice_id,user_id,channel,kind) DO NOTHING RETURNING id`,[daycareId,invoice.id,invoice.parent_id,channel,kind]);count+=inserted.rows.length;}}
     return count;

@@ -2,9 +2,10 @@ import React, { useEffect, useState, useRef } from "react";
 import "./portal.css";
 import { PageTransition } from "./WebMotion.web";
 import "./saas.css";
+import "./profile-detail.css";
 import { operatorApi as portalApi, apiError } from "./api";
 
-import { Badge, Button, Card, Icon, Modal, PasswordInput } from "./ui.web";
+import { Badge, Button, Card, Icon, PasswordInput } from "./ui.web";
 import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { OperatorSubscriptions } from "./SubscriptionViews.web";
 import { AccountSecurity } from "./AccountSecurity.web";
@@ -110,29 +111,6 @@ type SuperAdminPage =
   | "audit"
   | "health";
 
-function useDialogKeyboard(open: boolean, id: string, close: () => void) {
-  const closeRef = useRef(close);
-  closeRef.current = close;
-  useEffect(() => {
-    if (!open) return;
-    const dialog = document.getElementById(id);
-    if (!dialog) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const controls = () => Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[href]'));
-    controls()[0]?.focus();
-    const trap = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && dialog.getAttribute('aria-busy') !== 'true') { event.preventDefault(); closeRef.current(); }
-      if (event.key === 'Tab') {
-        const items = controls(), first = items[0], last = items[items.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-      }
-    };
-    dialog.addEventListener('keydown', trap);
-    return () => { dialog.removeEventListener('keydown', trap); previous?.focus(); };
-  }, [open, id]);
-}
-
 export default function SuperAdmin() {
   const { dict, locale } = useLanguage();
   const isAm = locale === "am";
@@ -227,9 +205,12 @@ export default function SuperAdmin() {
   const [deleteError, setDeleteError] = useState("");
   const [actionError, setActionError] = useState('');
   useEffect(() => { setActionError(''); }, [approveModal.open, rejectModal.open]);
-  useDialogKeyboard(approveModal.open, 'approval-dialog', () => setApproveModal({open:false,daycare:null,plan:'standard',trialDays:30}));
-  useDialogKeyboard(rejectModal.open, 'rejection-dialog', () => setRejectModal({open:false,daycare:null,reason:''}));
-  useDialogKeyboard(inspectModal.open, 'inspection-dialog', () => setInspectModal({open:false,daycare:null}));
+  const clearSubViews = () => {
+    setApproveModal({ open: false, daycare: null, plan: "standard", trialDays: 30 });
+    setRejectModal({ open: false, daycare: null, reason: "" });
+    setInspectModal({ open: false, daycare: null });
+    setDeleteTarget(null);
+  };
 
   const navigateTo = (path: string) => {
     window.history.pushState({}, "", path);
@@ -1012,6 +993,124 @@ export default function SuperAdmin() {
 
         {/* Content Container */}
         <div style={{ padding: "24px 28px", maxWidth: 1400, margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
+        {approveModal.open && approveModal.daycare ? (
+          <div className="pf-page pf-form-shell">
+            <div className="pf-topbar">
+              <Button variant="secondary" disabled={actionBusyId !== null} onClick={clearSubViews}>← {isAm ? "ተመለስ" : "Back"}</Button>
+            </div>
+            <section className="pf-header-card">
+              <div className="pf-header-main">
+                <span className="pf-role-eyebrow">{isAm ? "የማመልከቻ ውሳኔ" : "Application Decision"}</span>
+                <div className="pf-header-title-row"><h2>{isAm ? "ዴይኬሩን አጽድቅ" : "Approve Daycare Center"} · {approveModal.daycare.name}</h2></div>
+              </div>
+            </section>
+            <section className="pf-section">
+              <div className="journey j-panel" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 18px" }}>
+                <p style={{ margin: "0 0 8px" }}>{isAm ? <>ለ<strong>{approveModal.daycare.admin_email}</strong> አስተዳዳሪ <strong>{approveModal.daycare.name}</strong>ን አጽድቅ።</> : <>Approve <strong>{approveModal.daycare.name}</strong> for administrator <strong>{approveModal.daycare.admin_email}</strong>.</>}</p>
+                <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14 }}>{dict.portal.pages.licenseLabel}: <strong>{approveModal.daycare.license_number || (isAm ? "መደበኛ ምዝገባ" : "Standard Registration")}</strong> · {dict.portal.pages.physicalAddressLabel}: <strong>{approveModal.daycare.address || (isAm ? "አዲስ አበባ" : "Addis Ababa")}</strong></p>
+                <p style={{ margin: 0, color: "#166534", fontSize: 14, fontWeight: 600 }}>{isAm ? "ማጽደቅ የዴይኬሩን የስራ ቦታ ይከፍታል እንዲሁም የተከፈለበትን ጊዜ ያስጀምራል። የተረጋገጠ ክፍያ ያስፈልጋል።" : "Approval activates the daycare workspace and starts the paid period. A confirmed payment is required."}</p>
+              </div>
+              {actionError && <p role="alert" style={{color:'#9d3028'}}>{actionError}</p>}
+              <div className="pf-form-actions">
+                <Button variant="secondary" onClick={clearSubViews} disabled={actionBusyId !== null}>{dict.common.cancel}</Button>
+                <Button variant="success" onClick={handleApproveConfirm} disabled={actionBusyId !== null}>
+                  {actionBusyId === approveModal.daycare.id ? (isAm ? "በማጽደቅ ላይ…" : "Approving...") : (isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Application →")}
+                </Button>
+              </div>
+            </section>
+          </div>
+        ) : rejectModal.open && rejectModal.daycare ? (
+          <div className="pf-page pf-form-shell">
+            <div className="pf-topbar">
+              <Button variant="secondary" disabled={actionBusyId !== null} onClick={clearSubViews}>← {isAm ? "ተመለስ" : "Back"}</Button>
+            </div>
+            <section className="pf-header-card">
+              <div className="pf-header-main">
+                <span className="pf-role-eyebrow" style={{ color: "#c0392b" }}>{isAm ? "የማመልከቻ ውሳኔ" : "Application Decision"}</span>
+                <div className="pf-header-title-row"><h2>{isAm ? "የዴይኬር ማመልከቻን ውድቅ አድርግ" : "Reject Daycare Application"} · {rejectModal.daycare.name}</h2></div>
+              </div>
+            </section>
+            <section className="pf-section">
+              <p style={{ color: "var(--muted)", fontSize: 14, margin: 0 }}>
+                {isAm
+                  ? <><strong>{rejectModal.daycare.name}</strong>ን ውድቅ ማድረግ ማመልከቻውን ይዘጋል። የተረጋገጠ ክፍያ ካለ ለብቻው ይመልከቱት።</>
+                  : <>Rejecting <strong>{rejectModal.daycare.name}</strong> will mark the application as rejected. Review and resolve any confirmed payment separately.</>}
+              </p>
+              <label htmlFor="rejection-reason" className="pf-field wide">
+                <span className="pf-field-label">{isAm ? "ውድቅ የተደረገበት ምክንያት (በድርጊት መዝገብ ይቀመጣል)" : "Reason for Rejection (Logged to Audit Trail)"}</span>
+                <textarea id="rejection-reason" maxLength={2000} value={rejectModal.reason} onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })} rows={4} placeholder={isAm ? "ማመልከቻው ውድቅ የተደረገበትን ምክንያት ይጻፉ…" : "State the reason for rejecting this application..."} style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: "1.5px solid #dcd8cc", fontSize: 14, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
+              </label>
+              {actionError && <p role="alert" style={{color:'#9d3028'}}>{actionError}</p>}
+              <div className="pf-form-actions">
+                <Button variant="secondary" onClick={clearSubViews} disabled={actionBusyId !== null}>{dict.common.cancel}</Button>
+                <Button variant="danger-solid" onClick={handleRejectConfirm} disabled={actionBusyId !== null}>
+                  {actionBusyId === rejectModal.daycare.id ? (isAm ? "በመሰረዝ ላይ…" : "Rejecting...") : (isAm ? "ውድቅ ማድረጉን አረጋግጥ" : "Confirm Rejection")}
+                </Button>
+              </div>
+            </section>
+          </div>
+        ) : deleteTarget ? (
+          <div className="pf-page pf-form-shell">
+            <div className="pf-topbar">
+              <Button variant="secondary" disabled={actionBusyId !== null} onClick={clearSubViews}>← {isAm ? "ተመለስ" : "Back"}</Button>
+            </div>
+            <section className="pf-header-card">
+              <div className="pf-header-main">
+                <span className="pf-role-eyebrow" style={{ color: "#c0392b" }}>{isAm ? "ከፍተኛ ጥንቃቄ" : "Tenant Removal"}</span>
+                <div className="pf-header-title-row"><h2>{isAm ? `${deleteTarget.name}ን ሰርዝ` : `Delete ${deleteTarget.name}`}</h2></div>
+              </div>
+            </section>
+            <section className="pf-section">
+              <p style={{ margin: 0 }}>{isAm ? "ይህ ዴይኬሩን ከዝርዝር ያጠፋል እንዲሁም የሰራተኞችንና የወላጆችን መግቢያ ያግዳል። የልጆች መረጃ፣ ሪፖርቶች፣ ክፍያዎች እና የድርጊት ታሪክ ተጠብቀው ይቆያሉ።" : "This removes the daycare from the directory and blocks staff and parent access. Child records, reports, payments and audit history are retained. Finish any active care or pickups before proceeding."}</p>
+              <label className="p-field">{isAm ? `የዴይኬሩን ስም ይጻፉ፦ ${deleteTarget.name}` : `Type the daycare name: ${deleteTarget.name}`}
+                <input value={deleteName} onChange={e => setDeleteName(e.target.value)} disabled={actionBusyId !== null} />
+              </label>
+              <label className="p-field">{isAm ? "የሚሰረዝበት ምክንያት (ቢያንስ 12 ፊደል)" : "Reason for deletion (at least 12 characters)"}
+                <textarea value={deleteReason} onChange={e => setDeleteReason(e.target.value)} maxLength={2000} rows={3} disabled={actionBusyId !== null} />
+              </label>
+              {deleteError && <p role="alert" style={{ color: "#9d3028" }}>{deleteError}</p>}
+              <div className="pf-form-actions">
+                <Button variant="secondary" disabled={actionBusyId !== null} onClick={clearSubViews}>{dict.common.cancel}</Button>
+                <Button variant="danger" disabled={actionBusyId !== null || deleteName !== deleteTarget.name || deleteReason.trim().length < 12}
+                  onClick={async () => {
+                    setActionBusyId(deleteTarget.id); setDeleteError("");
+                    try {
+                      await portalApi.deleteDaycare(deleteTarget.id, {version:deleteTarget.version,confirmation:deleteName,reason:deleteReason.trim()});
+                      setDaycares(items => items.filter(item => item.id !== deleteTarget.id));
+                      setDeleteTarget(null); showToast(isAm ? "ዴይኬሩ ተሰርዟል። የቀድሞ መዝገቦች ተጠብቀዋል።" : "Daycare deleted. Historical records retained.");
+                      void loadAllPlatformData();
+                    } catch (error) { setDeleteError(apiError(error)); }
+                    finally { setActionBusyId(null); }
+                  }}>{actionBusyId === deleteTarget.id ? (isAm ? "በመሰረዝ ላይ…" : "Deleting…") : (isAm ? "ዴይኬር ሰርዝ" : "Delete daycare")}</Button>
+              </div>
+            </section>
+          </div>
+        ) : inspectModal.open && inspectModal.daycare ? (
+          <div className="pf-page pf-form-shell">
+            <div className="pf-topbar">
+              <Button variant="secondary" onClick={clearSubViews}>← {isAm ? "ተመለስ" : "Back"}</Button>
+            </div>
+            <section className="pf-header-card">
+              <div className="pf-header-main">
+                <span className="pf-role-eyebrow">{isAm ? "የዴይኬር መዝገብ" : "Daycare Tenant Profile"}</span>
+                <div className="pf-header-title-row">
+                  <h2>{inspectModal.daycare.name}</h2>
+                  <Badge value={inspectModal.daycare.status} />
+                </div>
+                <p className="pf-header-subtitle">Slug: <code>{inspectModal.daycare.slug}</code> · Tenant ID: #{inspectModal.daycare.id}</p>
+              </div>
+            </section>
+            <section className="pf-section">
+              <div className="pf-form-grid cols-2">
+                <div className="pf-field"><span className="pf-field-label">{isAm ? "ዋና አስተዳዳሪ" : "Primary Administrator"}</span><div className="pf-field-value">{inspectModal.daycare.admin_name} · {inspectModal.daycare.admin_email}</div></div>
+                <div className="pf-field"><span className="pf-field-label">{isAm ? "ፈቃድ እና አድራሻ" : "License & Address"}</span><div className="pf-field-value">{inspectModal.daycare.license_number || "—"} · {inspectModal.daycare.address || "—"}</div></div>
+                <div className="pf-field"><span className="pf-field-label">{isAm ? "የአባልነት እቅድ" : "Subscription Plan"}</span><div className="pf-field-value">{(inspectModal.daycare.subscription_terms?.name || ((inspectModal.daycare.subscription_terms?.code || inspectModal.daycare.subscription_plan || inspectModal.daycare.requested_plan) === "premium" ? "Plus" : "Standard"))}{inspectModal.daycare.subscription_status ? ` (${inspectModal.daycare.subscription_status})` : ""}</div></div>
+                <div className="pf-field"><span className="pf-field-label">{isAm ? "የልጆች ምዝገባ እና ሰራተኞች" : "Student Enrollment & Staff"}</span><div className="pf-field-value">{inspectModal.daycare.active_children_count || 0}{inspectModal.daycare.max_children ? ` / ${inspectModal.daycare.max_children}` : ""} {isAm ? "ንቁ ልጆች" : "Active Children"} · {inspectModal.daycare.staff_count || 0} {isAm ? "ሰራተኞች" : "staff"}</div></div>
+              </div>
+              <div className="pf-form-actions"><Button variant="primary" onClick={clearSubViews}>{dict.common.close}</Button></div>
+            </section>
+          </div>
+        ) : (
         <PageTransition page={activePage} className="">
           {activePage === "subscriptions" && <OperatorSubscriptions daycares={daycares} initialId={subscriptionId} onChanged={loadAllPlatformData} />}
           
@@ -2123,297 +2222,9 @@ export default function SuperAdmin() {
           )}
 
         </PageTransition>
+        )}
         </div>
       </main>
-
-      {/* ========================================================================= */}
-      {/* MODAL 1: APPROVE DAYCARE APPLICATION */}
-      {/* ========================================================================= */}
-      {approveModal.open && approveModal.daycare && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(11, 23, 38, 0.7)",
-            backdropFilter: "blur(6px)",
-            WebkitBackdropFilter: "blur(6px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 9999,
-            padding: 20,
-          }}
-        >
-          <div
-            id="approval-dialog" role="dialog" aria-modal="true" aria-labelledby="approval-title" aria-busy={actionBusyId===approveModal.daycare.id}
-            style={{
-              background: "#ffffff",
-              borderRadius: 20,
-              padding: "32px 36px",
-              width: "100%",
-              maxWidth: 500,
-              maxHeight: 'calc(100dvh - 40px)', overflowY: 'auto', boxSizing: 'border-box',
-              boxShadow: "0 24px 60px rgba(0, 0, 0, 0.25)",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
-              <h3 id="approval-title" style={{ fontSize: 20, fontWeight: 800, color: "#10263B", margin: 0 }}>
-                {isAm ? "ዴይኬሩን አጽድቅ" : "Approve Daycare Center"}
-              </h3>
-              <button
-                aria-label={dict.portal.ui.closeDialog} disabled={actionBusyId===approveModal.daycare.id}
-                onClick={() => setApproveModal({ open: false, daycare: null, plan: "standard", trialDays: 30 })}
-                style={{ background: "none", border: "none", fontSize: 18, cursor: "pointer", color: "var(--muted)" }}
-              >
-                ✕
-              </button>
-            </div>
-            <div className="journey j-panel" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 18px", marginBottom: 20 }}>
-              <p style={{ margin: "0 0 8px" }}>{isAm ? <>ለ<strong>{approveModal.daycare.admin_email}</strong> አስተዳዳሪ <strong>{approveModal.daycare.name}</strong>ን አጽድቅ።</> : <>Approve <strong>{approveModal.daycare.name}</strong> for administrator <strong>{approveModal.daycare.admin_email}</strong>.</>}</p>
-              <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14 }}>{dict.portal.pages.licenseLabel}: <strong>{approveModal.daycare.license_number || (isAm ? "መደበኛ ምዝገባ" : "Standard Registration")}</strong> · {dict.portal.pages.physicalAddressLabel}: <strong>{approveModal.daycare.address || (isAm ? "አዲስ አበባ" : "Addis Ababa")}</strong></p>
-              <p style={{ margin: 0, color: "#166534", fontSize: 14, fontWeight: 600 }}>{isAm ? "ማጽደቅ የዴይኬሩን የስራ ቦታ ይከፍታል እንዲሁም የተከፈለበትን ጊዜ ያስጀምራል። የተረጋገጠ ክፍያ ያስፈልጋል።" : "Approval activates the daycare workspace and starts the paid period. A confirmed payment is required."}</p>
-            </div>
-            {actionError && <p role="alert" style={{color:'#9d3028'}}>{actionError}</p>}
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
-              <Button
-                variant="secondary"
-                onClick={() => setApproveModal({ open: false, daycare: null, plan: "standard", trialDays: 30 })}
-                disabled={actionBusyId !== null}
-              >
-                {dict.common.cancel}
-              </Button>
-              <Button
-                variant="success"
-                onClick={handleApproveConfirm}
-                disabled={actionBusyId !== null}
-              >
-                {actionBusyId === approveModal.daycare.id ? (isAm ? "በማጽደቅ ላይ…" : "Approving...") : (isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Application →")}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 2: REJECT DAYCARE APPLICATION */}
-      {/* ========================================================================= */}
-      {rejectModal.open && rejectModal.daycare && (
-        <div
-          id="rejection-dialog" role="dialog" aria-modal="true" aria-labelledby="rejection-title" aria-busy={actionBusyId===rejectModal.daycare.id}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(11, 23, 38, 0.7)",
-            backdropFilter: "blur(6px)",
-            WebkitBackdropFilter: "blur(6px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 9999,
-            padding: 20,
-          }}
-        >
-          <div
-            style={{
-              background: "#ffffff",
-              borderRadius: 20,
-              padding: "32px 36px",
-              width: "100%",
-              maxWidth: 480,
-              maxHeight: 'calc(100dvh - 40px)', overflowY: 'auto', boxSizing: 'border-box',
-              boxShadow: "0 24px 60px rgba(0, 0, 0, 0.25)",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
-              <h3 id="rejection-title" style={{ fontSize: 20, fontWeight: 800, color: "#c0392b", margin: 0 }}>
-                {isAm ? "የዴይኬር ማመልከቻን ውድቅ አድርግ" : "Reject Daycare Application"}
-              </h3>
-              <button
-                aria-label={dict.portal.ui.closeDialog} disabled={actionBusyId===rejectModal.daycare.id}
-                onClick={() => setRejectModal({ open: false, daycare: null, reason: "" })}
-                style={{ background: "none", border: "none", fontSize: 18, cursor: "pointer", color: "var(--muted)" }}
-              >
-                ✕
-              </button>
-            </div>
-            <p style={{ color: "var(--muted)", fontSize: 14, margin: "0 0 18px" }}>
-              {isAm
-                ? <><strong>{rejectModal.daycare.name}</strong>ን ውድቅ ማድረግ ማመልከቻውን ይዘጋል። የተረጋገጠ ክፍያ ካለ ለብቻው ይመልከቱት።</>
-                : <>Rejecting <strong>{rejectModal.daycare.name}</strong> will mark the application as rejected. Review and resolve any confirmed payment separately.</>}
-            </p>
-
-            <div style={{ marginBottom: 24 }}>
-              <label htmlFor="rejection-reason" style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#10263B", marginBottom: 6 }}>
-                {isAm ? "ውድቅ የተደረገበት ምክንያት (በድርጊት መዝገብ ይቀመጣል)" : "Reason for Rejection (Logged to Audit Trail)"}
-              </label>
-              <textarea
-                id="rejection-reason" maxLength={2000}
-                value={rejectModal.reason}
-                onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
-                rows={3}
-                placeholder={isAm ? "ማመልከቻው ውድቅ የተደረገበትን ምክንያት ይጻፉ…" : "State the reason for rejecting this application..."}
-                style={{
-                  width: "100%",
-                  padding: "10px 14px",
-                  borderRadius: 10,
-                  border: "1.5px solid #dcd8cc",
-                  fontSize: 14,
-                  fontFamily: "inherit",
-                  resize: "vertical",
-                  boxSizing: "border-box",
-                }}
-              />
-            </div>
-
-            {actionError && <p role="alert" style={{color:'#9d3028'}}>{actionError}</p>}
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
-              <Button
-                variant="secondary"
-                onClick={() => setRejectModal({ open: false, daycare: null, reason: "" })}
-                disabled={actionBusyId !== null}
-              >
-                {dict.common.cancel}
-              </Button>
-              <Button
-                variant="danger-solid"
-                onClick={handleRejectConfirm}
-                disabled={actionBusyId !== null}
-              >
-                {actionBusyId === rejectModal.daycare.id ? (isAm ? "በመሰረዝ ላይ…" : "Rejecting...") : (isAm ? "ውድቅ ማድረጉን አረጋግጥ" : "Confirm Rejection")}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 3: INSPECT DAYCARE DETAILS */}
-      {/* ========================================================================= */}
-      {deleteTarget && <Modal title={isAm ? `${deleteTarget.name}ን ሰርዝ` : `Delete ${deleteTarget.name}`} onClose={() => { if (actionBusyId === null) setDeleteTarget(null); }}>
-        <p>{isAm ? "ይህ ዴይኬሩን ከዝርዝር ያጠፋል እንዲሁም የሰራተኞችንና የወላጆችን መግቢያ ያግዳል። የልጆች መረጃ፣ ሪፖርቶች፣ ክፍያዎች እና የድርጊት ታሪክ ተጠብቀው ይቆያሉ።" : "This removes the daycare from the directory and blocks staff and parent access. Child records, reports, payments and audit history are retained. Finish any active care or pickups before proceeding."}</p>
-        <label className="p-field">{isAm ? `የዴይኬሩን ስም ይጻፉ፦ ${deleteTarget.name}` : `Type the daycare name: ${deleteTarget.name}`}
-          <input value={deleteName} onChange={e => setDeleteName(e.target.value)} disabled={actionBusyId !== null} />
-        </label>
-        <label className="p-field">{isAm ? "የሚሰረዝበት ምክንያት (ቢያንስ 12 ፊደል)" : "Reason for deletion (at least 12 characters)"}
-          <textarea value={deleteReason} onChange={e => setDeleteReason(e.target.value)} maxLength={2000} disabled={actionBusyId !== null} />
-        </label>
-        {deleteError && <p role="alert">{deleteError}</p>}
-        <Button variant="secondary" disabled={actionBusyId !== null} onClick={() => setDeleteTarget(null)}>{dict.common.cancel}</Button>
-        <Button variant="danger" disabled={actionBusyId !== null || deleteName !== deleteTarget.name || deleteReason.trim().length < 12}
-          onClick={async () => {
-            setActionBusyId(deleteTarget.id); setDeleteError("");
-            try {
-              await portalApi.deleteDaycare(deleteTarget.id, {version:deleteTarget.version,confirmation:deleteName,reason:deleteReason.trim()});
-              setDaycares(items => items.filter(item => item.id !== deleteTarget.id));
-              setDeleteTarget(null); showToast(isAm ? "ዴይኬሩ ተሰርዟል። የቀድሞ መዝገቦች ተጠብቀዋል።" : "Daycare deleted. Historical records retained.");
-              void loadAllPlatformData();
-            } catch (error) { setDeleteError(apiError(error)); }
-            finally { setActionBusyId(null); }
-          }}>{actionBusyId === deleteTarget.id ? (isAm ? "በመሰረዝ ላይ…" : "Deleting…") : (isAm ? "ዴይኬር ሰርዝ" : "Delete daycare")}</Button>
-      </Modal>}
-      {inspectModal.open && inspectModal.daycare && (
-        <div
-          id="inspection-dialog" role="dialog" aria-modal="true" aria-label={isAm ? `የዴይኬር ዝርዝር፦ ${inspectModal.daycare.name}` : `Daycare details: ${inspectModal.daycare.name}`} aria-busy={actionBusyId===inspectModal.daycare.id}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(11, 23, 38, 0.7)",
-            backdropFilter: "blur(6px)",
-            WebkitBackdropFilter: "blur(6px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 9999,
-            padding: 20,
-          }}
-        >
-          <div
-            style={{
-              background: "#ffffff",
-              borderRadius: 20,
-              padding: "32px 36px",
-              width: "100%",
-              maxWidth: 580,
-              maxHeight: 'calc(100dvh - 40px)', overflowY: 'auto', boxSizing: 'border-box',
-              boxShadow: "0 24px 60px rgba(0, 0, 0, 0.25)",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
-              <div>
-                <h3 style={{ fontSize: 22, fontWeight: 800, color: "#10263B", margin: "0 0 4px" }}>
-                  {inspectModal.daycare.name}
-                </h3>
-                <span style={{ fontSize: 14, color: "var(--muted)" }}>
-                  Slug: <code>{inspectModal.daycare.slug}</code> (Tenant ID: #{inspectModal.daycare.id})
-                </span>
-              </div>
-              <Badge value={inspectModal.daycare.status} />
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                gap: 16,
-                padding: "16px 0",
-                borderTop: "1px solid #eeece6",
-                borderBottom: "1px solid #eeece6",
-                marginBottom: 20,
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>{isAm ? "ዋና አስተዳዳሪ" : "Primary Administrator"}</div>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{inspectModal.daycare.admin_name}</div>
-                <div style={{ fontSize: 14, color: "var(--muted)" }}>{inspectModal.daycare.admin_email}</div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>{isAm ? "ፈቃድ እና አድራሻ" : "License & Regulatory"}</div>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{inspectModal.daycare.license_number || (isAm ? "አልተመዘገበም" : "Not on file")}</div>
-                <div style={{ fontSize: 14, color: "var(--muted)" }}>{inspectModal.daycare.address}</div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>{isAm ? "የአባልነት እቅድ" : "Subscription Plan"}</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "#10263B" }}>
-                  {(inspectModal.daycare.subscription_terms?.name || ((inspectModal.daycare.subscription_terms?.code || inspectModal.daycare.subscription_plan || inspectModal.daycare.requested_plan) === "premium" ? "Plus" : "Standard"))}
-                  {inspectModal.daycare.subscription_status ? ` (${inspectModal.daycare.subscription_status})` : ""}
-                </div>
-                <div style={{ fontSize: 14, color: "var(--muted)" }}>
-                  {inspectModal.daycare.subscription_ends_at ? `${isAm ? "የተከፈለበት እስከ" : "Paid through"} ${new Date(inspectModal.daycare.subscription_ends_at).toLocaleDateString(isAm ? "am-ET" : "en")}` : (isAm ? "ይፋዊ የዴይኬር ምዝገባ" : "Official center registration")}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>{isAm ? "የልጆች ምዝገባ እና ሰራተኞች" : "Student Enrollment & Staff"}</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "#10263B" }}>
-                  {inspectModal.daycare.active_children_count || 0}{inspectModal.daycare.max_children ? ` / ${inspectModal.daycare.max_children}` : ""} {isAm ? "ንቁ ልጆች" : "Active Children Enrolled"}
-                </div>
-                <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>
-                  {inspectModal.daycare.children_count || 0} {isAm ? "ልጆች" : "total child profiles"} · {inspectModal.daycare.staff_count || 0} {isAm ? "ሰራተኞች" : "staff members"}
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-              
-              <div style={{ display: "flex", gap: 10 }}>
-
-                <Button variant="primary" onClick={() => setInspectModal({ open: false, daycare: null })}>
-                  {dict.common.close}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 4: UPDATE PLAN & MAX CHILDREN QUOTA */}
-      {/* ========================================================================= */}
-
     </div>
   );
 }

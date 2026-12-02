@@ -250,6 +250,7 @@ export function IconButton({
 }
 export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
   const navigation = useNavigation<any>();
+  const { user } = useAuth();
   const { dict, locale } = useLanguage();
   const [badgeCount, setBadgeCount] = React.useState(0);
   const mounted = React.useRef(true);
@@ -260,7 +261,7 @@ export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
   }, []);
   useRealtime(event => {
     if (event.type === 'ready' || event.type === 'message.changed' || event.type === 'message.read' || event.type === 'pickup.recorded' ||
-      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'reports', 'attendance'].includes(event.resource))) fetchBadges();
+      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'reports', 'attendance', 'billing', 'finances', 'store', 'events'].includes(event.resource))) fetchBadges();
   });
 
   React.useEffect(() => {
@@ -273,17 +274,63 @@ export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
     };
   }, [navigation, fetchBadges]);
 
+  const daycareName = user?.daycare_name?.trim() || "";
+  const daycareLogo = user?.daycare_logo_url || null;
+  const displayBrand = daycareName || dict.common.appName;
+  const brandInitials = (daycareName || dict.common.appName)
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "DC";
+  const userInitials = (user?.name || "U")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "U";
+
   return (
     <View style={s.header}>
       <MotionPressable
         accessibilityRole="button"
-        accessibilityLabel={`${dict.common.appName} ${dict.tabs.Home}`}
+        accessibilityLabel={`${displayBrand} ${dict.tabs.Home}`}
         onPress={() => navigation.navigate("MainTabs", { screen: "Home" })}
-        style={s.row}
+        style={[s.row, { flex: 1, minWidth: 0, marginRight: 8 }]}
       >
-        <BrandMark size={31} />
-        <Text size={25} weight="semibold">
-          {dict.common.appName}
+        {daycareLogo ? (
+          <Image
+            accessibilityLabel={`${displayBrand} logo`}
+            source={{ uri: daycareLogo }}
+            style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: colors.bgMuted, borderWidth: 1, borderColor: colors.borderCard }}
+            resizeMode="cover"
+          />
+        ) : daycareName ? (
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 10,
+              backgroundColor: colors.bgNavy,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <NativeText style={{ fontSize: 13, fontFamily: fonts.bold, color: "#FFFFFF" }}>
+              {brandInitials}
+            </NativeText>
+          </View>
+        ) : (
+          <BrandMark size={31} />
+        )}
+        <Text
+          size={daycareName ? 19 : 25}
+          weight={daycareName ? "bold" : "semibold"}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={{ flexShrink: 1 }}
+        >
+          {displayBrand}
         </Text>
       </MotionPressable>
       <View style={[s.row, { gap: 6 }]}>
@@ -336,7 +383,15 @@ export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
           onPress={() => navigation.navigate("MainTabs", { screen: "Profile" })}
           style={s.brandAvatar}
         >
-          <BrandMark size={27} />
+          {daycareName ? (
+            <Avatar
+              source={user?.photo_url ? { uri: user.photo_url } : undefined}
+              initials={userInitials}
+              size={34}
+            />
+          ) : (
+            <BrandMark size={27} />
+          )}
         </MotionPressable>
       </View>
     </View>

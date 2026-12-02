@@ -6,6 +6,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { translateStatus } from '../i18n';
 import VeritasReceiptDetails, { PaymentVerificationInfo } from '../portal/VeritasReceiptDetails.web';
 import LottieVerified from './LottieVerified.web';
+import { canCancelPaymentSession } from './paymentSession';
 
 export type PaymentSession = {
   id: string;
@@ -60,6 +61,8 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [copiedField, setCopiedField] = useState<'amount' | 'account' | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelAck, setCancelAck] = useState(false);
   const requestInFlight = useRef(false);
   const errorNotice = useRef<HTMLParagraphElement>(null);
   const recoverySession = useRef<{ id: string; token: string } | null>(null);
@@ -267,7 +270,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
         setError(co.alreadyConfirmedErr);
         return;
       }
-      if (!['rejected', 'resolved'].includes(current.status) && !currentExpired) {
+      if (!['rejected', 'resolved', 'cancelled'].includes(current.status) && !currentExpired) {
         save(current);
         setError(co.stillActiveErr);
         return;
@@ -277,6 +280,8 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
       setSession(null);
       setReference('');
       setRestartAcknowledged(false);
+      setCancelOpen(false);
+      setCancelAck(false);
       setShowCelebration(false);
       onSession?.(null);
     } catch (e) {
@@ -287,9 +292,38 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
     }
   };
 
+  const cancelSession = async () => {
+    if (!session || !cancelAck || busy || requestInFlight.current) return;
+    requestInFlight.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await portalApi.cancelPaymentIntent(session.id, session.token);
+      clearApplicationPayment();
+      recoverySession.current = null;
+      setSession(null);
+      setReference('');
+      setSuffix('');
+      setCancelOpen(false);
+      setCancelAck(false);
+      setRestartAcknowledged(false);
+      setShowCelebration(false);
+      setNotice(co.sessionCancelledMsg);
+      onSession?.(null);
+    } catch (e) {
+      setError(apiError(e));
+      if ((e as any)?.response?.status === 404) setRestoreMissing(true);
+    } finally {
+      requestInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
   const verified = session?.status === 'verified' || session?.status === 'approved';
   const expired = !!session?.expires_at && new Date(session.expires_at).getTime() <= Date.now();
-  const mayRestart = !!session && !verified && session.status !== 'consumed' && (expired || ['rejected', 'resolved'].includes(session.status));
+  const mayRestart = !!session && !verified && session.status !== 'consumed' && (expired || ['rejected', 'resolved', 'cancelled'].includes(session.status));
+  const mayCancel = canCancelPaymentSession(session) && !expired && !mayRestart;
   const recipient = session?.recipient;
   const recipientAccount = typeof recipient === 'string' ? recipient : recipient?.account || recipient?.account_number || '';
   const recipientName = session?.recipient_name || session?.terms?.recipient_name || '';
@@ -302,7 +336,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   const timerMinutes = Math.floor((timeLeft ?? 0) / 60);
   const timerSeconds = (timeLeft ?? 0) % 60;
   const timerFormatted = `${String(timerMinutes).padStart(2, '0')}:${String(timerSeconds).padStart(2, '0')}`;
-  const isExpiringSoon = timeLeft !== null && timeLeft <= 60;
+  const isExpiringSoon = timeLeft !== null && timeLeft <= 90;
 
   if (restoreMissing) return <div className="journey">
     <div className="j-panel" role="alert"><h2>{co.sessionUnavailableTitle}</h2>
@@ -395,6 +429,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                 <p className="j-muted">
                   {co.sameEmailHint}
                 </p>
+                {notice && <p role="status">{notice}</p>}
                 <button type="submit" className="saas-btn saas-btn-primary" disabled={busy || accountsLoading}>
                   {busy ? co.preparingPayment : co.continueToPayment}
                 </button>
@@ -562,7 +597,50 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                 >
                   {co.refreshStatus}
                 </button>
+                {mayCancel && !cancelOpen && (
+                  <button
+                    type="button"
+                    className="saas-btn saas-btn-ghost"
+                    disabled={busy}
+                    onClick={() => { setCancelOpen(true); setCancelAck(false); }}
+                  >
+                    {co.cancelSessionBtn}
+                  </button>
+                )}
               </div>
+              {mayCancel && cancelOpen && (
+                <div className="j-panel" role="region" aria-label={co.cancelSessionTitle} style={{ marginTop: 12 }}>
+                  <p style={{ marginTop: 0 }}><strong>{co.cancelSessionTitle}</strong></p>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 12 }}>
+                    <input
+                      type="checkbox"
+                      checked={cancelAck}
+                      disabled={busy}
+                      onChange={e => setCancelAck(e.target.checked)}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span>{co.cancelSessionAck}</span>
+                  </label>
+                  <div className="j-actions">
+                    <button
+                      type="button"
+                      className="saas-btn saas-btn-primary"
+                      disabled={busy || !cancelAck}
+                      onClick={() => void cancelSession()}
+                    >
+                      {co.cancelSessionConfirm}
+                    </button>
+                    <button
+                      type="button"
+                      className="saas-btn saas-btn-ghost"
+                      disabled={busy}
+                      onClick={() => { setCancelOpen(false); setCancelAck(false); }}
+                    >
+                      {co.cancelSessionKeep}
+                    </button>
+                  </div>
+                </div>
+              )}
               <p className="j-muted">{co.keepSessionNote}</p>
             </>
           )}

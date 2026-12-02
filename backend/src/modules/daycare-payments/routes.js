@@ -13,6 +13,7 @@ router.get('/receiving-accounts',wrap(req=>service.receivingAccounts(req.user)))
 router.get('/requests',wrap(req=>service.list(req.query,req.user)));
 router.post('/requests',allowRoles('parent'),wrap(req=>service.create(req.body,req.user)));
 router.get('/requests/:id',wrap(req=>service.get(req.params.id,req.user)));
+router.post('/requests/:id/cancel',allowRoles('parent'),wrap(req=>service.cancel(req.params.id,req.body,req.user)));
 router.post('/requests/:id/verify',allowRoles('parent'),receiptLimit,wrap(req=>service.verify(req.params.id,req.body,req.user)));
 router.post('/requests/:id/review',allowRoles('admin'),wrap(req=>service.review(req.params.id,req.body,req.user)));
 router.post('/requests/:id/resolve',allowRoles('admin'),wrap(req=>service.resolve(req.params.id,req.body,req.user)));

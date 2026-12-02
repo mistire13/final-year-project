@@ -45,6 +45,8 @@ export interface User {
   photo_url?: string | null;
   id: number;
   daycare_id?: number | null;
+  daycare_name?: string | null;
+  daycare_logo_url?: string | null;
   name: string;
   email: string;
   phone?: string;

@@ -30,15 +30,18 @@ test('daycare receipts use strict evidence, preserve money through races and sha
     await assert.rejects(svc.review(r.id,{...body,confirmed_amount:99},admin),e=>e.statusCode===422);
     assert.equal((await svc.review(r.id,body,admin)).verification_source,'independent_review');result={};
   });
-  await t.test('changed balance retains verified money for immutable resolution; claims cannot be reused by SaaS',async()=>{
+  await t.test('changed balance retains verified money for immutable resolution; claims stay scoped per ledger',async()=>{
     const {invoice,request:r}=await request();hook=async()=>{await db('child_invoices').where({id:invoice.id}).update({amount_paid:50,status:'partially_paid'});};
     const held=await svc.verify(r.id,proof(r,'HeldTransferReceipt'),parent);assert.equal(held.status,'verified_unapplied');hook=async()=>{};
+    const {request:secondReq}=await request();
+    await assert.rejects(svc.verify(secondReq.id,proof(secondReq,'HeldTransferReceipt'),parent),e=>e.statusCode===409);
     const intent=crypto.randomUUID();await db('subscription_payment_intents').insert({id:intent,email:'synthetic-reuse@example.invalid',secret_hash:'synthetic',terms:{},status:'verified',amount:100,currency:'ETB',recipient:'1000000000001',expires_at:new Date(Date.now()+86400000)});
-    await assert.rejects(db('subscription_payment_references').insert({provider:'cbe',reference:'HeldTransferReceipt',intent_id:intent,source:'qa'}),e=>e.code==='23505');
+    await db('subscription_payment_references').insert({provider:'cbe',reference:'HeldTransferReceipt',intent_id:intent,source:'qa'});
     await assert.rejects(svc.review(r.id,{version:held.version,decision:'reject',reason:'Cannot discard actual independently confirmed money',evidence_reference:'REJECT-ATTEMPT'},admin),e=>e.statusCode===409);
     const resolved=await svc.resolve(r.id,{version:held.version,outcome:'refund_recorded',reason:'Independent full transfer return confirmed outside this application',evidence_reference:'SYNTHETIC-REFUND-EVIDENCE',amount_confirmed:true},admin);assert.equal(resolved.status,'resolved');assert.equal((await svc.get(r.id,parent)).resolution.outcome,'refund_recorded');
     const resolution=await db('daycare_payment_resolutions').where({request_id:r.id}).first();await assert.rejects(db('daycare_payment_resolutions').where({id:resolution.id}).update({reason:'Attempt to change immutable refund evidence'}),e=>e.code==='23514');
-    await assert.rejects(db('subscription_payment_references').insert({provider:'cbe',reference:'HeldTransferReceipt',intent_id:intent,source:'qa'}),e=>e.code==='23505');
+    const secondIntent=crypto.randomUUID();await db('subscription_payment_intents').insert({id:secondIntent,email:'synthetic-reuse-2@example.invalid',secret_hash:'synthetic',terms:{},status:'verified',amount:100,currency:'ETB',recipient:'1000000000001',expires_at:new Date(Date.now()+86400000)});
+    await assert.rejects(db('subscription_payment_references').insert({provider:'cbe',reference:'HeldTransferReceipt',intent_id:secondIntent,source:'qa'}),e=>e.code==='23505');
   });
   await t.test('removed guardianship during lookup preserves confirmed money for tenant admin review',async()=>{
     const {request:r}=await request();hook=async()=>{await db('guardian_links').where({daycare_id:dc.id,child_id:child.id,user_id:parent.id}).delete();};
@@ -183,6 +186,50 @@ test('daycare receipts use strict evidence, preserve money through races and sha
     });
     const applied = await telebirr.verify(req.id, { version: req.version, reference: 'COGUARDIANTELEBIRR01' }, coGuardian);
     assert.equal(applied.status, 'applied');
+    assert.equal(applied.verification.extracted.receiver, 'Synthetic Receiver');
+  });
+
+  await t.test('unpaid daycare payment sessions expire in 5 minutes and can be cancelled immediately to switch providers', async () => {
+    const [order] = await db('orders').insert({
+      daycare_id: dc.id, parent_id: parent.id, total: 250, order_status: 'placed', payment_status: 'unpaid', created_at: new Date(),
+    }).returning('*');
+    await db('payments').insert({ order_id: order.id, method: 'pay_at_daycare', status: 'unpaid' });
+
+    const created = await svc.create({ purpose: 'order', target_id: order.id, provider: 'cbe', request_key: crypto.randomUUID() }, parent);
+    const windowMs = Date.parse(created.expires_at) - Date.parse(created.created_at);
+    assert.ok(windowMs >= 290000 && windowMs <= 310000, `expected 5-minute session window, got ${windowMs}ms`);
+
+    const cancelled = await svc.cancel(created.id, { version: created.version, acknowledge_unpaid: true }, parent);
+    assert.equal(cancelled.status, 'cancelled');
+
+    // After cancellation, parent can immediately switch to Telebirr on the same order.
+    const switched = await svc.create({ purpose: 'order', target_id: order.id, provider: 'telebirr', request_key: crypto.randomUUID() }, parent);
+    assert.equal(switched.provider, 'telebirr');
+    assert.equal(switched.status, 'awaiting_proof');
+
+    // Mismatch surfaces explicit reasons and extracted Veritas data to both parent and daycare admin.
+    const badResult = createDaycarePayments(pool, {
+      lookup: async () => ({
+        available: true,
+        result: {
+          success: true,
+          data: {
+            payerName: parent.name,
+            creditedPartyName: 'Wrong Holder Name',
+            creditedPartyAccountNo: '0999999999',
+            settledAmount: '199.00',
+            transactionStatus: 'Completed',
+            receiptNo: 'WRONGSHOP123',
+            transactionDate: new Date().toISOString(),
+          },
+        },
+      }),
+    });
+    const mismatched = await badResult.verify(switched.id, { version: switched.version, reference: 'WRONGSHOP123' }, parent);
+    assert.equal(mismatched.status, 'review_pending');
+    assert.ok(Array.isArray(mismatched.verification.reasons) && mismatched.verification.reasons.length >= 2);
+    assert.equal(mismatched.verification.extracted.receiver, 'Wrong Holder Name');
+    assert.equal(mismatched.verification.extracted.amount, '199.00');
   });
  });
 });

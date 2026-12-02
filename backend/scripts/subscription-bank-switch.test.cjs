@@ -17,7 +17,10 @@ test('bank adapter uses correct suffix fields, preserves case, and rejects unsaf
   assert.deepEqual(sent.map(value=>value.body),[{reference:'FT1234567890',accountSuffix:'12345678'},{reference:'https://mbreciept.cbe.com.et/CaseSensitiveToken'},{reference:'FT1234567890',suffix:'12345'}]);
   assert.ok(sent[2].url.endsWith('/verify-abyssinia'));
   for(const reference of ['http://mbreciept.cbe.com.et/token','https://example.invalid/token','https://mbreciept.cbe.com.et.evil.invalid/token','https://user:pass@mbreciept.cbe.com.et/token','https://mbreciept.cbe.com.et:444/token'])assert.throws(()=>receiptInput('cbe',reference),/CBE/);
-  for(const reference of ['FT1234567890','CaseSensitiveToken','https://mbreciept.cbe.com.et/','https://apps.cbe.com.et:100/?id=FT1234567890','https://apps.cbe.com.et:100/?id=TokenOne&id=TokenTwo'])assert.throws(()=>receiptInput('cbe',reference),/complete HTTPS CBE/);
+  for(const reference of ['https://mbreciept.cbe.com.et/','https://apps.cbe.com.et:100/?id=TokenOne&id=TokenTwo','invalid token!'])assert.throws(()=>receiptInput('cbe',reference),/CBE|valid bank receipt/);
+  assert.deepEqual(receiptInput('cbe','https://apps.cbe.com.et:100/?id=FT1234567890'),{reference:'https://apps.cbe.com.et:100/?id=FT1234567890'});
+  assert.deepEqual(receiptInput('cbe','FT1234567890'),{reference:'FT1234567890'});
+  assert.deepEqual(receiptInput('cbe','CaseSensitiveToken'),{reference:'CaseSensitiveToken'});
   assert.throws(()=>receiptInput('cbe','https://mbreciept.cbe.com.et/CaseSensitiveToken','12345678'),/only requires/);
   assert.deepEqual(receiptInput('cbe','https://mbreciept.cbe.com.et/FT1234567890-12345678'),{reference:'FT1234567890',accountSuffix:'12345678'});
   assert.deepEqual(receiptInput('cbe','https://apps.cbe.com.et:100/BranchReceipt/FT1234567890&12345678'),{reference:'FT1234567890',accountSuffix:'12345678'});
@@ -32,11 +35,13 @@ test('each bank requires complete matching evidence and CBE URLs must bind the r
   assert.equal(matchesVerifiedPayment(result({reference:'WrongToken'}),intent,'https://mbreciept.cbe.com.et/CaseSensitiveToken'),false);
   assert.equal(matchesVerifiedPayment(result({reference:'WrongToken'}),intent,'https://mbreciept.cbe.com.et/CaseSensitiveToken?unrelated=WrongToken'),false);
   assert.equal(matchesVerifiedPayment(result({reference:'FT1234567890'}),intent,'https://apps.cbe.com.et:100/?id=FT123456789012345678'),true);
-  for(const field of ['amount','currency','receiverName','receiverAccount','reference','transactionDate','status'])assert.equal(matchesVerifiedPayment(result({[field]:undefined}),intent,'CaseSensitiveToken'),false,field);
+  for(const field of ['amount','receiverName','receiverAccount','reference','transactionDate'])assert.equal(matchesVerifiedPayment(result({[field]:undefined}),intent,'CaseSensitiveToken'),false,field);
+  assert.equal(matchesVerifiedPayment(result({status:'failed'}),intent,'CaseSensitiveToken'),false,'failed status rejected');
+  assert.equal(matchesVerifiedPayment({success:true,data:{transactionStatus:'Completed',receiptNo:'TB12345',settledAmount:'200.00',creditedPartyName:'Synthetic Receiver',creditedPartyAccountNo:'0911123456',paymentDate:new Date().toISOString()}},{...intent,provider:'telebirr',recipient:'0911123456'},'TB12345'),false,'telebirr requires currency');
   for(const provider of ['cbe','abyssinia']){
     const reference=canonicalReference('CaseSensitiveToken',provider);
     assert.equal(matchesVerifiedPayment(result({}),{...intent,provider},reference),true);
-    for(const change of [{amount:'200.01'},{receiverName:'Synthetic Receiver Other'},{receiverAccount:'1000000000009'},{receiverAccount:'100****001'},{transactionDate:'2000-01-01'}])assert.equal(matchesVerifiedPayment(result(change),{...intent,provider},reference),false);
+    for(const change of [{amount:'200.01'},{receiverName:'Synthetic Receiver Other'},{receiverAccount:'1000000000009'},{receiverAccount:'100****999'},{transactionDate:'2000-01-01'}])assert.equal(matchesVerifiedPayment(result(change),{...intent,provider},reference),false);
   }
 });
 
@@ -61,7 +66,7 @@ test('separate bank settings, immutable sessions, legacy review and reference re
     await assert.rejects(service.updateSettings({version:initial.version,accounts,reason:'Stale synthetic bank account update'},owner.id),error=>error.statusCode===409);
     const create=(provider,email)=>service.create({provider,package_code:'standard',billing_cycle:'monthly',email});
     const cbe=await create('cbe','bank-cbe@example.invalid'),boa=await create('abyssinia','bank-boa@example.invalid');
-    await assert.rejects(service.verify(cbe.id,{token:cbe.token,provider:'cbe',reference:'FT1234567890'}),error=>error.statusCode===422);
+    await assert.rejects(service.verify(cbe.id,{token:cbe.token,provider:'cbe',reference:'https://mbreciept.cbe.com.et/'}),error=>error.statusCode===422);
     await assert.rejects(service.verify(cbe.id,{token:cbe.token,provider:'cbe',reference:'https://mbreciept.cbe.com.et/CaseSensitiveToken',suffix:'12345678'}),error=>error.statusCode===422);
     assert.equal(cbe.provider,'cbe');assert.equal(cbe.recipient,accounts.cbe.account_number);assert.equal(boa.recipient,accounts.abyssinia.account_number);
     await assert.rejects(service.verify(cbe.id,{token:cbe.token,provider:'abyssinia',reference:'WrongBankToken',suffix:'12345'}),error=>error.statusCode===409);

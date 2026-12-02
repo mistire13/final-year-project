@@ -139,26 +139,26 @@ const registerDaycare = async (data) => {
     if (duplicate.rows.length) throw Object.assign(new Error('An account or pending application already uses this email.'), { statusCode: 409 });
     const requestedPlan = intent.terms.code;
     const insertRes = await client.query(
-    `INSERT INTO daycare_applications (
+      `INSERT INTO daycare_applications (
       daycare_name, city_subcity, contact_email, contact_phone, license_number,
       admin_name, admin_email, admin_phone, password_hash, requested_plan, status
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')
     RETURNING *`,
-    [
-      daycareName.trim(),
-      address.trim(),
-      normalizedContactEmail,
-      contactPhone.trim(),
-      licenseNumber.trim(),
-      adminName.trim(),
-      normalizedAdminEmail,
-      adminPhone.trim(),
-      passwordHash,
-      requestedPlan,
-    ]
+      [
+        daycareName.trim(),
+        address.trim(),
+        normalizedContactEmail,
+        contactPhone.trim(),
+        licenseNumber.trim(),
+        adminName.trim(),
+        normalizedAdminEmail,
+        adminPhone.trim(),
+        passwordHash,
+        requestedPlan,
+      ]
     );
     app = insertRes.rows[0];
-    await client.query("UPDATE subscription_payment_intents SET application_id=$2,status='consumed',updated_at=NOW(),version=version+1 WHERE id=$1", [intent.id,app.id]);
+    await client.query("UPDATE subscription_payment_intents SET application_id=$2,status='consumed',updated_at=NOW(),version=version+1 WHERE id=$1", [intent.id, app.id]);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -414,7 +414,7 @@ const approveApplication = async (id, _options = {}, actorId) => {
     if (app.status === 'approved' && app.created_daycare_id) {
       const daycare = (await client.query('SELECT * FROM daycares WHERE id=$1', [app.created_daycare_id])).rows[0];
       await client.query('COMMIT');
-      return { message:'Application already approved.', daycare, application:app, replayed:true };
+      return { message: 'Application already approved.', daycare, application: app, replayed: true };
     }
     if (app.status !== 'pending') {
       throw Object.assign(new Error(`Application is no longer pending (current status: ${app.status}).`), { statusCode: 409, status: 409 });
@@ -423,7 +423,7 @@ const approveApplication = async (id, _options = {}, actorId) => {
     const payment = (await client.query(`SELECT * FROM subscription_payment_intents
       WHERE application_id=$1 AND status='consumed' FOR UPDATE`, [id])).rows[0];
     if (!payment || !payment.terms || !payment.payment_reference || payment.daycare_id) {
-      throw Object.assign(new Error('A confirmed payment linked to this application is required before approval.'), { statusCode:409 });
+      throw Object.assign(new Error('A confirmed payment linked to this application is required before approval.'), { statusCode: 409 });
     }
     const terms = payment.terms;
     const { catalogFeatures, FEATURE_POLICY_VERSION } = require('./package-features');
@@ -481,7 +481,7 @@ const approveApplication = async (id, _options = {}, actorId) => {
       ]
     );
     const newDaycare = daycareRes.rows[0];
-    await client.query('UPDATE subscription_payment_intents SET daycare_id=$2,updated_at=NOW(),version=version+1 WHERE id=$1', [payment.id,newDaycare.id]);
+    await client.query('UPDATE subscription_payment_intents SET daycare_id=$2,updated_at=NOW(),version=version+1 WHERE id=$1', [payment.id, newDaycare.id]);
 
     // 2. Insert into users (Admin account, active)
     const userRes = await client.query(
@@ -516,9 +516,11 @@ const approveApplication = async (id, _options = {}, actorId) => {
     await client.query(
       `INSERT INTO subscription_events (daycare_id, actor_id, action, reason, details, request_key)
        VALUES ($1, $2, 'subscription_started', 'Paid daycare application approved', $3, $4)`,
-      [newDaycare.id, actorId || newAdmin.id, JSON.stringify({ terms, payment_intent_id:payment.id,
-        payment_reference:payment.payment_reference, provider:payment.provider, amount:payment.amount,
-        currency:payment.currency, started_at:started, ends_at:ends }), `app-approval-${id}`]
+      [newDaycare.id, actorId || newAdmin.id, JSON.stringify({
+        terms, payment_intent_id: payment.id,
+        payment_reference: payment.payment_reference, provider: payment.provider, amount: payment.amount,
+        currency: payment.currency, started_at: started, ends_at: ends
+      }), `app-approval-${id}`]
     );
 
     await client.query(
@@ -586,7 +588,7 @@ const rejectApplication = async (id, reason, actorId) => {
  */
 const purgeApplication = async (id, actorId) => {
   const evidence = await db.query('SELECT 1 FROM subscription_payment_intents WHERE application_id=$1', [id]);
-  if (evidence.rows.length) throw Object.assign(new Error('Paid applications must be retained for payment reconciliation.'), {statusCode:409});
+  if (evidence.rows.length) throw Object.assign(new Error('Paid applications must be retained for payment reconciliation.'), { statusCode: 409 });
   const { rows } = await db.query(
     `DELETE FROM daycare_applications WHERE id = $1 AND status = 'rejected' RETURNING id, daycare_name`,
     [id]
@@ -721,7 +723,7 @@ const deleteDaycare = async (id, body, actorId) => {
     await client.query("UPDATE daycares SET status='suspended',deleted_at=NOW(),deletion_reason=$2,updated_at=NOW() WHERE id=$1", [id, value.reason]);
     await client.query(`INSERT INTO audit_logs(actor_id,action,target_table,target_id,daycare_id,metadata)
       VALUES($1,'DAYCARE_DELETED','daycares',$2,$2,$3)`,
-    [actorId, id, JSON.stringify({ name: center.name, reason: value.reason, previous_status: center.status, history_retained: true })]);
+      [actorId, id, JSON.stringify({ name: center.name, reason: value.reason, previous_status: center.status, history_retained: true })]);
     await client.query('COMMIT');
     return { message: 'Daycare deleted. Account access is blocked; historical records are retained.', id: center.id };
   } catch (err) { await client.query('ROLLBACK'); throw err; }
@@ -789,14 +791,14 @@ const listUsers = async ({ search, role, daycareId, limit = 50, offset = 0 } = {
     sql += ` WHERE ${whereClauses.join(' AND ')}`;
   }
 
-  const pageSize = Math.min(100,Math.max(1,parseInt(limit,10)||50));
-  const pageOffset = Math.max(0,parseInt(offset,10)||0);
-  const {rows:[count]} = await db.query(`SELECT COUNT(*)::int AS total FROM (${sql}) directory`,params);
+  const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
+  const pageOffset = Math.max(0, parseInt(offset, 10) || 0);
+  const { rows: [count] } = await db.query(`SELECT COUNT(*)::int AS total FROM (${sql}) directory`, params);
   sql += ` ORDER BY u.created_at DESC, u.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
-  params.push(pageSize,pageOffset);
+  params.push(pageSize, pageOffset);
 
   const { rows } = await db.query(sql, params);
-  return {data:rows,total:count.total,limit:pageSize,offset:pageOffset};
+  return { data: rows, total: count.total, limit: pageSize, offset: pageOffset };
 };
 
 /**

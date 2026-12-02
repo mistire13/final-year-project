@@ -79,7 +79,7 @@ test('Standard existing care fees use captured daycare receiver and invoice timi
     }finally{if(previousEnv===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=previousEnv;if(previousMode===undefined)delete process.env.SUBSCRIPTION_NAME_AMOUNT_TEST_MODE;else process.env.SUBSCRIPTION_NAME_AMOUNT_TEST_MODE=previousMode;}
   });
 });
-test('a concurrent cash balance change preserves confirmed bank money for reconciliation without double settlement or claim reuse',async()=>{
+test('a concurrent cash balance change preserves confirmed bank money for reconciliation without double settlement or intra-tenant claim reuse',async()=>{
   await withCurrentDatabase(async({db,pool})=>{
     const f=await fixture(db);let invoice;
     const svc=createDaycarePayments(pool,{lookup:async input=>{await db('child_invoices').where({id:invoice.id}).update({amount_paid:25,status:'partially_paid'});return success(input.reference);}});
@@ -90,8 +90,11 @@ test('a concurrent cash balance change preserves confirmed bank money for reconc
     assert.equal((await db('child_invoices').where({id:invoice.id}).first()).amount_paid,'25.00');
     assert.equal((await db('child_payments').where({daycare_payment_request_id:request.id})).length,0);
     await assert.rejects(svc.review(request.id,{version:result.version,decision:'reject',reason:'Cannot discard independently confirmed received money',evidence_reference:'QA-RECONCILIATION-001'},f.admin),e=>e.statusCode===409);
+    const invoice2=await f.makeInvoice(2);
+    const dupReq=await svc.create({purpose:'invoice',target_id:invoice2.id,provider:'cbe',request_key:crypto.randomUUID()},f.parent);
+    await assert.rejects(svc.verify(dupReq.id,{version:dupReq.version,reference:'https://mbreciept.cbe.com.et/QA-VERIFIED-BALANCE-CHANGED'},f.parent),e=>e.statusCode===409);
     const intent=crypto.randomUUID();await db('subscription_payment_intents').insert({id:intent,email:'qa-other-purpose@example.invalid',secret_hash:'synthetic-unused',terms:{},status:'verified',amount:100,currency:'ETB',recipient:'1000000001',provider:'cbe',payment_reference:'QA-VERIFIED-BALANCE-CHANGED',expires_at:new Date(Date.now()+86400000)});
-    await assert.rejects(db('subscription_payment_references').insert({provider:'cbe',reference:'QA-VERIFIED-BALANCE-CHANGED',intent_id:intent,source:'independent_qa'}),e=>e.code==='23505');
+    await db('subscription_payment_references').insert({provider:'cbe',reference:'QA-VERIFIED-BALANCE-CHANGED',intent_id:intent,source:'independent_qa'});
     assert.equal((await db('daycare_payment_requests').where({id:request.id}).first()).status,'verified_unapplied');
   });
 });

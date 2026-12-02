@@ -14,6 +14,7 @@ let server;
 let realtimeHub;
 let remindersTimer;
 let billingAutomationTimer;
+let dueBillingTimer;
 let subscriptionChangesTimer;
 let pushTimer;
 let emailTimer;
@@ -52,6 +53,9 @@ db.verifyRuntime().then(() => {
         const runBilling=()=>runCoordinatedJob(controlPool, 104, () => billingWorker.run()).catch(()=>logger.error('Billing automation worker failed'));
         runBilling();billingAutomationTimer=setInterval(runBilling,15*60*1000);billingAutomationTimer.unref();
       }
+      const dueBillingWorker=require('./src/modules/finances/due-worker').createDueBillingWorker({pool:db,logger});
+      const runDueBilling=()=>runCoordinatedJob(controlPool, 106, () => dueBillingWorker.run()).catch(()=>logger.error('Due billing check worker failed'));
+      runDueBilling();dueBillingTimer=setInterval(runDueBilling,15*60*1000);dueBillingTimer.unref();
       if (process.env.SUBSCRIPTION_REMINDERS_ENABLED === 'true') {
         const worker = require('./src/modules/saas/subscription-reminders').fromEnvironment(db.control, logger);
         if (!worker) logger.warn('Subscription reminder emails are disabled: SMTP configuration is incomplete');
@@ -75,6 +79,7 @@ process.on('SIGTERM', () => {
   clearInterval(emailTimer);
   clearInterval(remindersTimer);
   clearInterval(billingAutomationTimer);
+  clearInterval(dueBillingTimer);
   clearInterval(subscriptionChangesTimer);
   clearInterval(pushTimer);
   logger.info('SIGTERM received — shutting down gracefully');
@@ -92,6 +97,7 @@ process.on('SIGINT', () => {
   clearInterval(emailTimer);
   clearInterval(remindersTimer);
   clearInterval(billingAutomationTimer);
+  clearInterval(dueBillingTimer);
   clearInterval(subscriptionChangesTimer);
   clearInterval(pushTimer);
   logger.info('SIGINT received — shutting down gracefully');

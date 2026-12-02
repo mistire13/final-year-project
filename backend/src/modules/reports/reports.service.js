@@ -187,6 +187,7 @@ const createReport = async (body, user) => {
 
     await writeAudit(client,user,'DAILY_REPORT_CREATED','daily_reports',reportHeader.id,{child_id:childId,report_date:reportDate});
     await client.query('COMMIT');
+    try { require('../realtime/hub').publishResource(child.daycare_id, 'reports'); } catch {}
 
     return {
       ...reportHeader,

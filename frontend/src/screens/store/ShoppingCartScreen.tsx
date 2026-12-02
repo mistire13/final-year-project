@@ -5,6 +5,7 @@ import { Plus } from "phosphor-react-native/src/icons/Plus";
 import { Minus } from "phosphor-react-native/src/icons/Minus";
 import { ArrowRight } from "phosphor-react-native/src/icons/ArrowRight";
 import { Trash } from "phosphor-react-native/src/icons/Trash";
+import { Package } from "phosphor-react-native/src/icons/Package";
 import {
   Page,
   Text,
@@ -15,7 +16,7 @@ import {
 } from "../../components/design/System";
 import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";
-import { catalog, formatMoney } from "./catalog";
+import { formatMoney } from "./catalog";
 
 function ShoppingCartScreenContent({ navigation }: any) {
   const { cart, cartTotal, removeFromCart, updateQuantity } = useChild();
@@ -47,15 +48,28 @@ function ShoppingCartScreenContent({ navigation }: any) {
               style={{ marginBottom: 16, padding: 16 }}
             >
               <View style={[s.row, { alignItems: "flex-start" }]}>
-                <Image
-                  source={
-                    item.product.image_url
-                      ? { uri: item.product.image_url }
-                      : catalog.find((p) => p.id === item.product.id)?.cartImage ||
-                      catalog[0].image
-                  }
-                  style={{ width: 74, height: 80, borderRadius: 15 }}
-                />
+                {item.product.image_url ? (
+                  <Image
+                    source={{ uri: item.product.image_url }}
+                    style={{ width: 74, height: 80, borderRadius: 15, backgroundColor: "#F5F2E8" }}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View
+                    style={{
+                      width: 74,
+                      height: 80,
+                      borderRadius: 15,
+                      backgroundColor: "#F5F2E8",
+                      borderWidth: 1,
+                      borderColor: "#E8E2D2",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Package size={28} color="#8D95A2" />
+                  </View>
+                )}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text size={16} weight="medium">
                     {item.product.name}

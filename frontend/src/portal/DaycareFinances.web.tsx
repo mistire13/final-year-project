@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { formatLocalizedDate, translateStatus } from "../i18n";
 import { portalApi, apiError } from "./api";
-import { Badge, Button, Card, Icon, Modal, Person } from "./ui.web";
+import { Badge, Button, Card, Icon, Person } from "./ui.web";
 import { money } from "./model";
 import {paymentProvenanceLabel} from '../types/daycarePayments';
 import {invoiceIsOverdue} from '../utils/billingDates';
@@ -476,10 +476,10 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
         )}
       </Card>
 
-      {/* MODAL 1: Batch Generate Monthly Care Fees */}
+      {/* FULL-PAGE VIEW 1: Batch Generate Monthly Care Fees */}
       {showGenerateModal && (
-        <Modal title={isAm ? "ወርሃዊ የሕፃናት እንክብካቤ ክፍያ አውጣ" : "Generate Monthly Child Care Fees"} onClose={() => setShowGenerateModal(false)}>
-          <form onSubmit={handleGenerate} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <Card title={isAm ? "ወርሃዊ የሕፃናት እንክብካቤ ክፍያ አውጣ" : "Generate Monthly Child Care Fees"} action={<Button variant="secondary" onClick={() => setShowGenerateModal(false)} disabled={genBusy}>← {isAm ? "ተመለስ" : "Back"}</Button>}>
+          <form onSubmit={handleGenerate} style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 640 }}>
             <p style={{ fontSize: 14, color: "#555", margin: 0 }}>
               {isAm
                 ? "ለተመዘገቡ ሁሉም ንቁ ልጆች ወርሃዊ የእንክብካቤ ክፍያ ደረሰኞችን በራስ-ሰር ያዘጋጁ። ለዚህ ወቅት ቀድሞ ደረሰኝ የወጣላቸው ልጆች በጥንቃቄ ይዘለላሉ።"
@@ -548,13 +548,13 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
               </Button>
             </div>
           </form>
-        </Modal>
+        </Card>
       )}
 
-      {/* MODAL 2: Record Payment */}
+      {/* FULL-PAGE VIEW 2: Record Payment */}
       {payingInvoice && (
-        <Modal title={`${isAm ? "ክፍያ መዝግብ" : "Record Payment"} · ${payingInvoice.child_name}`} onClose={() => setPayingInvoice(null)}>
-          <form onSubmit={handleRecordPayment} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <Card title={`${isAm ? "ክፍያ መዝግብ" : "Record Payment"} · ${payingInvoice.child_name}`} action={<Button variant="secondary" onClick={() => setPayingInvoice(null)} disabled={payBusy}>← {isAm ? "ተመለስ" : "Back"}</Button>}>
+          <form onSubmit={handleRecordPayment} style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 640 }}>
             <div style={{ background: "#fcfbf7", padding: "12px 14px", borderRadius: 8, border: "1px solid #e8e5dc" }}>
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0 8px", fontSize: 14, marginBottom: 4 }}>
                 <span style={{ color: "#666" }}>{isAm ? "ደረሰኝ፦" : "Invoice:"}</span>
@@ -642,13 +642,13 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
               </Button>
             </div>
           </form>
-        </Modal>
+        </Card>
       )}
 
-      {/* MODAL 3: Digital Receipt Presentation */}
+      {/* FULL-PAGE VIEW 3: Digital Receipt Presentation */}
       {viewReceipt && (
-        <Modal title={isAm ? "ሕጋዊ ዲጂታል ደረሰኝ" : "Official Digital Receipt · ሕጋዊ ደረሰኝ"} onClose={() => setViewReceipt(null)}>
-          <div className="printable-receipt" style={{ padding: "8px 4px", display: "flex", flexDirection: "column", gap: 16 }}>
+        <Card title={isAm ? "ሕጋዊ ዲጂታል ደረሰኝ" : "Official Digital Receipt · ሕጋዊ ደረሰኝ"} action={<Button variant="secondary" onClick={() => setViewReceipt(null)}>← {dict.common.close}</Button>}>
+          <div className="printable-receipt" style={{ padding: "8px 4px", display: "flex", flexDirection: "column", gap: 16, maxWidth: 680 }}>
             {/* Receipt Header */}
             <div style={{ borderBottom: "2px dashed #ccc", paddingBottom: 16, textAlign: "center" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: "var(--navy)" }}>
@@ -723,13 +723,13 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
               </Button>
             </div>
           </div>
-        </Modal>
+        </Card>
       )}
 
-      {/* MODAL 4: Single Invoice Breakdown & Prior Receipts History */}
+      {/* FULL-PAGE VIEW 4: Single Invoice Breakdown & Prior Receipts History */}
       {invoiceDetails && (
-        <Modal title={`${isAm ? "የደረሰኝ ዝርዝር" : "Invoice Breakdown"} · ${invoiceDetails.child_name}`} onClose={() => setInvoiceDetails(null)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <Card title={`${isAm ? "የደረሰኝ ዝርዝር" : "Invoice Breakdown"} · ${invoiceDetails.child_name}`} action={<Button variant="secondary" onClick={() => setInvoiceDetails(null)}>← {dict.common.close}</Button>}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 720 }}>
             <div style={{ background: "#fcfbf7", padding: "12px 14px", borderRadius: 8, border: "1px solid #e8e5dc" }}>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                 <span style={{ color: "#666", fontSize: 14 }}>{isAm ? "ደረሰኝ፦" : "Invoice:"}</span>
@@ -819,7 +819,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
               </Button>
             </div>
           </div>
-        </Modal>
+        </Card>
       )}
     </div>
   );

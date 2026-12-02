@@ -41,10 +41,19 @@ const MESSAGES = {
     push: {
       healthUpdate: "Your daycare shared a health update.",
       newMessage: "You have a new message.",
+      billing: "You have a daycare care-fee billing update.",
       announcement: "A new announcement is available.",
       report: "A new daily report is available.",
       checkin: "A check-in was recorded.",
       pickup: "A pickup was recorded.",
+      absent: "An absence was recorded for today.",
+      health_record: "Your daycare recorded a health or incident update.",
+      alert: "An urgent daycare alert was posted. Open Ankelba to review.",
+      event: "A new daycare event was added to the calendar.",
+      order: "Your daycare shop order status was updated.",
+      care_receipt: "Your care fee payment was confirmed and receipt is ready.",
+      invoice: "A new care fee invoice is ready. Open Bills in Ankelba.",
+      payment_due: "A care fee payment is due today. Open Bills in Ankelba to pay.",
     },
     email: {
       resetSubject: "Your Ankelba password reset code",
@@ -109,9 +118,14 @@ const MESSAGES = {
       billingInAppSubject: "Care fee payment reminder",
       billingInAppText:
         "{{daycareName}}: {{title}} has an outstanding balance of {{balance}} ETB, due {{dueDate}}. Open your bills to review current payments. If you recently paid, contact the daycare to reconcile the receipt.",
+      billingDueInAppSubject: "Care fee payment due today",
+      billingDueInAppText:
+        "{{daycareName}}: {{title}} ({{balance}} ETB) is due today ({{dueDate}}). Open Bills in Ankelba to pay online or submit your bank receipt.",
       billingEmailSubject: "Care fee reminder — {{daycareName}}",
       billingEmailText:
         "{{title}}\nOutstanding balance: {{balance}} ETB\nDue date: {{dueDate}}\nOpen the Ankelba parent app to review your current bills. Contact your daycare if you recently paid.\nYou can disable billing emails in your billing preferences.",
+      billingDueEmailText:
+        "{{title}} is due today ({{dueDate}}).\nOutstanding balance: {{balance}} ETB\nOpen the Ankelba parent app to pay online or submit your receipt.\nYou can disable billing emails in your billing preferences.",
       subscriptionExpirySubject: "Urgent: Your Ankelba subscription expires in 3 days",
       subscriptionExpiryText:
         "Urgent notice: Your Ankelba subscription for {{daycareName}} ends on {{date}}. Sign in to review your subscription and complete your renewal to avoid service disruption: {{url}}",
@@ -149,10 +163,19 @@ const MESSAGES = {
     push: {
       healthUpdate: "ዴይኬሩ ስለ ልጅዎ የጤና መረጃ ልኳል።",
       newMessage: "አዲስ መልዕክት ደርሶዎታል።",
+      billing: "የዴይኬር ክፍያ ማሳወቂያ ደርሶዎታል።",
       announcement: "አዲስ ማስታወቂያ ወጥቷል።",
       report: "የዛሬ የልጅዎ ሪፖርት ደርሷል።",
       checkin: "ልጅዎ ወደ ዴይኬር ገብቷል።",
       pickup: "ልጅዎ ከዴይኬር ወጥቷል።",
+      absent: "ልጅዎ ዛሬ አለመገኘቱ ተመዝግቧል።",
+      health_record: "ዴይኬሩ ስለ ልጅዎ የጤና ወይም የሁኔታ መረጃ መዝግቧል።",
+      alert: "ከዴይኬሩ አስቸኳይ ማሳሰቢያ ደርሷል። ለማየት አንቀልባን ይክፈቱ።",
+      event: "አዲስ የዴይኬር ዝግጅት በቀን መቁጠሪያ ላይ ተጨምሯል።",
+      order: "የሱቅ ትዕዛዝዎ ሁኔታ ተዘምኗል።",
+      care_receipt: "የወርሃዊ ክፍያዎ ተረጋግጧል፤ ደረሰኝዎ ዝግጁ ነው።",
+      invoice: "አዲስ የወርሃዊ ክፍያ ደረሰኝ ተዘጋጅቷል። በአንቀልባ ውስጥ ክፍያዎችን ይክፈቱ።",
+      payment_due: "የክፍያ ቀን ደርሷል። ለመክፈል በአንቀልባ ውስጥ ክፍያዎችን ይክፈቱ።",
     },
     email: {
       resetSubject: "የአንቀልባ የይለፍ ቃል መቀየሪያ ኮድ",
@@ -217,9 +240,14 @@ const MESSAGES = {
       billingInAppSubject: "የዴይኬር ክፍያ ማስታወሻ",
       billingInAppText:
         "{{daycareName}}፦ ለ\"{{title}}\" የሚከፈል {{balance}} ብር ቀሪ ክፍያ አለ፤ የመጨረሻ ቀኑ {{dueDate}} ነው። ክፍያዎችን ለማየት የክፍያ ገጽዎን ይክፈቱ። በቅርቡ ከፍለው ከሆነ ደረሰኙ እንዲረጋገጥ ዴይኬሩን ያነጋግሩ።",
+      billingDueInAppSubject: "የክፍያ ቀን ዛሬ ደርሷል",
+      billingDueInAppText:
+        "{{daycareName}}፦ ለ\"{{title}}\" ({{balance}} ብር) የመክፈያ ቀን ዛሬ ({{dueDate}}) ነው። በመስመር ላይ ለመክፈል ወይም ደረሰኝ ለማስገባት በአንቀልባ ውስጥ ክፍያዎችን ይክፈቱ።",
       billingEmailSubject: "የክፍያ ማስታወሻ — {{daycareName}}",
       billingEmailText:
         "{{title}}\nቀሪ ክፍያ፦ {{balance}} ብር\nየመክፈያ ቀን፦ {{dueDate}}\nክፍያዎችዎን ለማየት የአንቀልባ ወላጅ መተግበሪያን ይክፈቱ። በቅርቡ ከፍለው ከሆነ ዴይኬሩን ያነጋግሩ።\nየክፍያ ኢሜይል ማስታወሻዎችን በምርጫዎ ውስጥ ማጥፋት ይችላሉ።",
+      billingDueEmailText:
+        "{{title}} የመክፈያ ቀን ዛሬ ({{dueDate}}) ነው።\nቀሪ ክፍያ፦ {{balance}} ብር\nበመስመር ላይ ለመክፈል ወይም ደረሰኝ ለማስገባት የአንቀልባ ወላጅ መተግበሪያን ይክፈቱ።\nየክፍያ ኢሜይል ማስታወሻዎችን በምርጫዎ ውስጥ ማጥፋት ይችላሉ።",
       subscriptionExpirySubject: "አስቸኳይ፦ የአንቀልባ የደንበኝነት ጊዜዎ በ3 ቀናት ውስጥ ያበቃል",
       subscriptionExpiryText:
         "አስቸኳይ ማሳሰቢያ፦ ለ\"{{daycareName}}\" የተመዘገበው የአንቀልባ የደንበኝነት ጊዜ በ{{date}} ያበቃል። አገልግሎቱ እንዳይቋረጥ እባክዎ ገብተው የደንበኝነት እድሳትዎን ያጠናቅቁ፦ {{url}}",
