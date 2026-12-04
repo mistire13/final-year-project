@@ -91,10 +91,11 @@ export const ChildProvider: React.FC<{ children: ReactNode }> = ({
           item.product.id === product.id
             ? {
                 ...item,
+                product: { ...item.product, ...product },
                 quantity: clampQuantity(
                   item.quantity + quantity,
-                  item.product.stock_quantity,
-                  item.product.in_stock !== false,
+                  product.stock_quantity ?? item.product.stock_quantity,
+                  product.in_stock !== false,
                 ),
               }
             : item,

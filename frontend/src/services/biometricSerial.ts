@@ -47,6 +47,7 @@ export class BiometricSerialManager {
   private templatesUsed: number | null = null;
   private occupiedHardwareSlots: Set<number> = new Set();
   private status: SerialScannerStatus = "disconnected";
+  private lastDetail = "";
   private statusListeners: Set<StatusListener> = new Set();
   private lineBuffer: string = "";
   private pendingLineResolvers: Array<{resolve: (line: string) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>}> = [];
@@ -57,6 +58,18 @@ export class BiometricSerialManager {
     if (typeof window !== "undefined" && typeof navigator !== "undefined") {
       if (!("serial" in navigator)) {
         this.status = "unsupported";
+      } else {
+        const serial = (navigator as any).serial;
+        serial?.addEventListener?.("disconnect", (event: any) => {
+          if (this.port && (!event?.target || event.target === this.port)) {
+            void this.disconnect().catch(() => {});
+          }
+        });
+        serial?.addEventListener?.("connect", () => {
+          if (!this.port && !this.closing && this.status !== "connecting") {
+            void this.autoConnect().catch(() => {});
+          }
+        });
       }
     } else {
       this.status = "unsupported";
@@ -69,6 +82,10 @@ export class BiometricSerialManager {
 
   public getStatus(): SerialScannerStatus {
     return this.status;
+  }
+
+  public getDetail(): string {
+    return this.lastDetail;
   }
 
   public getSlotLimit(): number | null {
@@ -94,13 +111,15 @@ export class BiometricSerialManager {
 
   public subscribeStatus(listener: StatusListener): () => void {
     this.statusListeners.add(listener);
-    listener(this.status);
+    listener(this.status, this.lastDetail || undefined);
     return () => this.statusListeners.delete(listener);
   }
 
   private setStatus(status: SerialScannerStatus, detail?: string) {
     this.status = status;
-    this.statusListeners.forEach((l) => l(status, detail));
+    if (detail !== undefined) this.lastDetail = detail;
+    else if (status === "ready" || status === "disconnected") this.lastDetail = "";
+    this.statusListeners.forEach((l) => l(status, detail ?? (this.lastDetail || undefined)));
   }
 
   /**
@@ -154,20 +173,39 @@ export class BiometricSerialManager {
   private async openPort(port: any): Promise<boolean> {
     try {
       this.port = port;
-      await this.port.open({ baudRate: 115200 });
+      try {
+        await this.port.open({ baudRate: 115200 });
+      } catch (openErr: any) {
+        if (openErr?.name === "InvalidStateError") {
+          if (this.port.readable && this.port.writable) {
+            // Port is already open in Chrome/Edge; continue cleanly using its live streams.
+          } else {
+            await this.port.close?.().catch(() => {});
+            await this.port.open({ baudRate: 115200 });
+          }
+        } else if (openErr?.name === "NetworkError") {
+          throw new Error(serialMsg(
+            "Could not open the USB serial port. Close Arduino Serial Monitor or any other tab using the scanner, unplug/replug the USB cable if needed, and try again.",
+            "የUSB ፖርቱን መክፈት አልተቻለም። Arduino Serial Monitorን ወይም ሌላ ትር ዘግተው ገመዱን ነቅለው መልሰው ይሰኩና እንደገና ይሞክሩ።",
+          ));
+        } else {
+          throw openErr;
+        }
+      }
+      await this.port.setSignals?.({ dataTerminalReady: true, requestToSend: true }).catch(() => {});
       if (!this.port.readable || !this.port.writable) throw new Error(serialMsg("The serial port cannot be read or written.", "የዩኤስቢ መሳሪያው ግንኙነት አይነበብም ወይም አይጻፍበትም።"));
 
       // Start continuous background read loop
       this.readTask = this.startReading();
 
-      const deadline = Date.now() + 8000;
+      const deadline = Date.now() + 10000;
       let nextProbe = 0;
       while (true) {
         const now = Date.now();
         if (now >= deadline) throw new Error(serialMsg("Scanner did not respond to the status check.", "መሳሪያው ለሁኔታ ፍተሻ ምላሽ አልሰጠም።"));
         if (now >= nextProbe) {
           await this.writeLine("STATUS");
-          nextProbe = Date.now() + 2000;
+          nextProbe = Date.now() + 1200;
         }
         let line: string;
         try {
@@ -175,6 +213,10 @@ export class BiometricSerialManager {
         } catch (error) {
           if (error instanceof SerialTimeoutError) continue;
           throw error;
+        }
+        if (line.startsWith("ANKELBA_FINGERPRINT")) {
+          nextProbe = 0;
+          continue;
         }
         const ready = /^READY (\d+) (\d+)$/.exec(line);
         if (ready) {

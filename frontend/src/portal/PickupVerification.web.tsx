@@ -38,8 +38,20 @@ export function PickupVerification({
 }) {
   const { locale } = useLanguage();
   const isAm = locale === "am";
-  const [mode, setMode] = useState<"fingerprint" | "manual">("fingerprint");
-  const [status, setStatus] = useState(biometricSerial.getStatus());
+  const childGuardians = data.guardians.filter(
+    (g) =>
+      g.child_id === row.id &&
+      g.pickup_authorized &&
+      data.users.some((u) => u.id === g.user_id && u.status === "active"),
+  );
+  const hasKnownEnrollmentState = childGuardians.some((g) => typeof g.enrolled === "boolean");
+  const hasEnrolledGuardian = !hasKnownEnrollmentState || childGuardians.some((g) => Boolean(g.enrolled));
+  const initialStatus = biometricSerial.getStatus();
+  const [mode, setMode] = useState<"fingerprint" | "manual">(
+    !hasEnrolledGuardian || initialStatus === "unsupported" ? "manual" : "fingerprint",
+  );
+  const [status, setStatus] = useState(initialStatus);
+  const [scannerDetail, setScannerDetail] = useState(biometricSerial.getDetail?.() || "");
   const [busy, setBusy] = useState(false);
   const [prompt, setPrompt] = useState(
     isAm
@@ -60,26 +72,23 @@ export function PickupVerification({
   useEffect(() => {
     mounted.current = true;
     if (!preview) void biometricSerial.autoConnect().catch(() => {});
-    const unsubscribe = biometricSerial.subscribeStatus(setStatus);
+    const unsubscribe = biometricSerial.subscribeStatus((next, det) => {
+      setStatus(next);
+      setScannerDetail(det || biometricSerial.getDetail?.() || "");
+    });
     return () => {
       mounted.current = false;
       unsubscribe();
     };
   }, [preview]);
   const adults = [
-    ...data.guardians
-      .filter(
-        (g) =>
-          g.child_id === row.id &&
-          g.pickup_authorized &&
-          data.users.some((u) => u.id === g.user_id && u.status === "active"),
-      )
-      .map((g) => ({
-        key: `user:${g.user_id}`,
-        name: data.users.find((u) => u.id === g.user_id)?.name,
-        photo_url: data.users.find((u) => u.id === g.user_id)?.photo_url,
-        relationship: g.relationship || (isAm ? "አሳዳጊ" : "Guardian"),
-      })),
+    ...childGuardians.map((g) => ({
+      key: `user:${g.user_id}`,
+      name: data.users.find((u) => u.id === g.user_id)?.name,
+      photo_url: data.users.find((u) => u.id === g.user_id)?.photo_url,
+      relationship: g.relationship || (isAm ? "አሳዳጊ" : "Guardian"),
+      enrolled: typeof g.enrolled === "boolean" ? g.enrolled : undefined,
+    })),
     ...(data.guardianRequests || [])
       .filter((g) => g.child_id === row.id && g.status === "approved")
       .map((g) => ({
@@ -87,6 +96,7 @@ export function PickupVerification({
         name: g.name,
         photo_url: g.photo_url,
         relationship: g.relationship,
+        enrolled: false,
       })),
   ];
   const manualApproved = adults.some((a) => a.key === guardianKey);
@@ -206,17 +216,30 @@ export function PickupVerification({
       <Button variant={!photoMode ? "primary" : "secondary"} disabled={busy} onClick={() => switchMode("manual")}>{isAm ? "በእጅ የመታወቂያ ፍተሻ" : "Manual ID check"}</Button>
     </div>
     {error && <div className="p-error" role="alert">{error}</div>}
+    {!hasEnrolledGuardian && adults.length > 0 && (
+      <div className="p-notice" role="status">
+        {isAm
+          ? "ለዚህ ልጅ የተመዘገበ የአሳዳጊ የጣት አሻራ ገና የለም። በእጅ የመታወቂያ ፍተሻ መውሰዱን ማጠናቀቅ ወይም በአሻራ ክፍል ውስጥ አሻራ መመዝገብ ይችላሉ።"
+          : "No enrolled fingerprint is on file for this child’s guardians yet. Complete pickup with Manual ID check below, or enroll a fingerprint under Biometric & Pickup."}
+      </div>
+    )}
     {!adults.length && <p role="alert">{isAm ? "የተፈቀደ አሳዳጊ የለም።" : "No approved adult. Ask the administrator to review this child's guardians."}</p>}
     {photoMode && !matchedGuardian && <div className="p-verification-state" role="status" aria-live="polite">
       <Icon name="fingerprint" size={40}/><p>{prompt}</p>
-      <p>{isAm ? "ስካነር ከሌለ በእጅ የመታወቂያ ፍተሻን ይምረጡ።" : "No scanner? Choose Manual ID check."}</p>
-      {status !== "ready" && <Button variant="secondary" disabled={busy || preview} onClick={() => void run(async () => { if (!await biometricSerial.requestPort()) throw Error(isAm ? "ስካነሩን ያገናኙ።" : "Connect the scanner or use Manual ID check."); })}>{isAm ? "ስካነር አገናኝ" : "Connect scanner"}</Button>}
+      {status === "error" && scannerDetail && <p className="p-error" role="alert">{scannerDetail}</p>}
+      <p>{isAm ? "ስካነር ከሌለ ወይም አሻራ ካልተመዘገበ በእጅ የመታወቂያ ፍተሻን ይምረጡ።" : "No scanner or no fingerprint enrolled? Choose Manual ID check."}</p>
+      {status !== "ready" && (
+        <div className="p-row-actions" style={{ justifyContent: "center" }}>
+          <Button variant="secondary" disabled={busy || preview} onClick={() => void run(async () => { if (!await biometricSerial.requestPort()) throw Error(biometricSerial.getDetail?.() || (isAm ? "ስካነሩን ያገናኙ።" : "Connect the scanner or use Manual ID check.")); })}>{isAm ? "ስካነር አገናኝ" : "Connect scanner"}</Button>
+          <Button variant="quiet" disabled={busy} onClick={() => switchMode("manual")}>{isAm ? "ወደ መታወቂያ ፍተሻ ቀይር" : "Use Manual ID check"}</Button>
+        </div>
+      )}
       <Button disabled={busy || preview || status !== "ready" || !adults.length} onClick={scan}>{busy ? (isAm ? "በመቃኘት ላይ…" : "Scanning…") : (isAm ? "አሻራ ቃኝ" : "Scan fingerprint")}</Button>
     </div>}
     {!photoMode && <div className="p-manual-check"><label>{isAm ? "የሚወስደው አሳዳጊ" : "Authorized collecting adult"}
       <select value={guardianKey} disabled={busy} onChange={e => {setGuardianKey(e.target.value); setConfirmed(false); setReason(""); setError("");}}>
         <option value="">{isAm ? "አሳዳጊ ይምረጡ" : "Select an approved adult"}</option>
-        {adults.map(a => <option key={a.key} value={a.key}>{a.name} · {a.relationship}</option>)}
+        {adults.map(a => <option key={a.key} value={a.key}>{a.name} · {a.relationship}{a.enrolled === false ? (isAm ? " (አሻራ የለም)" : " (No fingerprint)") : ""}</option>)}
       </select></label></div>}
     {adult && <div className="p-pickup-review" aria-label={isAm ? "ማንነትን ይፈትሹ" : "Review guardian and child identity"}>
       <h3>{isAm ? "አሳዳጊውን እና ልጁን ያረጋግጡ" : "Check the guardian and child"}</h3>

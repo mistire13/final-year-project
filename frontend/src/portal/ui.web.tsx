@@ -779,18 +779,20 @@ export function RecordForm({
         e.preventDefault();
         if (busy || processingFields.current.size > 0) return;
         const submitted = new FormData(e.currentTarget);
-        onSave(
-          Object.fromEntries(
-            fields.map((field) => [
-              field.key,
-              field.type === "image" || field.type === "document"
-                ? values[field.key] ?? ""
-                : field.type === "checkbox"
-                  ? submitted.has(field.key)
-                  : submitted.get(field.key) ?? values[field.key] ?? "",
-            ]),
+        void Promise.resolve(
+          onSave(
+            Object.fromEntries(
+              fields.map((field) => [
+                field.key,
+                field.type === "image" || field.type === "document"
+                  ? values[field.key] ?? ""
+                  : field.type === "checkbox"
+                    ? submitted.has(field.key)
+                    : submitted.get(field.key) ?? values[field.key] ?? "",
+              ]),
+            ),
           ),
-        );
+        ).catch(() => {});
       }}
     >
       <div className="p-form-grid">

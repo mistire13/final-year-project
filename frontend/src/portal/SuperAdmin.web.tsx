@@ -1878,30 +1878,6 @@ export default function SuperAdmin() {
                 </div>
               </div>
 
-              <div
-                style={{
-                  background: "#eff6ff",
-                  border: "1px solid #bfdbfe",
-                  borderRadius: 10,
-                  padding: "12px 16px",
-                  marginBottom: 18,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  fontSize: 13,
-                  color: "#1e40af",
-                }}
-              >
-                <span style={{ fontWeight: 700, padding: "2px 8px", background: "#dbeafe", borderRadius: 6, fontSize: 11 }}>
-                  {isAm ? "የአስተዳደር መዝገብ ብቻ" : "GOVERNANCE STREAM ONLY"}
-                </span>
-                <span>
-                  {isAm
-                    ? "እዚህ የሚታዩት የመድረክ አስተዳደር ድርጊቶች (ምዝገባ፣ ማጽደቅ፣ ማገድ፣ አባልነት እና ክፍያዎች) ብቻ ናቸው። የክፍልና የቤተሰብ መረጃዎች በግል ተጠብቀዋል።"
-                    : "Filtering active: Only platform tenancy actions (daycare registration, approvals, suspensions, subscription renewals, payments, and offboarding) are surfaced here. Classroom activities, child logs, and parent messages remain private."}
-                </span>
-              </div>
-
               <Card title={`${dict.superAdmin.auditTab} (${filteredAuditLogs.length})`}>
                 <div className="p-table-wrap" style={{ overflowX: "auto", border: "1px solid #eeece6", borderRadius: 12 }}>
                   <table className="p-table" style={{ width: "100%", minWidth: 720, tableLayout: "auto" }}>
@@ -2064,66 +2040,6 @@ export default function SuperAdmin() {
                   <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>{isAm ? "የስራ አካባቢ" : "Environment Mode"}</div>
                   <div style={{ fontSize: 14, color: "#e07a5f", marginTop: 4 }}>REST API Port 5000</div>
                 </div>
-              </div>
-
-              {/* Security Isolation Checklist */}
-              <div style={{ marginBottom: 24 }}>
-                <Card title={isAm ? "የተዘጋጁ የደህንነት ቁጥጥሮች እና ግንኙነቶች" : "Configured access controls & integration status"}>
-                  <p>{isAm ? "የቅንብር ማጠቃለያ። እነዚህ አመልካቾች የደህንነት ማጣራት ምርመራን በራሳቸው አያደርጉም።" : "Configuration summary. These indicators do not run an isolation, revocation or device acceptance test."}</p>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
-                    <div style={{ padding: "16px 18px", background: "#fbfaf7", borderRadius: 12, border: "1px solid #eeece6" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                        <span style={{ color: "#417B61", display: "flex", alignItems: "center" }}><Icon name="shield" size={17} /></span>
-                        <strong style={{ color: "#10263B" }}>{isAm ? "የዴይኬር መረጃ መለያየት" : "Row-Level Tenant Isolation"}</strong>
-                      </div>
-                      <div style={{ fontSize: 14, color: "#417B61", fontWeight: 700 }}>
-                        {isAm ? "የመረጃ መለያያ ደንቦች ተዘጋጅተዋል" : "Tenant row policies configured"}
-                      </div>
-                      <p style={{ fontSize: 14, color: "var(--muted)", margin: "4px 0 0" }}>
-                        {isAm ? "እያንዳንዱ ዴይኬር የራሱን መረጃ ብቻ እንዲያይ ተደርጓል።" : "Cross-daycare access requires separate acceptance verification."}
-                      </p>
-                    </div>
-
-                    <div style={{ padding: "16px 18px", background: "#fbfaf7", borderRadius: 12, border: "1px solid #eeece6" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                        <span style={{ color: "#417B61", display: "flex", alignItems: "center" }}><Icon name="lock" size={17} /></span>
-                        <strong style={{ color: "#10263B" }}>{isAm ? "በሚና ላይ የተመሰረተ ፍቃድ (RBAC)" : "Role-Based Access Control (RBAC)"}</strong>
-                      </div>
-                      <div style={{ fontSize: 14, color: "#417B61", fontWeight: 700 }}>
-                        {isAm ? "ሚናዎች፦ ባለቤት፣ አስተዳዳሪ፣ አስተማሪ፣ ወላጅ" : "Configured roles: owner, admin, caregiver, parent"}
-                      </div>
-                      <p style={{ fontSize: 14, color: "var(--muted)", margin: "4px 0 0" }}>
-                        {isAm ? "በእያንዳንዱ የስራ መስመር ላይ የሚና ፍተሻ ተዘጋጅቷል።" : "Role checks are configured on operational routes; this view does not test every permission."}
-                      </p>
-                    </div>
-
-                    <div style={{ padding: "16px 18px", background: "#fbfaf7", borderRadius: 12, border: "1px solid #eeece6" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                        <span style={{ color: "#417B61", display: "flex", alignItems: "center" }}><Icon name="zap" size={17} /></span>
-                        <strong style={{ color: "#10263B" }}>{isAm ? "የመግቢያ ቶከን ቁጥጥር" : "Stateful Token Revocation"}</strong>
-                      </div>
-                      <div style={{ fontSize: 14, color: "#417B61", fontWeight: 700 }}>
-                        {isAm ? "የአካውንት ሁኔታ ፍተሻ ተዘጋጅቷል" : "Account state checks configured"}
-                      </div>
-                      <p style={{ fontSize: 14, color: "var(--muted)", margin: "4px 0 0" }}>
-                        {isAm ? "የመግቢያ ሁኔታ ከተጠቃሚው አካውንት ጋር ይጣራል።" : "Sign-in state is checked against the account. Revocation acceptance is tested separately."}
-                      </p>
-                    </div>
-
-                    <div style={{ padding: "16px 18px", background: "#fbfaf7", borderRadius: 12, border: "1px solid #eeece6" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                        <span style={{ color: "#417B61", display: "flex", alignItems: "center" }}><Icon name="eye" size={17} /></span>
-                        <strong style={{ color: "#10263B" }}>{isAm ? "የተቀባይ አሻራ ማረጋገጫ" : "Guardian Pickup Biometrics"}</strong>
-                      </div>
-                      <div style={{ fontSize: 14, color: "#417B61", fontWeight: 700 }}>
-                        {isAm ? "መሳሪያ አልተገናኘም · በእጅ ማረጋገጥ ይሰራል" : "Device unavailable · manual verification supported"}
-                      </div>
-                      <p style={{ fontSize: 14, color: "var(--muted)", margin: "4px 0 0" }}>
-                        {isAm ? "ምንም የአሻራ ወይም የQR መሳሪያ አልተገናኘም። ሰራተኞች የመታወቂያ ማረጋገጫን ይጠቀማሉ።" : "No biometric or QR device is connected. Staff must record the approved manual identity check."}
-                      </p>
-                    </div>
-                  </div>
-                </Card>
               </div>
 
               {/* Table Record Counters */}

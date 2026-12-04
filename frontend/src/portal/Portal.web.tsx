@@ -733,12 +733,16 @@ export default function Portal() {
           enrolled.guardian_link?.biometric_enrolled ||
           data.guardians.some((g) => Number(g.user_id) === Number(enrolled.parent.id) && g.enrolled),
         );
-        if (alreadyHasFingerprint) {
+        if (alreadyHasFingerprint || values.skip_fingerprint) {
           await refresh();
           setModal(null);
-          setToast(isAm
-            ? `${enrolled.child.full_name} ተመዝግቦ ከ${enrolled.parent.name} ጋር ተገናኝቷል (የቀድሞው የጣት አሻራ በራስ-ሰር ይጋራል)።`
-            : `${enrolled.child.full_name} registered and linked to ${enrolled.parent.name} (existing fingerprint applies automatically).`);
+          setToast(alreadyHasFingerprint
+            ? (isAm
+                ? `${enrolled.child.full_name} ተመዝግቦ ከ${enrolled.parent.name} ጋር ተገናኝቷል (የቀድሞው የጣት አሻራ በራስ-ሰር ይጋራል)።`
+                : `${enrolled.child.full_name} registered and linked to ${enrolled.parent.name} (existing fingerprint applies automatically).`)
+            : (isAm
+                ? `${enrolled.child.full_name} ተመዝግቧል። ${enrolled.parent.name} የጣት አሻራ እስኪመዘገብ ድረስ በእጅ መታወቂያ ፍተሻ ልጅ መውሰድ ይችላሉ።`
+                : `${enrolled.child.full_name} registered. Manual ID pickup works until ${enrolled.parent.name} enrolls a fingerprint.`));
           return;
         }
         // Continue with the saved IDs, so a scanner retry never re-registers the family.

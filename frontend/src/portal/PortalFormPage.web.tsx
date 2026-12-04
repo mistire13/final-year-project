@@ -120,6 +120,7 @@ function FamilyEnrollmentPage({
   const { data, preview } = ctx;
   const [showTerms, setShowTerms] = useState(false);
   const [validationError, setValidationError] = useState("");
+  const [skipBiometricAfterSave, setSkipBiometricAfterSave] = useState(false);
   const pendingUploads = useRef(new Set<string>());
   const [uploadsPending, setUploadsPending] = useState(false);
   const trackUpload = (key: string, pending: boolean) => {
@@ -193,20 +194,27 @@ function FamilyEnrollmentPage({
   const groupLeadName = selectedGroupObj?.lead_caregiver_name || userName(data, selectedGroupObj?.lead_caregiver_id);
 
   const selectedExistingParent = activeParents.find((p) => String(p.id) === formData.parent_user_id);
+  const matchingExistingParentByEmail = useMemo(() => {
+    const cleanEmail = formData.parent_email.trim().toLowerCase();
+    if (!cleanEmail) return null;
+    return activeParents.find((p) => String(p.email || "").trim().toLowerCase() === cleanEmail) || null;
+  }, [activeParents, formData.parent_email]);
   const selectedParentFingerprintEnrolled = Boolean(
     selectedExistingParent && data.guardians.some((g) => Number(g.user_id) === Number(selectedExistingParent.id) && g.enrolled),
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const submitFamily = (e: React.FormEvent, skipFingerprint = false) => {
     e.preventDefault();
     if (busy || pendingUploads.current.size) return;
-    const submitted = new FormData(e.currentTarget as HTMLFormElement);
+    const formEl = e.currentTarget as HTMLFormElement;
+    const submitted = new FormData(formEl);
     const values = {
       ...formData,
       ...Object.fromEntries(submitted.entries()),
       parent_user_id: parentMode === "existing" ? (submitted.get("parent_user_id") || formData.parent_user_id) : "",
       terms_accepted: submitted.has("terms_accepted"),
       agreement_signed: submitted.has("agreement_signed"),
+      skip_fingerprint: skipFingerprint,
     };
     if (parentMode === "existing" && !values.parent_user_id) {
       setValidationError(isAm ? "እባክዎ ነባር የወላጅ / አሳዳጊ አካውንት ይምረጡ።" : "Please select an existing parent / guardian account.");
@@ -225,8 +233,10 @@ function FamilyEnrollmentPage({
       return;
     }
     setValidationError("");
-    save(values);
+    void Promise.resolve(save(values)).catch(() => {});
   };
+
+  const handleSubmit = (e: React.FormEvent) => submitFamily(e, skipBiometricAfterSave);
 
   return (
     <form onSubmit={handleSubmit} style={{ display: "grid", gap: 20 }}>
@@ -362,9 +372,39 @@ function FamilyEnrollmentPage({
         {showTerms && <DaycareTermsPanel onClose={() => setShowTerms(false)} onAccept={() => handleChange("terms_accepted", true)} />}
 
         {(validationError || error) && <div role="alert" className="p-error">{validationError || error}</div>}
+        {parentMode === "new" && matchingExistingParentByEmail && (
+          <div className="p-notice" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <span>
+              {isAm
+                ? `ይህ ኢሜይል ቀድሞ ከ${matchingExistingParentByEmail.name} ጋር ተመዝግቧል። ወንድም/እህት ለመጨመር ነባሩን ወላጅ ይምረጡ።`
+                : `This email already belongs to ${matchingExistingParentByEmail.name}. Switch to Existing Parent to link another child / sibling cleanly.`}
+            </span>
+            <Button
+              type="button"
+              variant="secondary small"
+              onClick={() => {
+                setParentMode("existing");
+                handleChange("parent_user_id", String(matchingExistingParentByEmail.id));
+                setValidationError("");
+              }}
+            >
+              {isAm ? "ነባሩን ወላጅ ምረጥ" : "Use existing parent"}
+            </Button>
+          </div>
+        )}
         <div className="pf-form-actions">
           <Button variant="secondary" type="button" onClick={close} disabled={busy}>{dict.common.cancel}</Button>
-          <Button type="submit" disabled={busy || uploadsPending}>
+          {!preview && !(parentMode === "existing" && selectedParentFingerprintEnrolled) && (
+            <Button
+              variant="secondary"
+              type="submit"
+              disabled={busy || uploadsPending}
+              onClick={() => setSkipBiometricAfterSave(true)}
+            >
+              {isAm ? "ያለ አሻራ አስቀምጥ (በኋላ ይመዝገብ)" : "Save without fingerprint (Manual ID)"}
+            </Button>
+          )}
+          <Button type="submit" disabled={busy || uploadsPending} onClick={() => setSkipBiometricAfterSave(false)}>
             {busy ? (isAm ? "ቤተሰቡን በማስቀመጥ ላይ…" : "Saving family…") : uploadsPending ? dict.portal.ui.preparingFileShort : preview ? (isAm ? "በሙከራ መዝግብ" : "Register family in preview") : (parentMode === "existing" && selectedParentFingerprintEnrolled) ? (isAm ? "ወንድም/እህትን አስቀምጥና አገናኝ" : "Save & link sibling") : (isAm ? "አስቀምጥና አሻራ መዝግብ" : "Save & enroll fingerprint")}
           </Button>
         </div>
@@ -538,13 +578,13 @@ export default function PortalFormPage({
     bodyNode = <BiometricEnrollModal inline row={row as any} onSuccess={() => {}} onClose={close} />;
   } else if (kind === "assign-caregiver") {
     title = isAm ? `ልጆችን ለ${row.name} መድብ` : `Assign Students to ${row.name}`;
-    bodyNode = <AssignCaregiverPage caregiver={row} data={data} busy={busy} error={error} close={close} onSave={(child_ids, group_id) => save({ child_ids, group_id })} />;
+    bodyNode = <AssignCaregiverPage caregiver={row} data={data} busy={busy} error={error} close={close} onSave={(child_ids, group_id) => void Promise.resolve(save({ child_ids, group_id })).catch(() => {})} />;
   } else if (kind === "assign-child-caregiver") {
     title = isAm ? `አስተማሪ እና ክፍል መድብ፦ ${row.full_name}` : `Assign Caregiver & Group: ${row.full_name}`;
-    bodyNode = <AssignChildPage child={row} data={data} busy={busy} error={error} close={close} onSave={(caregiver_id, group_id) => save({ caregiver_id, group_id })} />;
+    bodyNode = <AssignChildPage child={row} data={data} busy={busy} error={error} close={close} onSave={(caregiver_id, group_id) => void Promise.resolve(save({ caregiver_id, group_id })).catch(() => {})} />;
   } else if (kind === "assign-group-caregiver") {
     title = isAm ? `ለ${row.name} ዋና አስተማሪ መድብ` : `Assign Lead Caregiver to ${row.name}`;
-    bodyNode = <AssignGroupCaregiverPage group={row} data={data} busy={busy} error={error} close={close} onSave={(lead_caregiver_id, assign_children) => save({ lead_caregiver_id, assign_children })} />;
+    bodyNode = <AssignGroupCaregiverPage group={row} data={data} busy={busy} error={error} close={close} onSave={(lead_caregiver_id, assign_children) => void Promise.resolve(save({ lead_caregiver_id, assign_children })).catch(() => {})} />;
   } else if (kind === "caregiver" || (kind === "user" && row.role === "caregiver")) {
     title = row.id ? (isAm ? "የአስተማሪ መገለጫ አስተካክል" : "Edit Caregiver Profile") : (isAm ? "አዲስ አስተማሪ መዝግብ" : "Register Caregiver");
     eyebrow = isAm ? "የሰራተኛ ምዝገባ" : "Staff & Caregiver Registration";

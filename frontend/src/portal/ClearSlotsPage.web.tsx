@@ -87,7 +87,7 @@ export default function ClearSlotsPage() {
       } else {
         const ok = await biometricSerial.requestPort();
         if (!ok && biometricSerial.getStatus() === "error") {
-          setError(isAm ? "ስካነሩ ምላሽ አልሰጠም። የUSB ግንኙነቱን እና Arduino sketch ያረጋግጡ።" : "The scanner did not respond. Check the USB connection and Arduino sketch.");
+          setError(biometricSerial.getDetail?.() || (isAm ? "ስካነሩ ምላሽ አልሰጠም። የUSB ግንኙነቱን እና Arduino sketch ያረጋግጡ።" : "The scanner did not respond. Check the USB connection and Arduino sketch."));
         } else {
           setTemplateCount(biometricSerial.getTemplateCount());
         }

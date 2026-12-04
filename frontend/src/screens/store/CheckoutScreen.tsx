@@ -22,6 +22,7 @@ import { useDesign } from "../../context/DesignContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { translateApiError } from "../../i18n";
 import { formatMoney } from "./catalog";
+import { ProductThumbnail } from "./ProductThumbnail";
 import { placeStoreOrder, getPaymentCapabilities } from "../../api/parentApi";
 import {
   receivingAccounts,
@@ -313,20 +314,30 @@ function CheckoutScreenContent({ navigation }: any) {
           <View
             key={i.product.id}
             style={{
-              paddingVertical: 16,
+              paddingVertical: 14,
               borderBottomWidth: 1,
               borderBottomColor: "#EDE9E3",
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
             }}
           >
-            <View style={s.between}>
-              <Text weight="medium" style={{ flex: 1, minWidth: 0 }}>{i.product.name}</Text>
-              <Text weight="semibold">
-                {formatMoney(Number(i.product.price) * i.quantity)}
+            <ProductThumbnail
+              uri={i.product.image_url}
+              style={{ width: 48, height: 48, borderRadius: 10 }}
+              iconSize={20}
+            />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={s.between}>
+                <Text weight="medium" style={{ flex: 1, minWidth: 0 }}>{i.product.name}</Text>
+                <Text weight="semibold">
+                  {formatMoney(Number(i.product.price) * i.quantity)}
+                </Text>
+              </View>
+              <Text size={12} color="#7A828F" style={{ marginTop: 4 }}>
+                {isAm ? `ብዛት፦ ${i.quantity} × ${formatMoney(Number(i.product.price))}` : `Qty: ${i.quantity} × ${formatMoney(Number(i.product.price))}`}
               </Text>
             </View>
-            <Text size={12} color="#7A828F" style={{ marginTop: 4 }}>
-              {isAm ? `ብዛት፦ ${i.quantity} × ${formatMoney(Number(i.product.price))}` : `Qty: ${i.quantity} × ${formatMoney(Number(i.product.price))}`}
-            </Text>
           </View>
         ))}
 

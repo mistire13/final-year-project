@@ -1,13 +1,13 @@
 import ShopAccess from './ShopAccess';
 import React, { useState } from "react";
-import { View, ScrollView, Pressable, Image, ActivityIndicator, Platform, Linking, useWindowDimensions } from "react-native";
+import { View, ScrollView, Pressable, ActivityIndicator, Platform, Linking, useWindowDimensions } from "react-native";
 import { ShoppingCart } from "phosphor-react-native/src/icons/ShoppingCart";
 import { ArrowsClockwise } from "phosphor-react-native/src/icons/ArrowsClockwise";
 import { MagnifyingGlass } from "phosphor-react-native/src/icons/MagnifyingGlass";
 import { Plus } from "phosphor-react-native/src/icons/Plus";
 import { ArrowLeft } from "phosphor-react-native/src/icons/ArrowLeft";
 import { Receipt } from "phosphor-react-native/src/icons/Receipt";
-import { Package } from "phosphor-react-native/src/icons/Package";
+import { ProductThumbnail } from "./ProductThumbnail";
 import {
   Page,
   Text,
@@ -232,25 +232,11 @@ function DaycareStoreScreenContent({ navigation, route }: any) {
                 style={{ width: singleColumn ? "100%" : "48%", padding: 0, overflow: "hidden", marginBottom: 14 }}
               >
                 <View style={{ width: "100%", aspectRatio: 1, backgroundColor: "#F5F2E8" }}>
-                  {p.image_url ? (
-                    <Image
-                      source={{ uri: p.image_url }}
-                      style={{ width: "100%", height: "100%" }}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        backgroundColor: "#F5F2E8",
-                      }}
-                    >
-                      <Package size={40} color="#8D95A2" />
-                    </View>
-                  )}
+                  <ProductThumbnail
+                    uri={p.image_url}
+                    style={{ width: "100%", height: "100%" }}
+                    iconSize={40}
+                  />
                   <View style={{ position: "absolute", top: 10, left: 8 }}>
                     <Badge
                       title={

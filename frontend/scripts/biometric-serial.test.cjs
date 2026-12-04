@@ -154,3 +154,36 @@ test('disconnect releases the read stream before closing so the same port can re
   await s.disconnect();
   assert.equal(closeCount,2);
 });
+
+test('openPort recovers already-open ports and exposes clear diagnostics on busy COM errors', async () => {
+  const s = new Scanner();
+  const alreadyOpenPort = {
+    open: async () => {
+      const err = new Error('The port is already open.');
+      err.name = 'InvalidStateError';
+      throw err;
+    },
+    setSignals: async () => {},
+    close: async () => {},
+    readable: {},
+    writable: {},
+  };
+  s.startReading = async () => {};
+  s.writeLine = async () => s.handleIncomingChunk('ANKELBA_FINGERPRINT 1\nREADY 300 4\n');
+  assert.equal(await s.openPort(alreadyOpenPort), true);
+  assert.equal(s.getStatus(), 'ready');
+  assert.equal(s.getDetail(), '');
+
+  const busy = new Scanner();
+  const busyPort = {
+    open: async () => {
+      const err = new Error('Failed to open serial port.');
+      err.name = 'NetworkError';
+      throw err;
+    },
+    close: async () => {},
+  };
+  assert.equal(await busy.openPort(busyPort), false);
+  assert.equal(busy.getStatus(), 'error');
+  assert.match(busy.getDetail(), /Arduino Serial Monitor/i);
+});

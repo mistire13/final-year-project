@@ -317,7 +317,7 @@ export function BiometricStatusBadge() {
   const { locale } = useLanguage();
   const isAm = locale === "am";
   const [status, setStatus] = useState<SerialScannerStatus>(biometricSerial.getStatus());
-  const [detail, setDetail] = useState<string>("");
+  const [detail, setDetail] = useState<string>(biometricSerial.getDetail?.() || "");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -347,7 +347,7 @@ export function BiometricStatusBadge() {
         await biometricSerial.disconnect();
       } else {
         if (!(await biometricSerial.requestPort()) && biometricSerial.getStatus() === 'error') {
-          alert(isAm ? 'ስካነሩ ምላሽ አልሰጠም። የUSB ግንኙነቱን እና Arduino sketch ያረጋግጡ።' : 'The scanner did not respond. Check the USB connection and Arduino sketch.');
+          alert(biometricSerial.getDetail?.() || (isAm ? 'ስካነሩ ምላሽ አልሰጠም። የUSB ግንኙነቱን እና Arduino sketch ያረጋግጡ።' : 'The scanner did not respond. Check the USB connection and Arduino sketch.'));
         }
       }
     } catch (e: any) {
@@ -451,6 +451,7 @@ export function BiometricEnrollModal({
   const { locale } = useLanguage();
   const isAm = locale === "am";
   const [scannerStatus, setScannerStatus] = useState<SerialScannerStatus>(biometricSerial.getStatus());
+  const [scannerDetail, setScannerDetail] = useState<string>(biometricSerial.getDetail?.() || "");
   const [slotId, setSlotId] = useState<number | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [slotError, setSlotError] = useState<string | null>(null);
@@ -475,7 +476,10 @@ export function BiometricEnrollModal({
 
   useEffect(() => {
     biometricSerial.autoConnect().catch(() => {});
-    return biometricSerial.subscribeStatus((st) => setScannerStatus(st));
+    return biometricSerial.subscribeStatus((st, det) => {
+      setScannerStatus(st);
+      setScannerDetail(det || "");
+    });
   }, []);
 
   useEffect(() => {
@@ -536,7 +540,9 @@ export function BiometricEnrollModal({
             ? (isAm ? "በዳታቤዝ ውስጥ ክፍት የጣት አሻራ ቦታ የለም።" : "No fingerprint slots are available in the database.")
             : scannerStatus === "ready"
               ? (isAm ? "ዝግጁ፦ ባለ 2-ደረጃ ቅኝት ለመጀመር 'ምዝገባ ጀምር'ን ይጫኑ።" : "Ready: click Start Enrollment to begin 2-phase scanning.")
-              : (isAm ? "ምዝገባ ለመጀመር USB ስካነሩን ያገናኙ።" : "Connect the USB scanner to begin enrollment.");
+              : scannerStatus === "unsupported"
+                ? (isAm ? "ይህ ብራውዘር USB የጣት አሻራ ስካነርን አይደግፍም። Chrome ወይም Edge ይጠቀሙ፣ ወይም ያለ አሻራ በእጅ መታወቂያ ብቻ ይጨርሱ።" : "This browser does not support USB Web Serial scanning. Use Chrome or Edge over HTTPS/localhost, or continue with Manual ID only.")
+                : scannerDetail || (isAm ? "ምዝገባ ለመጀመር USB ስካነሩን ያገናኙ።" : "Connect the USB scanner to begin enrollment.");
 
   const handleConfirmReenrollDelete = async () => {
     if (enrollmentPending.current) return;
@@ -685,9 +691,10 @@ export function BiometricEnrollModal({
   };
 
   const handleConnect = async () => {
+    setError(null);
     try {
       if (!(await biometricSerial.requestPort()) && biometricSerial.getStatus() === "error") {
-        setError(isAm ? "የተመረጠው መሳሪያ ምላሽ አልሰጠም። R307Sን፣ ገመዱን እና Arduino sketch ያረጋግጡ።" : "The selected device did not respond. Check the R307S, wiring, and Arduino sketch.");
+        setError(biometricSerial.getDetail?.() || (isAm ? "የተመረጠው መሳሪያ ምላሽ አልሰጠም። R307Sን፣ ገመዱን እና Arduino sketch ያረጋግጡ።" : "The selected device did not respond. Check the R307S, wiring, and Arduino sketch."));
       }
     } catch (e: any) {
       setError(apiError(e));
@@ -819,7 +826,7 @@ export function BiometricEnrollModal({
                 {isAm ? "የቦታ ፍተሻን እንደገና ሞክር" : "Retry Slot Check"}
               </Button>
             )}
-            {scannerStatus !== "ready" && scannerStatus !== "busy" && (
+            {scannerStatus !== "ready" && scannerStatus !== "busy" && scannerStatus !== "unsupported" && (
               <Button variant="secondary small" onClick={handleConnect}>
                 {isAm ? "USB ስካነር አገናኝ" : "Connect USB Scanner"}
               </Button>

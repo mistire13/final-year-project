@@ -1,11 +1,11 @@
 import ShopAccess from './ShopAccess';
 import React from "react";
-import { View, Image, Pressable } from "react-native";
+import { View, Pressable } from "react-native";
 import { Plus } from "phosphor-react-native/src/icons/Plus";
 import { Minus } from "phosphor-react-native/src/icons/Minus";
 import { ArrowRight } from "phosphor-react-native/src/icons/ArrowRight";
 import { Trash } from "phosphor-react-native/src/icons/Trash";
-import { Package } from "phosphor-react-native/src/icons/Package";
+import { ProductThumbnail } from "./ProductThumbnail";
 import {
   Page,
   Text,
@@ -48,28 +48,11 @@ function ShoppingCartScreenContent({ navigation }: any) {
               style={{ marginBottom: 16, padding: 16 }}
             >
               <View style={[s.row, { alignItems: "flex-start" }]}>
-                {item.product.image_url ? (
-                  <Image
-                    source={{ uri: item.product.image_url }}
-                    style={{ width: 74, height: 80, borderRadius: 15, backgroundColor: "#F5F2E8" }}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View
-                    style={{
-                      width: 74,
-                      height: 80,
-                      borderRadius: 15,
-                      backgroundColor: "#F5F2E8",
-                      borderWidth: 1,
-                      borderColor: "#E8E2D2",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Package size={28} color="#8D95A2" />
-                  </View>
-                )}
+                <ProductThumbnail
+                  uri={item.product.image_url}
+                  style={{ width: 74, height: 80, borderRadius: 15 }}
+                  iconSize={28}
+                />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text size={16} weight="medium">
                     {item.product.name}
