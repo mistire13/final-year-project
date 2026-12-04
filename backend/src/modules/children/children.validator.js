@@ -19,6 +19,9 @@ const createChildSchema = Joi.object({
   birth_certificate_url: Joi.string().allow(null, ''),
   agreement_signed: Joi.boolean().default(false),
   terms_accepted: Joi.boolean().default(false),
+  parent_user_id: Joi.number().integer().positive().allow(null),
+  parent_relationship: Joi.string().trim().max(80).allow('', null),
+  parent_pickup_authorized: Joi.boolean().default(true),
   emergency_contacts: Joi.array().items(
     Joi.object({
       name: Joi.string().max(150).required(),

@@ -7,6 +7,215 @@ import { money } from "./model";
 import {paymentProvenanceLabel} from '../types/daycarePayments';
 import {invoiceIsOverdue} from '../utils/billingDates';
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function formatPaymentMethodLabel(method: string | null | undefined, isAm: boolean, dict: any): string {
+  const code = String(method || '').toLowerCase();
+  if (code === 'cash_at_daycare') {
+    return isAm ? 'በዴይኬር መግቢያ ክፍል በጥሬ ገንዘብ' : 'Cash at daycare front desk';
+  }
+  if (code === 'telebirr_transfer' || code === 'telebirr') {
+    return isAm ? 'ቴሌብር (Telebirr)' : 'Telebirr transfer';
+  }
+  if (code === 'cbe_transfer' || code === 'cbe') {
+    return isAm ? 'የኢትዮጵያ ንግድ ባንክ (CBE)' : 'Commercial Bank of Ethiopia (CBE)';
+  }
+  if (code === 'abyssinia_transfer' || code === 'abyssinia') {
+    return isAm ? 'አቢሲኒያ ባንክ' : 'Bank of Abyssinia';
+  }
+  if (code === 'digital_gateway') {
+    return isAm ? 'ዲጂታል ክፍያ' : 'Digital payment';
+  }
+  if (!code) return isAm ? 'አልተጠቀሰም' : 'Unspecified';
+  return translateStatus(code, dict).replaceAll('_', ' ');
+}
+
+function buildCareReceiptHtml(receipt: any, daycareLogo: string | null | undefined, locale: 'en' | 'am', dict: any): string {
+  const isAm = locale === 'am';
+  const daycareTitle = receipt.daycare_name || (isAm ? 'አንቀልባ የሕፃናት ማቆያ' : 'Ankelba Daycare Center');
+  const subtitle = `${isAm ? 'የልጅ እንክብካቤ ክፍያ ደረሰኝ' : 'Child Care Fee Receipt'} · ${paymentProvenanceLabel(receipt.verification_source, locale)}`;
+  const receiptLabel = `${isAm ? 'ደረሰኝ #' : 'RECEIPT #'}${receipt.receipt_number}`;
+  const methodLabel = formatPaymentMethodLabel(receipt.payment_method, isAm, dict);
+  const formattedDate = formatLocalizedDate(receipt.verified_at, locale, { includeYear: true });
+
+  return `<!DOCTYPE html>
+<html lang="${locale}">
+<head>
+  <meta charset="utf-8">
+  <title>${escapeHtml(daycareTitle)} · ${escapeHtml(receiptLabel)}</title>
+  <style>
+    @page { size: A4; margin: 16mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: 'Quicksand', 'Menbere', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #0f2438;
+      background: #ffffff;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .sheet {
+      max-width: 680px;
+      margin: 0 auto;
+      border: 1px solid #d9d4c7;
+      border-radius: 12px;
+      padding: 28px 30px;
+      background: #ffffff;
+    }
+    .head {
+      text-align: center;
+      border-bottom: 1.5px dashed #cbd5e1;
+      padding-bottom: 18px;
+      margin-bottom: 20px;
+    }
+    .brand-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid #e2e8f0;
+      margin-bottom: 8px;
+    }
+    .head h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      color: #0f2438;
+    }
+    .head .sub {
+      margin-top: 4px;
+      font-size: 13px;
+      color: #475569;
+    }
+    .head .rec-id {
+      margin-top: 10px;
+      display: inline-block;
+      padding: 4px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #0f2438;
+      background: #fbf9f4;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px 18px;
+      margin-bottom: 22px;
+    }
+    .field small {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #64748b;
+      margin-bottom: 2px;
+    }
+    .field strong, .field span {
+      font-size: 14px;
+      color: #0f2438;
+      word-break: break-word;
+    }
+    .totals {
+      border: 1px solid #dcd7cc;
+      border-radius: 10px;
+      background: #fbf9f4;
+      padding: 14px 18px;
+    }
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 0;
+      font-size: 14px;
+    }
+    .total-row.paid {
+      border-top: 1px solid #dcd7cc;
+      border-bottom: 1px solid #dcd7cc;
+      margin: 6px 0;
+      padding: 9px 0;
+      font-size: 16px;
+      font-weight: 800;
+      color: #2d7a58;
+    }
+    .foot {
+      margin-top: 22px;
+      padding-top: 12px;
+      border-top: 1px solid #eae6dc;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #64748b;
+    }
+    @media print {
+      body { padding: 0; }
+      .sheet { border: 1px solid #d9d4c7; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="sheet">
+    <header class="head">
+      ${daycareLogo ? `<img class="brand-logo" src="${escapeHtml(daycareLogo)}" alt="${escapeHtml(daycareTitle)}" />` : ''}
+      <h1>${escapeHtml(daycareTitle)}</h1>
+      <div class="sub">${escapeHtml(subtitle)}</div>
+      <div class="rec-id">${escapeHtml(receiptLabel)}</div>
+    </header>
+    <section class="grid">
+      <div class="field"><small>${escapeHtml(isAm ? 'የልጅ ስም' : 'CHILD NAME')}</small><strong>${escapeHtml(receipt.child_name)}</strong></div>
+      <div class="field"><small>${escapeHtml(isAm ? 'ወላጅ / አሳዳጊ' : 'PARENT / GUARDIAN')}</small><strong>${escapeHtml(receipt.parent_name || 'N/A')}</strong></div>
+      <div class="field"><small>${escapeHtml(isAm ? 'ለሚከተለው' : 'FOR ITEM')}</small><span>${escapeHtml(receipt.title)}</span></div>
+      <div class="field"><small>${escapeHtml(isAm ? 'ቀን እና ሰዓት' : 'DATE & TIME')}</small><span>${escapeHtml(formattedDate)}</span></div>
+      <div class="field"><small>${escapeHtml(dict.checkout.paymentMethodLabel)}</small><span><strong>${escapeHtml(methodLabel)}</strong></span></div>
+      <div class="field"><small>${escapeHtml(isAm ? 'የማጣቀሻ ኮድ' : 'REFERENCE CODE')}</small><span><code>${escapeHtml(receipt.reference_code || 'CASH-FRONT-DESK')}</code></span></div>
+    </section>
+    <section class="totals">
+      <div class="total-row"><span>${escapeHtml(isAm ? 'ጠቅላላ የደረሰኝ መጠን፦' : 'Total Invoice Amount:')}</span><span>${escapeHtml(money(receipt.total_invoice_amount))}</span></div>
+      <div class="total-row paid"><span>${escapeHtml(isAm ? 'በዚህ ደረሰኝ የተከፈለው፦' : 'Amount Paid This Receipt:')}</span><span>${escapeHtml(money(receipt.amount_paid))}</span></div>
+      <div class="total-row"><span>${escapeHtml(isAm ? 'ቀሪ ሂሳብ፦' : 'Remaining Balance:')}</span><span>${escapeHtml(money(receipt.balance_remaining))}</span></div>
+    </section>
+    <footer class="foot">
+      <span>${escapeHtml(isAm ? 'ሕጋዊ ዲጂታል ደረሰኝ' : 'Official Digital Receipt')}</span>
+      <span>${escapeHtml(isAm ? 'ሰዓታት በአዲስ አበባ (Africa/Addis_Ababa)' : 'Times in Africa/Addis_Ababa')}</span>
+    </footer>
+  </main>
+</body>
+</html>`;
+}
+
+function printCareReceiptDocument(html: string) {
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.srcdoc = html;
+  iframe.onload = () => {
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        setTimeout(() => iframe.remove(), 2500);
+      }
+    }, 150);
+  };
+  document.body.appendChild(iframe);
+}
+
 interface Invoice {
   id: number;
   daycare_id: number;
@@ -204,9 +413,9 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
   };
 
   return (
-    <div className="daycare-finances-container" style={{ display: "flex", flexDirection: "column", gap: 24, padding: "8px 0" }}>
+    <div className={`daycare-finances-container${viewReceipt ? " has-active-receipt" : ""}`} style={{ display: "flex", flexDirection: "column", gap: 24, padding: "8px 0" }}>
       {/* Top Header & Actions */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 16 }}>
+      <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 16 }}>
         <div>
           <h2>{isAm ? "የደረሰኝ አስተዳደር" : "Invoice management"}</h2>
         </div>
@@ -239,11 +448,11 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
       {/* Overview KPI Cards */}
       {overview && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 16 }}>
+        <div className="no-print" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 16 }}>
           <Card className="finance-kpi-card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
               <span style={{ fontSize: 14, fontWeight: 700, color: "#666", textTransform: "uppercase" }}>{isAm ? "ጠቅላላ የተሰበሰበ" : "Total Collected"}</span>
-              <span style={{ fontSize: 14, fontWeight: 700, color: "var(--green)", background: "#e8f5e9", padding: "2px 8px", borderRadius: 12 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--green)" }}>
                 {overview.collection_rate_percent}% {isAm ? "ተሰብስቧል" : "Collected"}
               </span>
             </div>
@@ -303,7 +512,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
       )}
 
       {/* Invoices List Card & Table */}
-      <Card title={isAm ? "የክፍያ መዝገብ እና ደረሰኞች" : "Fee Billing Ledger & Receipts"}>
+      <Card className="no-print" title={isAm ? "የክፍያ መዝገብ እና ደረሰኞች" : "Fee Billing Ledger & Receipts"}>
         {/* Filters bar */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16, borderBottom: "1px solid #f0eee6", paddingBottom: 16 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -647,7 +856,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
       {/* FULL-PAGE VIEW 3: Digital Receipt Presentation */}
       {viewReceipt && (
-        <Card title={isAm ? "ሕጋዊ ዲጂታል ደረሰኝ" : "Official Digital Receipt · ሕጋዊ ደረሰኝ"} action={<Button variant="secondary" onClick={() => setViewReceipt(null)}>← {dict.common.close}</Button>}>
+        <Card className="printable-receipt-card" title={isAm ? "ሕጋዊ ዲጂታል ደረሰኝ" : "Official Digital Receipt · ሕጋዊ ደረሰኝ"} action={<Button className="no-print" variant="secondary" onClick={() => setViewReceipt(null)}>← {dict.common.close}</Button>}>
           <div className="printable-receipt" style={{ padding: "8px 4px", display: "flex", flexDirection: "column", gap: 16, maxWidth: 680 }}>
             {/* Receipt Header */}
             <div style={{ borderBottom: "2px dashed #ccc", paddingBottom: 16, textAlign: "center" }}>
@@ -657,7 +866,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
               <div style={{ fontSize: 14, color: "#666", marginTop: 2 }}>
                 {isAm ? "የልጅ እንክብካቤ ክፍያ ደረሰኝ" : "Child Care Fee Receipt"} · {paymentProvenanceLabel(viewReceipt.verification_source, locale)}
               </div>
-              <div style={{ display: "inline-block", marginTop: 8, background: "#e8f5e9", color: "var(--green)", padding: "4px 12px", borderRadius: 20, fontSize: 14, fontWeight: 800 }}>
+              <div style={{ display: "inline-block", marginTop: 8, background: "var(--cream-soft)", color: "var(--navy)", border: "1px solid var(--line)", padding: "4px 12px", borderRadius: 6, fontSize: 14, fontWeight: 800 }}>
                 {isAm ? "ደረሰኝ #" : "RECEIPT #"}{viewReceipt.receipt_number}
               </div>
             </div>
@@ -682,8 +891,8 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
               </div>
               <div>
                 <span style={{ color: "#777", fontSize: 14, display: "block" }}>{dict.checkout.paymentMethodLabel}</span>
-                <span style={{ textTransform: "capitalize", fontWeight: 600 }}>
-                  {translateStatus(viewReceipt.payment_method || "", dict)}
+                <span style={{ fontWeight: 600 }}>
+                  {formatPaymentMethodLabel(viewReceipt.payment_method, isAm, dict)}
                 </span>
               </div>
               <div>
@@ -709,14 +918,14 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
             </div>
 
             {/* Actions */}
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 8 }}>
+            <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 8 }}>
               <Button variant="ghost" onClick={() => setViewReceipt(null)}>
                 {dict.common.close}
               </Button>
               <Button
                 variant="primary"
                 icon="check"
-                onClick={() => window.print()}
+                onClick={() => printCareReceiptDocument(buildCareReceiptHtml(viewReceipt, ctx?.data?.daycare?.logo_url, locale, dict))}
                 style={{ background: "var(--navy)", color: "#fff" }}
               >
                 {isAm ? "አትም / ደረሰኙን አስቀምጥ" : "Print / Save Receipt"}
@@ -728,7 +937,7 @@ export function DaycareFinances({ ctx }: { ctx?: any }) {
 
       {/* FULL-PAGE VIEW 4: Single Invoice Breakdown & Prior Receipts History */}
       {invoiceDetails && (
-        <Card title={`${isAm ? "የደረሰኝ ዝርዝር" : "Invoice Breakdown"} · ${invoiceDetails.child_name}`} action={<Button variant="secondary" onClick={() => setInvoiceDetails(null)}>← {dict.common.close}</Button>}>
+        <Card className="no-print" title={`${isAm ? "የደረሰኝ ዝርዝር" : "Invoice Breakdown"} · ${invoiceDetails.child_name}`} action={<Button variant="secondary" onClick={() => setInvoiceDetails(null)}>← {dict.common.close}</Button>}>
           <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 720 }}>
             <div style={{ background: "#fcfbf7", padding: "12px 14px", borderRadius: 8, border: "1px solid #e8e5dc" }}>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>

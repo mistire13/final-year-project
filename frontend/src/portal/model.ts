@@ -19,8 +19,11 @@ export type Dataset = {
   audit: Row[];
   verifications: Row[];
   messages: Row[];
+  unread_messages_count?: number;
+  shop_attention_count?: number;
+  bank_receipts_review_count?: number;
 };
-export const emptyDataset = (): Dataset => ({ daycare: null, users: [], children: [], groups: [], duties: [], attendance: [], reports: [], health: [], guardians: [], events: [], announcements: [], products: [], orders: [], audit: [], verifications: [], messages: [] });
+export const emptyDataset = (): Dataset => ({ daycare: null, users: [], children: [], groups: [], duties: [], attendance: [], reports: [], health: [], guardians: [], events: [], announcements: [], products: [], orders: [], audit: [], verifications: [], messages: [], unread_messages_count: 0, shop_attention_count: 0, bank_receipts_review_count: 0 });
 export const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Addis_Ababa",

@@ -253,14 +253,15 @@ const getGuardianBiometric = async (guardianLinkIdParam, user = null) => {
   }
 
   const { rows } = await db.query(
-    `SELECT br.id, br.guardian_link_id, br.user_id, br.enrolled_at, br.active,
-            u.name AS guardian_name, c.daycare_id
-     FROM biometric_references br
-     JOIN users u ON u.id = br.user_id
-     JOIN guardian_links gl ON gl.id = br.guardian_link_id
-     JOIN children c ON c.id = gl.child_id
-     WHERE br.guardian_link_id = $1 AND br.active = TRUE`,
-    [linkId]
+    `SELECT br.id, gl.id AS guardian_link_id, br.user_id, br.enrolled_at, br.active,
+            u.name AS guardian_name, gl.daycare_id
+     FROM guardian_links gl
+     JOIN users u ON u.id = gl.user_id AND u.daycare_id = gl.daycare_id
+     JOIN biometric_references br ON br.daycare_id = gl.daycare_id AND br.user_id = gl.user_id AND br.active = TRUE
+     WHERE gl.id = $1 AND gl.daycare_id = $2
+     ORDER BY (br.guardian_link_id = gl.id) DESC, br.enrolled_at DESC
+     LIMIT 1`,
+    [linkId, daycareId]
   );
 
   if (rows.length === 0) {

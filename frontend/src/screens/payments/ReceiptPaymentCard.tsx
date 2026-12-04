@@ -20,7 +20,7 @@ const requestKey=()=>`receipt_${globalThis.crypto?.randomUUID?.()||`${Date.now()
 const amount=(value:string|number)=>formatCurrencyETB(value, getActiveLocale());
 const maxScreenshotLength=Math.ceil((4*1024*1024)/3)*4;
 
-export default function ReceiptPaymentCard({purpose,targetId,initialProvider,onApplied}:{purpose:ReceiptPurpose;targetId:number;initialProvider?:ReceiptProvider;onApplied?:()=>void}){
+export default function ReceiptPaymentCard({purpose,targetId,initialProvider,onApplied}:{purpose:ReceiptPurpose;targetId:number;initialProvider?:ReceiptProvider;onApplied?:(req?:DaycareReceiptRequest)=>void}){
   const {dict, locale}=useLanguage();
   const isAm = locale === 'am';
   const [accounts,setAccounts]=useState<DaycareReceivingAccount[]>([]),[provider,setProvider]=useState<ReceiptProvider|null>(null);
@@ -32,7 +32,7 @@ export default function ReceiptPaymentCard({purpose,targetId,initialProvider,onA
   onAppliedRef.current=onApplied;
   const accept=useCallback((value:DaycareReceiptRequest)=>{
     if(!active.current)return;setRequest(value);setProvider(value.provider);setNotice(value.message||value.verification?.message||'');
-    if(value.status==='applied'&&applied.current!==value.id){applied.current=value.id;onAppliedRef.current?.();}
+    if(value.status==='applied'&&applied.current!==value.id){applied.current=value.id;onAppliedRef.current?.(value);}
   },[]);
   const load=useCallback(async()=>{
     const current=generation.current;

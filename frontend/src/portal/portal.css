@@ -2878,3 +2878,135 @@ html.lang-am .ankelba-portal .p-stat b {
 @keyframes pickup-check { from { stroke-dashoffset:60; } to { stroke-dashoffset:0; } }
 @media(prefers-reduced-motion:reduce) { .ankelba-portal .p-pickup-check,.ankelba-portal .p-pickup-check path { animation:none; } }
 @media(max-width:460px) { .ankelba-portal .p-pickup-portraits { gap:10px; } .ankelba-portal .p-pickup-portrait strong { font-size:15px; } }
+
+/* High-contrast sidebar sign-out button */
+.ankelba-portal .p-sidebar.dark-sidebar .p-button.p-signout-btn,
+.ankelba-portal .p-sidebar[data-theme="dark"] .p-button.p-signout-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  font-weight: 700 !important;
+}
+.ankelba-portal .p-sidebar.dark-sidebar .p-button.p-signout-btn:hover,
+.ankelba-portal .p-sidebar[data-theme="dark"] .p-button.p-signout-btn:hover {
+  background: rgba(224, 122, 95, 0.24) !important;
+  border-color: #e07a5f !important;
+  color: #ffffff !important;
+}
+.ankelba-portal .p-sidebar.dark-sidebar .p-button.p-signout-btn svg,
+.ankelba-portal .p-sidebar[data-theme="dark"] .p-button.p-signout-btn svg {
+  color: #f6ad97 !important;
+}
+
+/* Unread messages badge in Admin & Caregiver navigation and topbar */
+.ankelba-portal .p-nav-link-text {
+  flex: 1;
+  min-width: 0;
+}
+.ankelba-portal .p-nav-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ankelba-portal .p-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #e07a5f;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ankelba-portal .p-nav-link.active .p-nav-badge {
+  background: #f6c466;
+  color: #0f2438;
+}
+.ankelba-portal .p-topbar-msg-btn {
+  position: relative;
+  width: auto;
+  min-width: 40px;
+  padding: 0 8px;
+  gap: 6px;
+}
+.ankelba-portal .p-topbar-msg-btn.has-unread {
+  background: #fff4ef;
+  color: #0f2438;
+  border: 1px solid #f4c6b8;
+}
+.ankelba-portal .p-topbar-msg-btn .p-nav-badge {
+  margin-left: 0;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+.ankelba-portal .p-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ankelba-portal .p-tabs button .p-nav-badge {
+  margin-left: 0;
+}
+
+/* Clean receipt printing if Ctrl+P / browser print is triggered directly on the portal */
+@media print {
+  @page { size: A4; margin: 14mm; }
+  .ankelba-portal,
+  .ankelba-portal * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .ankelba-portal {
+    background: #ffffff !important;
+    min-height: 0 !important;
+  }
+  .ankelba-portal .p-sidebar,
+  .ankelba-portal .p-topbar,
+  .ankelba-portal .p-page-head,
+  .ankelba-portal .p-preview,
+  .ankelba-portal .p-kpi-note,
+  .ankelba-portal .p-toast,
+  .ankelba-portal .p-nav-scrim,
+  .ankelba-portal .no-print {
+    display: none !important;
+  }
+  .ankelba-portal .p-workspace {
+    margin-left: 0 !important;
+    min-height: 0 !important;
+  }
+  .ankelba-portal .p-content {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+  .ankelba-portal .has-active-receipt .p-card:not(.printable-receipt-card),
+  .ankelba-portal .has-active-receipt .p-error,
+  .ankelba-portal .has-active-receipt form {
+    display: none !important;
+  }
+  .ankelba-portal .printable-receipt-card {
+    border: 1px solid #d9d4c7 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    padding: 20px !important;
+  }
+  .ankelba-portal .printable-receipt {
+    max-width: 100% !important;
+  }
+}
+
+.ankelba-portal .p-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}

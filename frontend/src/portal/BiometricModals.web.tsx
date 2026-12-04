@@ -293,16 +293,12 @@ function BiometricScanVisualizer({
             {guardian.relationship && (
               <span
                 style={{
-                  background: "#ECFDF5",
-                  color: "#065F46",
-                  fontSize: 12,
+                  color: "var(--navy)",
+                  fontSize: 13,
                   fontWeight: 600,
-                  padding: "2px 8px",
-                  borderRadius: 12,
-                  border: "1px solid #A7F3D0",
                 }}
               >
-                {guardian.relationship}
+                ({guardian.relationship})
               </span>
             )}
           </div>
@@ -373,9 +369,9 @@ export function BiometricStatusBadge() {
           display: "flex",
           alignItems: "center",
           gap: 6,
-          background: isReady ? "#ECFDF5" : isBusy ? "#EFF6FF" : "#F3F4F6",
-          border: `1px solid ${isReady ? "#A7F3D0" : isBusy ? "#BFDBFE" : "#D1D5DB"}`,
-          color: isReady ? "#065F46" : isBusy ? "#1E40AF" : "#4B5563",
+          background: "#FFFFFF",
+          border: `1px solid ${isReady ? "var(--green)" : isBusy ? "#94A3B8" : "#D1D5DB"}`,
+          color: isReady ? "var(--navy)" : isBusy ? "#1E40AF" : "#475569",
           padding: "5px 10px",
           borderRadius: 8,
           cursor: "pointer",
@@ -389,7 +385,7 @@ export function BiometricStatusBadge() {
             width: 8,
             height: 8,
             borderRadius: "50%",
-            background: isReady ? "#10B981" : isBusy ? "#3B82F6" : "#9CA3AF",
+            background: isReady ? "var(--green)" : isBusy ? "#2563EB" : "#9CA3AF",
             display: "inline-block",
           }}
         />
@@ -781,7 +777,7 @@ export function BiometricEnrollModal({
   const bodyContent = (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {row.registration && <p role="status" style={{ margin: 0, color: 'var(--green)' }}>{isAm ? "ደረጃ 2 ከ 2 · ቤተሰቡ ተመዝግቧል። የወላጁን አሻራ ይመዝግቡ።" : "Step 2 of 2 · Family saved. Enroll the parent’s fingerprint."}</p>}
-        <div style={{ background: "#F0FDF4", padding: "12px 14px", borderRadius: 8, border: "1px solid #BBF7D0", fontSize: 13, color: "#166534" }}>
+        <div className="p-notice">
           <strong>{isAm ? "የአዋቂ አሳዳጊ አሻራ ምዝገባ (SRS FR-BIO-01 & FR-BIO-02)" : "Adult Guardian Biometric Enrollment (SRS FR-BIO-01 & FR-BIO-02)"}</strong>
           <p style={{ margin: "4px 0 0", fontSize: 13 }}>
             {guardianEnrolled

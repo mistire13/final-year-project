@@ -13,19 +13,25 @@ export default function CommunicationWorkspace({ ctx }: { ctx: PageContext }) {
   const contacts = ctx.data.users
     .filter(user => user.id !== ctx.actor.id && user.status === "active")
     .map(user => ({ id: user.id, name: user.name, role: user.role, title: user.title }));
+  const unreadCount = typeof ctx.data.unread_messages_count === "number"
+    ? ctx.data.unread_messages_count
+    : ctx.data.messages.filter((m) => Number(m.recipient_id) === Number(ctx.actor?.id) && !m.read_at).length;
 
   return (
     <div className="p-communication-workspace">
       <div className="p-communication-toolbar">
         <div className="p-tabs" role="tablist" aria-label={isAm ? "የመገናኛ መሳሪያዎች" : "Communication tools"}>
-          <button type="button" role="tab" aria-selected={tab === "messages"} className={tab === "messages" ? "active" : ""} onClick={() => setTab("messages")}>{isAm ? "መልእክቶች" : "Messages"}</button>
+          <button type="button" role="tab" aria-selected={tab === "messages"} className={tab === "messages" ? "active" : ""} onClick={() => setTab("messages")}>
+            <span>{isAm ? "መልእክቶች" : "Messages"}</span>
+            {unreadCount > 0 && <span className="p-nav-badge" aria-label={isAm ? `${unreadCount} ያልተነበቡ መልእክቶች` : `${unreadCount} unread messages`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
+          </button>
           <button type="button" role="tab" aria-selected={tab === "announcements"} className={tab === "announcements" ? "active" : ""} onClick={() => setTab("announcements")}>{isAm ? "ማስታወቂያዎች" : "Announcements"}</button>
         </div>
         {tab === "announcements" && !ctx.staff && <Button icon="plus" onClick={() => ctx.open("announcement")}>{isAm ? "አዲስ ማስታወቂያ" : "New announcement"}</Button>}
       </div>
 
       {tab === "messages" ? (
-        <ChatInbox actor={ctx.actor} initialMessages={ctx.data.messages as any[]} initialContacts={contacts} preview={ctx.preview} />
+        <ChatInbox actor={ctx.actor} initialMessages={ctx.data.messages as any[]} initialContacts={contacts} preview={ctx.preview} onMessagesChange={ctx.onMessagesSync as any} />
       ) : (
         <Card>
           {ctx.data.announcements.filter(announcement => matches(announcement, ctx.query)).map(announcement => (

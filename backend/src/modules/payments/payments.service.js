@@ -15,7 +15,7 @@ const capabilities = () => ({ demo_enabled: demoEnabled(), online_enabled: false
 // A separate demo operation never acknowledges gateway callbacks or moves money.
 const simulatePayment = async (body, user) => {
   if (!demoEnabled()) throw Object.assign(new Error('Demo payments are disabled.'), { statusCode: 503 });
-  return transaction(db, async client => {
+  const outcome = await transaction(db, async client => {
     await requireFeature(client,user?.daycare_id,'shop');
     const {rows:[order]} = await client.query(
       'SELECT * FROM orders WHERE id=$1 AND daycare_id=$2 AND parent_id=$3 FOR UPDATE',
@@ -30,11 +30,13 @@ const simulatePayment = async (body, user) => {
     }
     if (order.payment_status !== 'unpaid' || payment.status !== 'unpaid') throw Object.assign(new Error('This payment cannot be simulated in its current state.'),{statusCode:409});
     const reference = `DEMO-${user.daycare_id}-${order.id}`;
-    await client.query("UPDATE orders SET payment_status='paid',updated_at=NOW() WHERE id=$1",[order.id]);
+    await client.query("UPDATE orders SET payment_status='paid',order_status=CASE WHEN order_status='placed' THEN 'confirmed' ELSE order_status END,updated_at=NOW() WHERE id=$1",[order.id]);
     const {rows:[result]} = await client.query("UPDATE payments SET method='demo',status='paid',gateway_ref=$2,verified_at=NOW() WHERE id=$1 RETURNING *",[payment.id,reference]);
     await writeAudit(client,user,'DEMO_PAYMENT_SUCCEEDED','orders',order.id,{simulated:true,reference,total:order.total,money_transferred:false});
     return {...result,simulated:true,total:order.total};
   });
+  try { require('../realtime/hub').publishResource(user.daycare_id, 'orders'); } catch {}
+  return outcome;
 };
 
 /**

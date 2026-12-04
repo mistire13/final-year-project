@@ -316,7 +316,7 @@ const placeOrder = async (body, user) => {
 
     // Zero-total orders need no settlement or simulated transfer.
     if (total === 0) {
-      const {rows:[settled]} = await client.query("UPDATE orders SET payment_status='paid' WHERE id=$1 RETURNING *",[order.id]);
+      const {rows:[settled]} = await client.query("UPDATE orders SET payment_status='paid',order_status='confirmed' WHERE id=$1 RETURNING *",[order.id]);
       Object.assign(order,settled);
     }
     // 4. Create initial payment record
@@ -329,6 +329,7 @@ const placeOrder = async (body, user) => {
     await writeAudit(client,user,'ORDER_PLACED','orders',order.id,{total,no_charge:total === 0});
 
     await client.query("COMMIT");
+    try { require('../realtime/hub').publishResource(daycareId, 'orders'); } catch {}
 
     return {
       ...order,
@@ -348,6 +349,14 @@ const placeOrder = async (body, user) => {
 const listMyOrders = async (user) => {
   const isSuper = user.role === "super_admin";
   const daycareId = user.daycare_id || null;
+  const hasReceiptRequests = Boolean(
+    (await db.query("SELECT to_regclass('public.daycare_payment_requests') IS NOT NULL AS exists")).rows[0]?.exists,
+  );
+  const receiptColumns = hasReceiptRequests
+    ? `(SELECT r.status FROM daycare_payment_requests r WHERE r.order_id=o.id AND r.daycare_id=o.daycare_id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS receipt_request_status,
+       (SELECT r.verification->>'code' FROM daycare_payment_requests r WHERE r.order_id=o.id AND r.daycare_id=o.daycare_id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS receipt_verification_code,`
+    : `NULL::text AS receipt_request_status,
+       NULL::text AS receipt_verification_code,`;
 
   const { rows: orders } = await db.query(
     `SELECT o.id, o.total, o.order_status, o.payment_status, o.created_at, o.daycare_id, o.note, o.version,
@@ -355,6 +364,7 @@ const listMyOrders = async (user) => {
        (SELECT gateway_ref FROM payments WHERE order_id=o.id) AS payment_reference,
        (SELECT verification_source FROM payments WHERE order_id=o.id) AS verification_source,
        (SELECT daycare_payment_request_id FROM payments WHERE order_id=o.id) AS daycare_payment_request_id,
+       ${receiptColumns}
        (SELECT json_build_object('id',r.id,'amount',r.amount,'refund_reference',r.refund_reference,'original_payment_reference',r.original_payment_reference,'refunded_at',r.refunded_at,'recorded_at',r.recorded_at,'stock_disposition',r.stock_disposition,'reason',r.reason)
          FROM shop_order_refunds r WHERE r.order_id=o.id AND r.daycare_id=o.daycare_id AND r.parent_id=o.parent_id) AS refund
      FROM orders o
@@ -384,10 +394,17 @@ const listMyOrders = async (user) => {
 const listAllOrders = async (query = {}, user) => {
   const isSuper = user && user.role === "super_admin";
   const daycareId = user?.daycare_id || null;
+  const hasReceiptRequests = Boolean(
+    (await db.query("SELECT to_regclass('public.daycare_payment_requests') IS NOT NULL AS exists")).rows[0]?.exists,
+  );
+  const receiptColumn = hasReceiptRequests
+    ? `(SELECT r.status FROM daycare_payment_requests r WHERE r.order_id=o.id AND r.daycare_id=o.daycare_id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS receipt_request_status,`
+    : `NULL::text AS receipt_request_status,`;
 
   const { rows: orders } = await db.query(
     `SELECT o.id, o.parent_id, u.name AS parent_name, o.total, o.order_status, o.payment_status, o.created_at, o.daycare_id, o.note, o.version,
       p.method AS payment_method,p.gateway_ref AS payment_reference,p.verification_source,p.daycare_payment_request_id,
+      ${receiptColumn}
       (SELECT json_build_object('id',r.id,'amount',r.amount,'refund_reference',r.refund_reference,'original_payment_reference',r.original_payment_reference,'refunded_at',r.refunded_at,'recorded_at',r.recorded_at,'stock_disposition',r.stock_disposition,'reason',r.reason)
        FROM shop_order_refunds r WHERE r.order_id=o.id AND r.daycare_id=o.daycare_id) AS refund
      FROM orders o
@@ -556,6 +573,7 @@ const updateOrderStatus = async (orderIdParam, body, user) => {
       ],
     );
     await client.query("COMMIT");
+    try { require('../realtime/hub').publishResource(existing.daycare_id, 'orders'); } catch {}
     return order;
   } catch (err) {
     await client.query("ROLLBACK");

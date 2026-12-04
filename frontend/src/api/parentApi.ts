@@ -308,6 +308,8 @@ export interface OrderRecord {
   payment_method?: 'demo' | 'no_charge' | 'pay_at_daycare' | 'digital' | 'bank_transfer';
   verification_source?:string;
   payment_reference?: string | null;
+  receipt_request_status?: string | null;
+  receipt_verification_code?: string | null;
   id: number;
   parent_id?: number;
   note?: string;

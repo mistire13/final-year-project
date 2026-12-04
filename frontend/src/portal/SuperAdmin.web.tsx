@@ -885,33 +885,6 @@ export default function SuperAdmin() {
                 </div>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-              <span
-                style={{
-                  background: "#417B61",
-                  color: "#fff",
-                  fontSize: 14,
-                  fontWeight: 800,
-                  padding: "2px 6px",
-                  borderRadius: 4,
-                  textTransform: "uppercase",
-                }}
-              >
-                {isAm ? "የመድረክ አስተዳዳሪ" : "Platform operator"}
-              </span>
-              <span
-                style={{
-                  background: "#2A435D",
-                  color: "#cbd5e1",
-                  fontSize: 14,
-                  fontWeight: 700,
-                  padding: "2px 6px",
-                  borderRadius: 4,
-                }}
-              >
-                {isAm ? "ሙሉ ፍቃድ" : "Governance access"}
-              </span>
-            </div>
           </div>
 
           <Button
@@ -926,8 +899,9 @@ export default function SuperAdmin() {
           <Button
             variant="ghost small"
             icon="logout"
+            className="p-signout-btn"
             onClick={handleLogout}
-            style={{ width: "100%", justifyContent: "center", color: "#e07a5f !important" }}
+            style={{ width: "100%", justifyContent: "center" }}
           >
             {dict.superAdmin.signOutConsole}
           </Button>
@@ -962,19 +936,6 @@ export default function SuperAdmin() {
 
           <div className="p-top-actions p-operator-actions">
             <LanguageSwitcher variant="web-pill" />
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 7,
-                color: "#065f46",
-                fontSize: 13.5,
-                fontWeight: 600,
-              }}
-            >
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#10b981" }} />
-              {dict.superAdmin.tenantPolicies}
-            </span>
 
             <span style={{ fontSize: 14, color: "var(--muted)", fontWeight: 600 }}>
               {dict.superAdmin.syncedLabel}: {lastRefreshed.toLocaleTimeString(locale === "am" ? "am-ET" : [], { hour: "2-digit", minute: "2-digit" })}
@@ -1794,30 +1755,6 @@ export default function SuperAdmin() {
                     </button>
                   )}
                 </div>
-              </div>
-
-              <div
-                style={{
-                  background: "#f0fdf4",
-                  border: "1px solid #bbf7d0",
-                  borderRadius: 10,
-                  padding: "12px 16px",
-                  marginBottom: 18,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  fontSize: 13,
-                  color: "#166534",
-                }}
-              >
-                <span style={{ fontWeight: 700, padding: "2px 8px", background: "#dcfce7", borderRadius: 6, fontSize: 11 }}>
-                  {isAm ? "የግላዊነት ጥበቃ" : "PRIVACY BOUNDARY ENFORCED"}
-                </span>
-                <span>
-                  {isAm
-                    ? "ዋና አስተዳዳሪዎች የሚቆጣጠሩት የዴይኬር አስተዳዳሪዎችን እና የመድረክ አካውንቶችን ብቻ ነው። የቤተሰቦች፣ የልጆችና የክፍል መረጃዎች በየራሳቸው ዴይኬር ውስጥ ተጠብቀዋል።"
-                    : "Super Administrators oversee daycare tenant administrative accounts and platform operators only (SRS FR-UAM-03). Family and classroom records (children, parents, and caregivers) remain strictly isolated within their individual daycare domains."}
-                </span>
               </div>
 
               <Card title={isAm ? `የአስተዳደር አካውንቶች · ${userTotal} ንቁ አካውንቶች` : `Administrative Accounts · ${userTotal} active accounts`}>

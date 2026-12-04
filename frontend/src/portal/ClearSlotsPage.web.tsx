@@ -432,7 +432,7 @@ export default function ClearSlotsPage() {
           </div>
         )}
         {statusMessage && (
-          <div style={{ background: "#ECFDF5", border: "1px solid #A7F3D0", color: "#065F46", padding: "12px 14px", borderRadius: 10, fontSize: 13.5 }}>
+          <div className="p-notice">
             {statusMessage}
           </div>
         )}

@@ -78,7 +78,7 @@ function DaycareTermsPanel({ onClose, onAccept }: { onClose: () => void; onAccep
 
   return (
     <div className="pf-terms-drawer" role="region" aria-label={isAm ? "የአንቀልባ ዴይኬር ደንቦች" : "Ankelba Daycare Terms & Guidelines"}>
-      <div style={{ background: "#F0FDF4", padding: "12px 14px", borderRadius: 8, border: "1px solid #BBF7D0", fontSize: 14, color: "#166534" }}>
+      <div className="p-notice">
         <strong>{isAm ? "የወላጅ ስምምነት እና የመረጃ ጥበቃ መመሪያ (አዋጅ 1321/2024)" : "Parent Agreement & Regulatory Compliance Baseline (FDRE Proclamation 1321/2024)"}</strong>
         <p style={{ margin: "4px 0 0", fontSize: 13.5 }}>
           {isAm
@@ -129,12 +129,15 @@ function FamilyEnrollmentPage({
   };
 
   const activeCaregiverIds = new Set(data.users.filter((u) => u.role === "caregiver" && u.status === "active").map((u) => Number(u.id)));
+  const activeParents = useMemo(() => data.users.filter((u) => u.role === "parent" && u.status === "active"), [data.users]);
+  const [parentMode, setParentMode] = useState<"new" | "existing">("new");
   const configuredGroups = data.groups.filter((g) => activeCaregiverIds.has(Number(g.lead_caregiver_id)));
   const initialGroupId = configuredGroups[0]?.id ? String(configuredGroups[0].id) : "";
   const initialGroup = configuredGroups.find((g) => String(g.id) === initialGroupId);
   const initialCaregiverId = initialGroup?.lead_caregiver_id ? String(initialGroup.lead_caregiver_id) : "";
 
   const [formData, setFormData] = useState({
+    parent_user_id: "",
     parent_name: "",
     parent_email: "",
     parent_phone: "",
@@ -189,11 +192,26 @@ function FamilyEnrollmentPage({
   const selectedGroupObj = data.groups.find((g) => String(g.id) === formData.child_group_id);
   const groupLeadName = selectedGroupObj?.lead_caregiver_name || userName(data, selectedGroupObj?.lead_caregiver_id);
 
+  const selectedExistingParent = activeParents.find((p) => String(p.id) === formData.parent_user_id);
+  const selectedParentFingerprintEnrolled = Boolean(
+    selectedExistingParent && data.guardians.some((g) => Number(g.user_id) === Number(selectedExistingParent.id) && g.enrolled),
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || pendingUploads.current.size) return;
     const submitted = new FormData(e.currentTarget as HTMLFormElement);
-    const values = { ...formData, ...Object.fromEntries(submitted.entries()), terms_accepted: submitted.has("terms_accepted"), agreement_signed: submitted.has("agreement_signed") };
+    const values = {
+      ...formData,
+      ...Object.fromEntries(submitted.entries()),
+      parent_user_id: parentMode === "existing" ? (submitted.get("parent_user_id") || formData.parent_user_id) : "",
+      terms_accepted: submitted.has("terms_accepted"),
+      agreement_signed: submitted.has("agreement_signed"),
+    };
+    if (parentMode === "existing" && !values.parent_user_id) {
+      setValidationError(isAm ? "እባክዎ ነባር የወላጅ / አሳዳጊ አካውንት ይምረጡ።" : "Please select an existing parent / guardian account.");
+      return;
+    }
     if ([1, 2].some((i) => Boolean(values[`pickup_${i}_name` as keyof typeof values]) !== Boolean(values[`pickup_${i}_phone` as keyof typeof values]))) {
       setValidationError(isAm ? "ለእያንዳንዱ ልጅ የሚወስድ ሰው ስምም ሆነ ስልክ ቁጥር ያስገቡ።" : "Enter both the name and phone for each pickup contact.");
       return;
@@ -216,23 +234,64 @@ function FamilyEnrollmentPage({
         <div className="pf-section-head">
           <h3>{isAm ? "1. የዋና ወላጅ / አሳዳጊ አካውንት እና መገለጫ" : "1. Primary Parent / Guardian Account"}</h3>
         </div>
-        <div className="p-form-grid">
-          <label>{isAm ? "ሙሉ ስም *" : "Full name *"}<input required placeholder={isAm ? "ለምሳሌ፦ ሳራ መንግስቱ" : "e.g., Sara Mengistu"} value={formData.parent_name} name="parent_name" onChange={(e) => handleChange("parent_name", e.target.value)} /></label>
-          <label>{isAm ? "ኢሜይል አድራሻ (መግቢያ) *" : "Email address (login username) *"}<input type="email" required placeholder="sara@example.com" value={formData.parent_email} name="parent_email" onChange={(e) => handleChange("parent_email", e.target.value)} /></label>
-          <label>{isAm ? "ስልክ ቁጥር *" : "Phone number *"}<input type="tel" required placeholder="+251 911 223 344" value={formData.parent_phone} name="parent_phone" onChange={(e) => handleChange("parent_phone", e.target.value)} /></label>
-          <label>{isAm ? "ከልጁ ጋር ያለው ዝምድና" : "Relationship to child"}<select value={formData.parent_relationship} name="parent_relationship" onChange={(e) => handleChange("parent_relationship", e.target.value)}>{[["Mother", dict.common.relationships.mother], ["Father", dict.common.relationships.father], ["Legal Guardian", dict.common.relationships.guardian], ["Grandmother", dict.common.relationships.grandmother], ["Grandfather", dict.common.relationships.grandfather], ["Aunt", dict.common.relationships.aunt], ["Uncle", dict.common.relationships.uncle], ["Other", dict.common.relationships.other]].map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}</select></label>
-          <label className="wide">{isAm ? "የወላጅ መተግበሪያ ጊዜያዊ የይለፍ ቃል *" : "Parent app temporary password *"}<PasswordInput type="password" required={!preview} minLength={8} placeholder={isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር (ለምሳሌ Welcome2026!)" : "At least 8 characters (e.g., Welcome2026!)"} value={formData.parent_password} name="parent_password" onChange={(e) => handleChange("parent_password", e.target.value)} /><small>{isAm ? "ወላጁ ወደ አንቀልባ የወላጅ መተግበሪያ የሚገባው በዚህ የይለፍ ቃል ነው።" : "The parent will sign in to the Ankelba Parent mobile app with this password."}</small></label>
-        </div>
-        <ImageDropzone label={isAm ? "የወላጅ / አሳዳጊ ፎቶ" : "Parent / guardian photo"} value={formData.parent_photo_url} onChange={(url) => handleChange("parent_photo_url", url)} disabled={busy} onProcessingChange={(p) => trackUpload("parent", p)} promptTitle={isAm ? "የወላጅ ፎቶ ይምረጡ" : "Choose parent photo"} promptSubtitle={isAm ? "ግልጽ የፊት ፎቶ · JPG, PNG ወይም WebP" : "Clear face photo · JPG, PNG or WebP"} icon="user" circlePreview />
-        <div className="p-form-grid">
-          {([
-            ["address", isAm ? "የቤት አድራሻ" : "Home address", "text"], ["marital_status", isAm ? "የጋብቻ ሁኔታ" : "Marital status", "text"],
-            ["second_parent_name", isAm ? "የሁለተኛ ወላጅ / አሳዳጊ ስም" : "Second parent / guardian name", "text"], ["second_parent_relationship", isAm ? "ከልጁ ጋር ያለው ዝምድና" : "Relationship to child", "text"],
-            ["second_parent_phone", isAm ? "የሁለተኛ ወላጅ ስልክ" : "Second parent phone", "tel"], ["second_parent_email", isAm ? "የሁለተኛ ወላጅ ኢሜይል" : "Second parent email", "email"],
-          ] as const).map(([key, lbl, type]) => <label key={key}>{lbl}<input type={type} value={formData[key]} onChange={(e) => handleChange(key, e.target.value)} /></label>)}
-        </div>
-        <ImageDropzone label={isAm ? "የሁለተኛ ወላጅ / አሳዳጊ ፎቶ (አማራጭ)" : "Second parent / guardian photo (optional)"} value={formData.second_parent_photo_url} onChange={(url) => handleChange("second_parent_photo_url", url)} disabled={busy} onProcessingChange={(p) => trackUpload("second_parent", p)} circlePreview />
-        <small style={{ color: "var(--muted)" }}>{isAm ? "የሁለተኛ ወላጅ መረጃ ለምዝገባ ነው፤ የመተግበሪያ መግቢያ እና ልጅ የመውሰድ ፈቃድ ለብቻ ይስተካከላሉ።" : "Second parent details are for registration; an account and pickup authorization are managed separately."}</small>
+        {activeParents.length > 0 && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
+            <Button type="button" variant={parentMode === "new" ? "primary small" : "secondary small"} onClick={() => { setParentMode("new"); setValidationError(""); }}>
+              {isAm ? "አዲስ የወላጅ አካውንት ፍጠር" : "New Parent Account"}
+            </Button>
+            <Button type="button" variant={parentMode === "existing" ? "primary small" : "secondary small"} onClick={() => { setParentMode("existing"); setValidationError(""); }}>
+              {isAm ? "ነባር ወላጅ ይምረጡ (ወንድም/እህት ጨምር)" : "Existing Parent (Add Sibling)"}
+            </Button>
+          </div>
+        )}
+        {parentMode === "existing" ? (
+          <div style={{ display: "grid", gap: 12 }}>
+            <div className="p-form-grid">
+              <label className="wide">
+                {isAm ? "ነባር የወላጅ / አሳዳጊ አካውንት *" : "Existing parent / guardian account *"}
+                <select required value={formData.parent_user_id} name="parent_user_id" onChange={(e) => handleChange("parent_user_id", e.target.value)}>
+                  <option value="">{isAm ? "ወላጅ ይምረጡ…" : "Select parent account…"}</option>
+                  {activeParents.map((p) => (
+                    <option key={p.id} value={p.id}>{p.email ? `${p.name} (${p.email})` : p.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {isAm ? "ከልጁ ጋር ያለው ዝምድና" : "Relationship to child"}
+                <select value={formData.parent_relationship} name="parent_relationship" onChange={(e) => handleChange("parent_relationship", e.target.value)}>
+                  {[["Mother", dict.common.relationships.mother], ["Father", dict.common.relationships.father], ["Legal Guardian", dict.common.relationships.guardian], ["Grandmother", dict.common.relationships.grandmother], ["Grandfather", dict.common.relationships.grandfather], ["Aunt", dict.common.relationships.aunt], ["Uncle", dict.common.relationships.uncle], ["Other", dict.common.relationships.other]].map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+                </select>
+              </label>
+            </div>
+            {selectedExistingParent && (
+              <div className="p-notice">
+                {selectedParentFingerprintEnrolled
+                  ? (isAm ? `${selectedExistingParent.name} ቀድሞ የጣት አሻራ ስላስመዘገቡ ለዚህ ልጅ በራስ-ሰር ይጋራል።` : `${selectedExistingParent.name} already has an enrolled fingerprint on file — it will apply automatically to this child.`)
+                  : (isAm ? `${selectedExistingParent.name} ገና የጣት አሻራ አላስመዘገቡም፤ ከምዝገባ በኋላ አንዴ ይመዘገባል።` : `${selectedExistingParent.name} does not have an enrolled fingerprint yet; you can enroll it once after saving.`)}
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="p-form-grid">
+              <label>{isAm ? "ሙሉ ስም *" : "Full name *"}<input required placeholder={isAm ? "ለምሳሌ፦ ሳራ መንግስቱ" : "e.g., Sara Mengistu"} value={formData.parent_name} name="parent_name" onChange={(e) => handleChange("parent_name", e.target.value)} /></label>
+              <label>{isAm ? "ኢሜይል አድራሻ (መግቢያ) *" : "Email address (login username) *"}<input type="email" required placeholder="sara@example.com" value={formData.parent_email} name="parent_email" onChange={(e) => handleChange("parent_email", e.target.value)} /></label>
+              <label>{isAm ? "ስልክ ቁጥር *" : "Phone number *"}<input type="tel" required placeholder="+251 911 223 344" value={formData.parent_phone} name="parent_phone" onChange={(e) => handleChange("parent_phone", e.target.value)} /></label>
+              <label>{isAm ? "ከልጁ ጋር ያለው ዝምድና" : "Relationship to child"}<select value={formData.parent_relationship} name="parent_relationship" onChange={(e) => handleChange("parent_relationship", e.target.value)}>{[["Mother", dict.common.relationships.mother], ["Father", dict.common.relationships.father], ["Legal Guardian", dict.common.relationships.guardian], ["Grandmother", dict.common.relationships.grandmother], ["Grandfather", dict.common.relationships.grandfather], ["Aunt", dict.common.relationships.aunt], ["Uncle", dict.common.relationships.uncle], ["Other", dict.common.relationships.other]].map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}</select></label>
+              <label className="wide">{isAm ? "የወላጅ መተግበሪያ ጊዜያዊ የይለፍ ቃል *" : "Parent app temporary password *"}<PasswordInput type="password" required={!preview} minLength={8} placeholder={isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር (ለምሳሌ Welcome2026!)" : "At least 8 characters (e.g., Welcome2026!)"} value={formData.parent_password} name="parent_password" onChange={(e) => handleChange("parent_password", e.target.value)} /><small>{isAm ? "ወላጁ ወደ አንቀልባ የወላጅ መተግበሪያ የሚገባው በዚህ የይለፍ ቃል ነው።" : "The parent will sign in to the Ankelba Parent mobile app with this password."}</small></label>
+            </div>
+            <ImageDropzone label={isAm ? "የወላጅ / አሳዳጊ ፎቶ" : "Parent / guardian photo"} value={formData.parent_photo_url} onChange={(url) => handleChange("parent_photo_url", url)} disabled={busy} onProcessingChange={(p) => trackUpload("parent", p)} promptTitle={isAm ? "የወላጅ ፎቶ ይምረጡ" : "Choose parent photo"} promptSubtitle={isAm ? "ግልጽ የፊት ፎቶ · JPG, PNG ወይም WebP" : "Clear face photo · JPG, PNG or WebP"} icon="user" circlePreview />
+            <div className="p-form-grid">
+              {([
+                ["address", isAm ? "የቤት አድራሻ" : "Home address", "text"], ["marital_status", isAm ? "የጋብቻ ሁኔታ" : "Marital status", "text"],
+                ["second_parent_name", isAm ? "የሁለተኛ ወላጅ / አሳዳጊ ስም" : "Second parent / guardian name", "text"], ["second_parent_relationship", isAm ? "ከልጁ ጋር ያለው ዝምድና" : "Relationship to child", "text"],
+                ["second_parent_phone", isAm ? "የሁለተኛ ወላጅ ስልክ" : "Second parent phone", "tel"], ["second_parent_email", isAm ? "የሁለተኛ ወላጅ ኢሜይል" : "Second parent email", "email"],
+              ] as const).map(([key, lbl, type]) => <label key={key}>{lbl}<input type={type} value={formData[key]} onChange={(e) => handleChange(key, e.target.value)} /></label>)}
+            </div>
+            <ImageDropzone label={isAm ? "የሁለተኛ ወላጅ / አሳዳጊ ፎቶ (አማራጭ)" : "Second parent / guardian photo (optional)"} value={formData.second_parent_photo_url} onChange={(url) => handleChange("second_parent_photo_url", url)} disabled={busy} onProcessingChange={(p) => trackUpload("second_parent", p)} circlePreview />
+            <small style={{ color: "var(--muted)" }}>{isAm ? "የሁለተኛ ወላጅ መረጃ ለምዝገባ ነው፤ የመተግበሪያ መግቢያ እና ልጅ የመውሰድ ፈቃድ ለብቻ ይስተካከላሉ።" : "Second parent details are for registration; an account and pickup authorization are managed separately."}</small>
+          </>
+        )}
       </section>
 
       <section className="pf-section">
@@ -306,7 +365,7 @@ function FamilyEnrollmentPage({
         <div className="pf-form-actions">
           <Button variant="secondary" type="button" onClick={close} disabled={busy}>{dict.common.cancel}</Button>
           <Button type="submit" disabled={busy || uploadsPending}>
-            {busy ? (isAm ? "ቤተሰቡን በማስቀመጥ ላይ…" : "Saving family…") : uploadsPending ? dict.portal.ui.preparingFileShort : preview ? (isAm ? "በሙከራ መዝግብ" : "Register family in preview") : (isAm ? "አስቀምጥና አሻራ መዝግብ" : "Save & enroll fingerprint")}
+            {busy ? (isAm ? "ቤተሰቡን በማስቀመጥ ላይ…" : "Saving family…") : uploadsPending ? dict.portal.ui.preparingFileShort : preview ? (isAm ? "በሙከራ መዝግብ" : "Register family in preview") : (parentMode === "existing" && selectedParentFingerprintEnrolled) ? (isAm ? "ወንድም/እህትን አስቀምጥና አገናኝ" : "Save & link sibling") : (isAm ? "አስቀምጥና አሻራ መዝግብ" : "Save & enroll fingerprint")}
           </Button>
         </div>
       </section>
@@ -506,9 +565,16 @@ export default function PortalFormPage({
     fields = [field("name", isAm ? "ሙሉ ስም" : "Full name"), field("email", isAm ? "ኢሜይል አድራሻ" : "Email address", "email"), field("phone", isAm ? "ስልክ ቁጥር" : "Phone number", "tel", false), field("photo_url", isAm ? "የወላጅ / ተቀባይ ፎቶ" : "Parent / guardian photo", "image", false, { wide: true })];
     if (!row.id && !preview) fields.push(field("password", isAm ? "ጊዜያዊ የይለፍ ቃል" : "Temporary password", "password", true, { wide: true }));
   } else if (kind === "child") {
-    title = row.id ? (isAm ? "የልጁን መረጃ አስተካክል" : "Edit child profile") : (isAm ? "ልጅ መዝግብ" : "Register a child");
+    title = row.id ? (isAm ? "የልጁን መረጃ አስተካክል" : "Edit child profile") : (isAm ? "ልጅ / ወንድም እህት መዝግብ" : "Register child / sibling");
     eyebrow = isAm ? "የልጅ መዝገብ ቅጽ" : "Child Enrollment Record";
-    initial = { gender: "female", enrollment_status: "active", ...row, dob: dayOf(row.dob) };
+    const activeParents = data.users.filter((u) => u.role === "parent" && u.status === "active");
+    initial = {
+      gender: "female",
+      enrollment_status: "active",
+      ...row,
+      dob: dayOf(row.dob),
+      ...(!row.id ? { parent_user_id: "", parent_relationship: "Mother", parent_pickup_authorized: true } : {}),
+    };
     fields = [
       field("full_name", isAm ? "የልጁ ሙሉ ስም" : "Child’s full name"),
       field("dob", isAm ? "የተወለደበት ቀን" : "Date of birth", "date", true, { max: today() }),
@@ -516,11 +582,23 @@ export default function PortalFormPage({
       field("enrollment_status", isAm ? "የምዝገባ ሁኔታ" : "Enrollment", "select", true, { options: ["active", "waitlist", "inactive"].map((v) => ({ value: v, label: label(v) })) }),
       field("group_id", isAm ? "ክፍል / ቡድን" : "Group", "select", false, { options: options(data.groups) }),
       field("caregiver_id", isAm ? "የተመደበ አስተማሪ" : "Assigned caregiver", "select", false, { options: options(data.users.filter((u) => u.role === "caregiver" && u.status === "active")) }),
+      ...(!row.id ? [
+        field("parent_user_id", isAm ? "ወላጅ / አሳዳጊ አካውንት ያያይዙ (ለወንድም/እህት)" : "Bind parent / guardian account (for sibling)", "select", false, {
+          options: activeParents.map((u) => ({ value: String(u.id), label: u.email ? `${u.name} (${u.email})` : u.name })),
+          wide: true,
+        }),
+        field("parent_relationship", isAm ? "ከልጁ ጋር ያለው ዝምድና" : "Parent relationship", "select", false, {
+          options: [["Mother", dict.common.relationships.mother], ["Father", dict.common.relationships.father], ["Legal Guardian", dict.common.relationships.guardian], ["Grandmother", dict.common.relationships.grandmother], ["Grandfather", dict.common.relationships.grandfather], ["Aunt", dict.common.relationships.aunt], ["Uncle", dict.common.relationships.uncle], ["Other", dict.common.relationships.other]].map(([val, lbl]) => ({ value: val, label: lbl })),
+        }),
+        field("parent_pickup_authorized", isAm ? "ወላጁ ልጁን እንዲወስድ ፍቀድ" : "Authorize bound parent for pickup", "checkbox", false),
+      ] : []),
       field("agreement_signed", isAm ? "የተፈረመ የዴይኬር ስምምነት ቅጽ አለ" : "Signed Daycare Agreement Form on File", "checkbox", false),
       field("terms_accepted", isAm ? "የዴይኬሩን ደንቦችና መመሪያዎች ተቀብሏል" : "Daycare Terms of Service & Policies Accepted", "checkbox", false),
       field("birth_certificate_url", isAm ? "የልደት የምስክር ወረቀት (PDF ወይም ፎቶ)" : "Official Birth Certificate (PDF or Image File)", "document", false, { wide: true }),
     ];
-    detail = <div className="p-notice">{isAm ? "መጀመሪያ ልጁን ይመዝግቡ፣ ከዚያ ወላጆችን እና ፈቃድ የተሰጣቸውን ተቀባዮች ከልጆች ዝርዝር ያገናኙ።" : "Register the child first, then link their parents and approved pickup guardians from the children list."}</div>;
+    detail = !row.id ? (
+      <div className="p-notice">{isAm ? "ወንድም ወይም እህት ሲጨምሩ ነባሩን የወላጅ አካውንት ከታች መምረጥ ይችላሉ። ወላጁ ቀድሞ አሻራ ካስመዘገበ በሁሉም ልጆቹ ላይ በራስ-ሰር ይጋራል።" : "When adding a sibling, bind an existing parent account below. If that parent already enrolled their fingerprint, it applies automatically across their children."}</div>
+    ) : undefined;
   } else if (kind === "checkin" || kind === "absent") {
     title = `${kind === "checkin" ? dict.overview.checkIn : (isAm ? "መቅረት መዝግብ" : "Record absence")} · ${row.full_name}`;
     submit = kind === "checkin" ? (isAm ? "መግባቱን አረጋግጥ" : "Confirm check-in") : (isAm ? "መቅረቱን አረጋግጥ" : "Confirm absence");
@@ -580,8 +658,17 @@ export default function PortalFormPage({
     fields = [field("amount", isAm ? "የተመለሰው ሙሉ ገንዘብ (ብር)" : "Full cash amount returned (ETB)", "number", true, { step: "0.01", min: "0.01" }), field("original_payment_reference", isAm ? "የመጀመሪያው የጥሬ ገንዘብ ደረሰኝ መለያ" : "Original cash receipt reference"), field("refund_reference", isAm ? "የመመለሻ ደረሰኝ ወይም ማስረጃ መለያ" : "Return receipt or external refund evidence reference"), field("refunded_at", isAm ? "ገንዘብ የተመለሰበት ሰዓት · አዲስ አበባ" : "Cash returned at · Addis Ababa", "datetime-local", true, { step: "1" }), field("stock_disposition", isAm ? "ዕቃው ምን ሆነ?" : "What happened to the goods?", "select", true, { options: [{ value: "", label: isAm ? "የክምችት ሁኔታ ይምረጡ" : "Choose inventory outcome" }, ...(row.order_status === "collected" ? [{ value: "returned_to_stock", label: isAm ? "በጥሩ ሁኔታ ተመልሷል — ወደ ክምችት መልስ" : "Returned in saleable condition — restore stock" }] : [{ value: "not_handed_over", label: isAm ? "ገና አልተሰጠም — የተያዘውን ክምችት ልቀቅ" : "Never handed over — release reserved stock" }]), { value: "not_restocked", label: isAm ? "ወደ ክምችት አይመለስም — ምክንያቱን ይግለጹ" : "Cannot be restocked — explain in the reason" }] }), field("reason", isAm ? "ምክንያት እና የተመላሽ ማስረጃ" : "Reason and independent refund evidence", "textarea"), field("refund_confirmed", isAm ? "ሙሉው ጥሬ ገንዘብ መመለሱን በግል አረጋግጫለሁ" : "I have independently confirmed that the full cash amount was returned", "checkbox")];
   } else if (kind === "order") {
     title = isAm ? `ትዕዛዝ #${row.id}ን አስተካክል` : `Update order #${row.id}`;
-    fields = [field("order_status", isAm ? "የትዕዛዝ ሁኔታ" : "Order status", "select", true, { options: ["placed", "confirmed", "ready_for_pickup", "collected", "cancelled"].map((v) => ({ value: v, label: label(v) })) }), field("payment_status", isAm ? "የክፍያ ሁኔታ" : "Payment status", "select", false, { options: ["unpaid", "pending", "paid", "failed"].map((v) => ({ value: v, label: label(v) })) })];
-    if (row.payment_status !== "paid") fields.push(field("amount_received", isAm ? "የተቀበሉት ጥሬ ገንዘብ መጠን" : "Cash amount received (must equal the order total)", "number", false), field("payment_reason", isAm ? "የጥሬ ገንዘብ ክፍያ መዝገብ / ምክንያት" : "Cash payment record / reason", "textarea", false), field("payment_confirmed", isAm ? "ይህን ጥሬ ገንዘብ ተቀብዬ አረጋግጫለሁ" : "I have received and checked this cash payment", "checkbox", false));
+    fields = [field("order_status", isAm ? "የትዕዛዝ ሁኔታ" : "Order status", "select", true, { options: ["placed", "confirmed", "ready_for_pickup", "collected", "cancelled"].map((v) => ({ value: v, label: label(v) })) })];
+    if (row.payment_status === "paid") {
+      detail = <p>{isAm ? "የዚህ ትዕዛዝ ክፍያ ተረጋግጧል፤ ከታች የአቅርቦት ወይም የመውሰጃ ሁኔታውን ማዘመን ይችላሉ።" : "Payment is already verified for this order. Update the fulfillment / pickup status below."}</p>;
+    } else {
+      fields.push(
+        field("payment_status", isAm ? "የክፍያ ሁኔታ" : "Payment status", "select", false, { options: ["unpaid", "pending", "paid", "failed"].map((v) => ({ value: v, label: label(v) })) }),
+        field("amount_received", isAm ? "የተቀበሉት ጥሬ ገንዘብ መጠን" : "Cash amount received (must equal the order total)", "number", false),
+        field("payment_reason", isAm ? "የጥሬ ገንዘብ ክፍያ መዝገብ / ምክንያት" : "Cash payment record / reason", "textarea", false),
+        field("payment_confirmed", isAm ? "ይህን ጥሬ ገንዘብ ተቀብዬ አረጋግጫለሁ" : "I have received and checked this cash payment", "checkbox", false),
+      );
+    }
   } else if (kind === "edit-settings") {
     title = dict.portal.pages.editCenterProfileBtn;
     fields = [field("name", isAm ? "የዴይኬር ስም" : "Daycare name"), field("license_number", dict.portal.pages.licenseLabel, "text", false), field("contact_email", dict.portal.pages.contactEmailLabel, "email", false), field("contact_phone", dict.portal.pages.contactPhoneLabel, "tel", false), field("address", dict.portal.pages.physicalAddressLabel, "textarea", false, { wide: true }), field("logo_url", isAm ? "የዴይኬር አርማ (ሎጎ)" : "Daycare logo", "image", false, { wide: true, allowUrl: false })];

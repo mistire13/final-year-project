@@ -162,6 +162,7 @@ function CheckoutScreenContent({ navigation }: any) {
                 paymentMethod: method,
                 paymentVerified: true,
                 reviewPending: false,
+                paymentReference: verified.submitted_reference || proofRef || undefined,
                 statusMessage: verified.message || (isAm ? 'ክፍያ ተረጋግጧል' : 'Payment verified'),
               });
             } else {

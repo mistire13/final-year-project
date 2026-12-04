@@ -411,7 +411,7 @@ export default function CaregiverTerminal() {
   return (
     <div className="ankelba-portal caregiver-terminal-container">
       <header className="terminal-header">
-        <a className="terminal-workspace-brand" href="/"><img src={require("../../design/figma-exports/ankelba-symbol.png")} alt="" /><span>Ankelba<small>{data.daycare?.name || actor.daycare_name || dict.portal.brandSubtitle}</small></span></a>
+        <div className="terminal-workspace-brand"><img src={require("../../design/figma-exports/ankelba-symbol.png")} alt="" /><span>Ankelba<small>{data.daycare?.name || actor.daycare_name || dict.portal.brandSubtitle}</small></span></div>
         <div className="terminal-workspace-actions">
           <LanguageSwitcher variant="web-pill" />
           <span className="terminal-staff-profile"><span className="terminal-staff-avatar">{String(actor.name || "Staff").split(" ").map((part: string) => part[0]).slice(0, 2).join("")}</span><span>{actor.name}<small>{actor.role === "admin" ? dict.portal.topbar.adminRole : dict.portal.topbar.caregiverRole}</small></span></span>

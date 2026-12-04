@@ -53,6 +53,10 @@ export default function DashboardAttention({ data, date, preview, go }: {
     { title: dict.portal.nav.reports, count: metrics(data, date).missing, icon: "file", action: dict.portal.nav.reports, page: "reports" },
   ];
   if (data.daycare?.features?.shop) {
+    const activeOrdersCount = (data.orders || []).filter(o => ["placed", "confirmed", "ready_for_pickup"].includes(String(o.order_status || ""))).length;
+    if (activeOrdersCount > 0) {
+      items.push({ title: locale === "am" ? "ለማዘጋጀት ወይም ለመሰጠት ዝግጁ የሆኑ ትዕዛዞች" : "Paid & active shop orders", count: activeOrdersCount, icon: "store", action: dict.portal.navItems.orders, page: "orders" });
+    }
     items.push({ title: dict.portal.nav.store, count: data.products.filter(product => product.stock_qty <= 5).length, icon: "store", action: dict.portal.nav.store, page: "store" });
   }
   const pending = items.filter(item => item.count > 0);

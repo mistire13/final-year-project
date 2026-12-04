@@ -10,6 +10,7 @@ export function PaymentVerificationScreen({ navigation, route }: any) {
   const [busy,setBusy]=useState(false);
   const [reference,setReference]=useState('');
   const [paidOnline, setPaidOnline] = useState(false);
+  const [appliedRef, setAppliedRef] = useState('');
   const [error,setError]=useState(typeof route.params?.initialError === 'string' ? route.params.initialError : '');
   const capabilities=useRemoteResource('payment-capabilities',getPaymentCapabilities,{demo_enabled:false,online_enabled:false});
   const pay=async()=>{
@@ -25,16 +26,17 @@ export function PaymentVerificationScreen({ navigation, route }: any) {
   const initialProvider = route.params?.initialProvider;
   return <Page title={dict.finances.payNow} subtitle={route.params?.orderRef || (Number.isSafeInteger(orderId)&&orderId>0?`#${orderId}`:undefined)} back>
     {Number.isSafeInteger(orderId)&&orderId>0
-      ? <ReceiptPaymentCard purpose="order" targetId={orderId} initialProvider={initialProvider} onApplied={() => setPaidOnline(true)}/>
+      ? <ReceiptPaymentCard purpose="order" targetId={orderId} initialProvider={initialProvider} onApplied={(req) => { setPaidOnline(true); if (req?.submitted_reference) setAppliedRef(req.submitted_reference); }}/>
       : <Notice>{dict.store.myOrdersTitle}</Notice>}
     {paidOnline && (
       <Button
-        title={locale === 'am' ? 'የትዕዛዝ ማረጋገጫውን ይመልከቱ' : 'View Order Confirmation'}
+        title={locale === 'am' ? 'የተረጋገጠውን ትዕዛዝ ይመልከቱ' : 'View Confirmed Order'}
         onPress={() => navigation.replace('OrderConfirmation', {
           orderRef: route.params?.orderRef || `#ORD-${orderId}`,
           totalAmount: route.params?.totalAmount || 0,
           paymentMethod: initialProvider || 'bank_transfer',
           paymentVerified: true,
+          paymentReference: appliedRef || undefined,
         })}
       />
     )}

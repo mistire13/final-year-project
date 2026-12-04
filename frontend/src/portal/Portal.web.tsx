@@ -364,6 +364,9 @@ export default function Portal() {
       loadingRequest.current++;
     };
   }, [actor?.id, effectiveDate]);
+  const selectedPageRef = useRef(selected);
+  selectedPageRef.current = selected;
+
   useEffect(() => {
     if (preview || !actor) return;
     const token = portalTokenStorage.getToken();
@@ -371,26 +374,48 @@ export default function Portal() {
     const unsubscribe = subscribeRealtime(
       token,
       (event) => {
-        if (
-          event.type === "message.changed" ||
+        if (event.type === "message.changed") {
+          void refresh(true);
+          if (
+            Number(event.recipientId) === Number(actor.id) &&
+            Number(event.senderId) !== Number(actor.id) &&
+            selectedPageRef.current !== "communication"
+          ) {
+            setToast(isAm ? "አዲስ መልእክት ደርሶዎታል።" : "New message received.");
+          }
+        } else if (
+          event.type === "ready" ||
           event.type === "message.read" ||
           event.type === "resource.changed"
         ) {
           void refresh(true);
+          if (
+            event.type === "resource.changed" &&
+            event.resource === "orders" &&
+            !staff &&
+            selectedPageRef.current !== "orders"
+          ) {
+            setToast(isAm ? "አዲስ የሱቅ ትዕዛዝ ወይም ክፍያ ደርሷል።" : "Shop order payment or status updated.");
+          }
         }
       },
       actor.id,
     );
     return () => unsubscribe();
-  }, [actor?.id, preview, effectiveDate]);
+  }, [actor?.id, preview, effectiveDate, isAm]);
   useEffect(() => {
-    if (preview || !actor || !deskPage) return;
-    // Shift starts/ends need a fresh roster even when no record was edited.
-    const syncDesk = () => { if (document.visibilityState === "visible") void refresh(true); };
-    const timer = window.setInterval(syncDesk, 30000);
-    window.addEventListener("focus", syncDesk);
-    return () => { window.clearInterval(timer); window.removeEventListener("focus", syncDesk); };
-  }, [actor?.id, preview, deskPage, effectiveDate]);
+    if (preview || !actor) return;
+    // Keep unread message counts and desk shifts synchronized when returning or idle.
+    const syncPortal = () => { if (document.visibilityState === "visible") void refresh(true); };
+    const timer = window.setInterval(syncPortal, 30000);
+    window.addEventListener("focus", syncPortal);
+    document.addEventListener("visibilitychange", syncPortal);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", syncPortal);
+      document.removeEventListener("visibilitychange", syncPortal);
+    };
+  }, [actor?.id, preview, effectiveDate]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(""), 4500);
@@ -569,13 +594,17 @@ export default function Portal() {
         await mutate('/users' + (row.id ? '/' + row.id : ''), body,
           upsert('users', { ...row, ...body, role: 'parent', status: row.status || 'active', password: undefined }), row.id ? 'patch' : 'post');
       } else if (kind === "family") {
-        if (!values.parent_name?.trim() || !values.parent_email?.trim())
+        const existingParentId = num(values.parent_user_id);
+        const existingParent = existingParentId
+          ? data.users.find((u) => Number(u.id) === existingParentId && u.role === "parent")
+          : null;
+        if (!existingParentId && (!values.parent_name?.trim() || !values.parent_email?.trim()))
           throw Error(isAm ? "የወላጅ ሙሉ ስም እና ኢሜይል ያስፈልጋል።" : "Parent full name and email are required.");
         if (!values.child_full_name?.trim() || !values.child_dob)
           throw Error(isAm ? "የልጁ ስም እና የተወለደበት ቀን ያስፈልጋል።" : "Child name and birth date are required.");
         if (values.child_dob > today())
           throw Error(dict.portal.pages.dobInFutureError);
-        if (!preview && String(values.parent_password || "").length < 8)
+        if (!existingParentId && !preview && String(values.parent_password || "").length < 8)
           throw Error(isAm ? "ቢያንስ 8 ፊደል ወይም ቁጥር ያለው የወላጅ መተግበሪያ የይለፍ ቃል ያዘጋጁ።" : "Set a parent app password of at least 8 characters.");
 
         let assignedGroupId = num(values.child_group_id);
@@ -590,21 +619,28 @@ export default function Portal() {
           }
         }
 
+        const parentPayload = existingParentId
+          ? {
+              id: existingParentId,
+              relationship: values.parent_relationship || "Mother",
+            }
+          : {
+              name: values.parent_name.trim(),
+              email: values.parent_email.trim().toLowerCase(),
+              phone: values.parent_phone?.trim() || null,
+              photo_url: values.parent_photo_url || null,
+              password: values.parent_password || "Password123!",
+              relationship: values.parent_relationship || "Mother",
+            };
+
         const payload = {
           registration_details: {
             preferred_name: values.preferred_name || '', address: values.address || '', marital_status: values.marital_status || '',
-            second_parent: {name: values.second_parent_name || '', relationship: values.second_parent_relationship || '', phone: values.second_parent_phone || '', email: values.second_parent_email || '', photo_url: values.second_parent_photo_url || null},
+            second_parent: existingParentId ? { name: '', relationship: '', phone: '', email: '', photo_url: null } : {name: values.second_parent_name || '', relationship: values.second_parent_relationship || '', phone: values.second_parent_phone || '', email: values.second_parent_email || '', photo_url: values.second_parent_photo_url || null},
             pickup_contacts: [1, 2].filter(i => values[`pickup_${i}_name`] && values[`pickup_${i}_phone`]).map(i => ({name: values[`pickup_${i}_name`], phone: values[`pickup_${i}_phone`]})),
             registration_date: values.registration_date || null, start_date: values.start_date || null, office_note: values.office_note || '',
           },
-          parent: {
-            name: values.parent_name.trim(),
-            email: values.parent_email.trim().toLowerCase(),
-            phone: values.parent_phone?.trim() || null,
-            photo_url: values.parent_photo_url || null,
-            password: values.parent_password || "Password123!",
-            relationship: values.parent_relationship || "Mother",
-          },
+          parent: parentPayload,
           child: {
             full_name: values.child_full_name.trim(),
             dob: values.child_dob,
@@ -633,17 +669,14 @@ export default function Portal() {
         };
 
         if (preview) {
-          const parentId = Date.now();
-          const childId = parentId + 1;
-          const newParent = {
-            id: parentId,
-            name: payload.parent.name,
-            email: payload.parent.email,
-            phone: payload.parent.phone,
-            photo_url: payload.parent.photo_url,
-            role: "parent",
-            status: "active",
-          };
+          const parentId = existingParentId || Date.now();
+          const childId = Date.now() + 1;
+          const pName = existingParent?.name || parentPayload.name || "";
+          const pEmail = existingParent?.email || parentPayload.email || "";
+          const pPhone = existingParent?.phone || parentPayload.phone || null;
+          const parentAlreadyEnrolled = Boolean(
+            existingParentId && data.guardians.some((g) => Number(g.user_id) === parentId && g.enrolled),
+          );
           const newChild = {
             id: childId,
             full_name: payload.child.full_name,
@@ -658,12 +691,12 @@ export default function Portal() {
             terms_accepted: payload.child.terms_accepted,
             monthly_care_fee: payload.child.monthly_care_fee,
             registration_details: payload.registration_details,
-            parent_name: payload.parent.name,
-            parent_email: payload.parent.email,
-            parent_phone: payload.parent.phone,
+            parent_name: pName,
+            parent_email: pEmail,
+            parent_phone: pPhone,
             parent_relationship: payload.parent.relationship,
             emergency_contacts: [
-              ...(payload.parent.phone ? [{ id: Date.now() + 2, child_id: childId, name: payload.parent.name, relationship: payload.parent.relationship, phone: payload.parent.phone }] : []),
+              ...(pPhone ? [{ id: Date.now() + 2, child_id: childId, name: pName, relationship: payload.parent.relationship, phone: pPhone }] : []),
               ...payload.emergency_contacts.map((c, i) => ({ id: Date.now() + 3 + i, child_id: childId, ...c })),
             ],
             care_instructions: payload.care_instructions.map((ci, i) => ({ id: Date.now() + 10 + i, child_id: childId, ...ci })),
@@ -674,10 +707,19 @@ export default function Portal() {
             user_id: parentId,
             relationship: payload.parent.relationship,
             pickup_authorized: true,
+            enrolled: parentAlreadyEnrolled,
           };
           setData((d) => ({
             ...d,
-            users: [newParent, ...d.users],
+            users: existingParentId ? d.users : [{
+              id: parentId,
+              name: pName,
+              email: pEmail,
+              phone: pPhone,
+              photo_url: parentPayload.photo_url,
+              role: "parent",
+              status: "active",
+            }, ...d.users],
             children: [newChild, ...d.children],
             guardians: [newGuardian, ...d.guardians],
           }));
@@ -687,6 +729,18 @@ export default function Portal() {
         }
 
         const enrolled = await portalApi.enrollFamily(payload);
+        const alreadyHasFingerprint = Boolean(
+          enrolled.guardian_link?.biometric_enrolled ||
+          data.guardians.some((g) => Number(g.user_id) === Number(enrolled.parent.id) && g.enrolled),
+        );
+        if (alreadyHasFingerprint) {
+          await refresh();
+          setModal(null);
+          setToast(isAm
+            ? `${enrolled.child.full_name} ተመዝግቦ ከ${enrolled.parent.name} ጋር ተገናኝቷል (የቀድሞው የጣት አሻራ በራስ-ሰር ይጋራል)።`
+            : `${enrolled.child.full_name} registered and linked to ${enrolled.parent.name} (existing fingerprint applies automatically).`);
+          return;
+        }
         // Continue with the saved IDs, so a scanner retry never re-registers the family.
         setModal({ kind: 'enroll-biometric', row: {
           id: enrolled.guardian_link.id,
@@ -698,7 +752,7 @@ export default function Portal() {
           registration: true,
         } });
         await refresh();
-        setToast(isAm ? `ቤተሰቡ ተመዝግቧል። በመቀጠል የ${payload.parent.name}ን አሻራ ይመዝግቡ።` : `Family saved. Register ${payload.parent.name}’s fingerprint next.`);
+        setToast(isAm ? `ቤተሰቡ ተመዝግቧል። በመቀጠል የ${enrolled.parent.name}ን አሻራ ይመዝግቡ።` : `Family saved. Register ${enrolled.parent.name}’s fingerprint next.`);
         return;
       } else if (kind === "assign-caregiver") {
         const childIds = values.child_ids as number[];
@@ -783,7 +837,8 @@ export default function Portal() {
       } else if (kind === "child") {
         if (values.dob > today())
           throw Error(dict.portal.pages.dobInFutureError);
-        const body = {
+        const parentUserId = !row.id ? num(values.parent_user_id) : null;
+        const body: Record<string, any> = {
           ...(row.id ? {version:row.version} : {}),
           full_name: values.full_name.trim(),
           dob: values.dob,
@@ -795,6 +850,11 @@ export default function Portal() {
           terms_accepted: !!values.terms_accepted,
           ...(values.photo_url ? { photo_url: values.photo_url } : {}),
           ...(values.birth_certificate_url ? { birth_certificate_url: values.birth_certificate_url } : {}),
+          ...(parentUserId ? {
+            parent_user_id: parentUserId,
+            parent_relationship: values.parent_relationship || "Parent",
+            parent_pickup_authorized: values.parent_pickup_authorized !== false,
+          } : {}),
         };
         await mutate(
           "/children" + (row.id ? "/" + row.id : ""),
@@ -802,6 +862,32 @@ export default function Portal() {
           upsert("children", { id: row.id, ...body }),
           row.id ? "patch" : "post",
         );
+        if (preview && parentUserId) {
+          const boundParent = data.users.find((u) => Number(u.id) === parentUserId);
+          const alreadyEnrolled = data.guardians.some((g) => Number(g.user_id) === parentUserId && g.enrolled);
+          setData((d) => {
+            const createdChild = d.children[0];
+            if (!createdChild) return d;
+            return {
+              ...d,
+              children: d.children.map((c, idx) => idx === 0 && boundParent ? {
+                ...c,
+                parent_name: boundParent.name,
+                parent_email: boundParent.email,
+                parent_phone: boundParent.phone,
+                parent_relationship: body.parent_relationship,
+              } : c),
+              guardians: [{
+                id: Date.now() + 1,
+                child_id: createdChild.id,
+                user_id: parentUserId,
+                relationship: body.parent_relationship,
+                pickup_authorized: body.parent_pickup_authorized,
+                enrolled: alreadyEnrolled,
+              }, ...d.guardians],
+            };
+          });
+        }
       } else if (kind === "contact" || kind === "instruction") {
         const contact=kind==="contact";
         const child=data.children.find(c=>c.id===row.child_id)!;
@@ -1139,6 +1225,32 @@ export default function Portal() {
       duties: data.duties.filter((d) => d.staff_id === actor!.id),
     };
   }, [data, actor, staff, preview]);
+  const unreadMessagesCount = useMemo(() => {
+    const targetId = Number(actor?.id || 0);
+    if (!targetId) return 0;
+    if (typeof visibleData.unread_messages_count === "number") {
+      return Math.max(0, visibleData.unread_messages_count);
+    }
+    return Array.isArray(visibleData.messages)
+      ? visibleData.messages.filter((m) => Number(m.recipient_id) === targetId && !m.read_at).length
+      : 0;
+  }, [actor?.id, visibleData.unread_messages_count, visibleData.messages]);
+  const unreadBadgeText = unreadMessagesCount > 99 ? "99+" : String(unreadMessagesCount);
+  const shopAttentionCount = useMemo(() => {
+    if (staff) return 0;
+    if (typeof visibleData.shop_attention_count === "number") {
+      return Math.max(0, visibleData.shop_attention_count);
+    }
+    return Array.isArray(visibleData.orders)
+      ? visibleData.orders.filter((o) => ["placed", "confirmed", "ready_for_pickup"].includes(String(o.order_status || ""))).length
+      : 0;
+  }, [staff, visibleData.shop_attention_count, visibleData.orders]);
+  const shopBadgeText = shopAttentionCount > 99 ? "99+" : String(shopAttentionCount);
+  const bankReceiptsReviewCount = useMemo(() => {
+    if (staff) return 0;
+    return Math.max(0, Number(visibleData.bank_receipts_review_count || 0));
+  }, [staff, visibleData.bank_receipts_review_count]);
+  const bankReceiptsBadgeText = bankReceiptsReviewCount > 99 ? "99+" : String(bankReceiptsReviewCount);
   const ctx: PageContext = {
     data: visibleData,
     date,
@@ -1148,6 +1260,56 @@ export default function Portal() {
     preview,
     go,
     open,
+    onMessagesSync: (nextMessages) => {
+      const targetId = Number(actor?.id || 0);
+      const nextUnread = targetId
+        ? nextMessages.filter((m) => Number(m.recipient_id) === targetId && !m.read_at).length
+        : 0;
+      setData((prev) => ({
+        ...prev,
+        messages: nextMessages,
+        unread_messages_count: nextUnread,
+      }));
+    },
+    advanceOrderStatus: async (row, targetStatus) => {
+      if (savePending.current) return;
+      savePending.current = true;
+      setSaving(true);
+      try {
+        if (preview) {
+          setData((prev) => ({
+            ...prev,
+            orders: prev.orders.map((o) => (o.id === row.id ? { ...o, order_status: targetStatus } : o)),
+          }));
+        } else {
+          let currentVersion = Number(row.version || 1);
+          if (row.order_status === "confirmed" && targetStatus === "collected") {
+            const readyRes = await portalClient.patch("/store/orders/" + row.id + "/status", {
+              version: currentVersion,
+              order_status: "ready_for_pickup",
+            });
+            currentVersion = Number(readyRes.data?.version || currentVersion + 1);
+          }
+          await portalClient.patch("/store/orders/" + row.id + "/status", {
+            version: currentVersion,
+            order_status: targetStatus,
+          });
+          await refresh(true);
+        }
+        setToast(
+          targetStatus === "collected"
+            ? (isAm ? "ትዕዛዙ ተረክቧል / ተሰጥቷል።" : "Order marked as picked up / delivered.")
+            : targetStatus === "ready_for_pickup"
+              ? (isAm ? "ትዕዛዙ ለመውሰድ ዝግጁ ሆኗል።" : "Order marked ready for pickup.")
+              : (isAm ? "ትዕዛዙ ተረጋግጧል።" : "Order confirmed."),
+        );
+      } catch (err) {
+        setToast(apiError(err));
+      } finally {
+        savePending.current = false;
+        setSaving(false);
+      }
+    },
   };
   const download = () => { const m=metrics(visibleData,date); downloadRecords([{id:1,date,enrolled:m.total,present:m.present,collected:m.collected,absent:m.absent,not_marked:m.pending,reports_submitted:m.submitted,reports_missing:m.missing}], 'ankelba-summary-'+date+(preview?'-preview':'')); };
   if (checking)
@@ -1299,7 +1461,12 @@ export default function Portal() {
       <OrderHistory daycareId={data.daycare?.id} refreshKey={data} query={query} />
     ) : selected === "bank-receipts" ? (
       preview ? <Card title={dict.portal.navItems.bankReceipts}><p>{isAm ? 'የዴይኬርዎን የባንክ ደረሰኞች ለማየት በአካውንትዎ ይግቡ።' : 'Sign in to review your daycare’s bank receipts.'}</p></Card> :
-        <DaycarePaymentManagement key={fragment} initialStatus={fragment} />
+        <DaycarePaymentManagement
+          key={fragment}
+          initialStatus={fragment}
+          shopEnabled={preview || portalFeatures.shop === true}
+          hasShopOrders={visibleData.daycare?.has_shop_orders === true}
+        />
     ) : selected === "subscription" ? (
       <DaycareSubscription />
     ) : ["caregivers", "users"].includes(selected) ? (
@@ -1397,7 +1564,18 @@ export default function Portal() {
               {staff ? <div className="p-nav-group">{groupLabel}</div> :
                 <button type="button" className="p-nav-section-toggle" aria-expanded={expanded}
                   aria-controls={groupId} onClick={() => setOpenGroup(expanded ? null : group.group)}>
-                  {groupLabel}
+                  <span className="p-nav-section-label">
+                    <span>{groupLabel}</span>
+                    {group.group === "Communications" && unreadMessagesCount > 0 && (
+                      <span className="p-nav-badge">{unreadBadgeText}</span>
+                    )}
+                    {group.group === "Shop" && shopAttentionCount > 0 && (
+                      <span className="p-nav-badge">{shopBadgeText}</span>
+                    )}
+                    {group.group === "Finance" && bankReceiptsReviewCount > 0 && (
+                      <span className="p-nav-badge">{bankReceiptsBadgeText}</span>
+                    )}
+                  </span>
                   <span className="p-nav-chevron" aria-hidden="true" />
                 </button>}
               <nav id={groupId} aria-label={groupLabel} hidden={!expanded}>
@@ -1414,7 +1592,31 @@ export default function Portal() {
                     }}
                   >
                     <Icon name={icon} size={18} />
-                    {itemLabels[key] || name}
+                    <span className="p-nav-link-text">{itemLabels[key] || name}</span>
+                    {key === "communication" && unreadMessagesCount > 0 && (
+                      <span
+                        className="p-nav-badge"
+                        aria-label={isAm ? `${unreadMessagesCount} ያልተነበቡ መልእክቶች` : `${unreadMessagesCount} unread messages`}
+                      >
+                        {unreadBadgeText}
+                      </span>
+                    )}
+                    {key === "orders" && shopAttentionCount > 0 && (
+                      <span
+                        className="p-nav-badge"
+                        aria-label={isAm ? `${shopAttentionCount} ክትትል የሚፈልጉ ትዕዛዞች` : `${shopAttentionCount} active shop orders`}
+                      >
+                        {shopBadgeText}
+                      </span>
+                    )}
+                    {key === "bank-receipts" && bankReceiptsReviewCount > 0 && (
+                      <span
+                        className="p-nav-badge"
+                        aria-label={isAm ? `${bankReceiptsReviewCount} ግምገማ የሚፈልጉ ደረሰኞች` : `${bankReceiptsReviewCount} receipts needing review`}
+                      >
+                        {bankReceiptsBadgeText}
+                      </span>
+                    )}
                   </a>
                 ))}
               </nav>
@@ -1437,13 +1639,9 @@ export default function Portal() {
               <Icon name="lock" size={17} /> {dict.portal.navItems.accountSettings}
             </a>
           )}
-          <nav className="p-mobile-surface-links" aria-label={isAm ? "ሌሎች የአንቀልባ ገጾች" : "Other Ankelba pages"}>
-            <a className="p-nav-link" href="/"><Icon name="globe" size={17} /> {dict.portal.topbar.website}</a>
-            <a className="p-nav-link" href="/app"><Icon name="smartphone" size={17} /> {dict.portal.topbar.parentApp}</a>
-          </nav>
           <button
             className="p-nav-link"
-            style={{ border: 0, width: "100%", background: "transparent" }}
+            style={{ border: 0, width: "100%", background: "transparent", color: "#991b1b" }}
             onClick={signOut}
           >
             <Icon name="logout" size={17} />
@@ -1465,30 +1663,6 @@ export default function Portal() {
             {visibleData.daycare?.name || actor?.daycare_name || dict.common.appName} <span>/</span>{" "}
             <strong>{staff ? dict.portal.topbar.staffWorkspace : dict.portal.topbar.administration}</strong>
           </div>
-          <div className="p-top-links">
-            <a
-              href="/"
-              onClick={(e) => {
-                e.preventDefault();
-                window.history.pushState({}, "", "/");
-                window.dispatchEvent(new PopStateEvent("popstate"));
-              }}
-              style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", padding: "5px 12px", borderRadius: 8, background: "#f0ece1", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
-            >
-              <Icon name="globe" size={13} /> {dict.portal.topbar.website}
-            </a>
-            <a
-              href="/app"
-              onClick={(e) => {
-                e.preventDefault();
-                window.history.pushState({}, "", "/app");
-                window.dispatchEvent(new PopStateEvent("popstate"));
-              }}
-              style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", padding: "5px 12px", borderRadius: 8, background: "#f0ece1", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
-            >
-              <Icon name="smartphone" size={13} /> {dict.portal.topbar.parentApp}
-            </a>
-          </div>
           <div className="p-top-actions">
             <LanguageSwitcher variant="web-pill" />
             {!deskPage && <BiometricStatusBadge />}
@@ -1501,6 +1675,18 @@ export default function Portal() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>}
+            <button
+              type="button"
+              className={"p-icon-button p-topbar-msg-btn" + (unreadMessagesCount > 0 ? " has-unread" : "")}
+              aria-label={unreadMessagesCount > 0
+                ? (isAm ? `መልእክቶች (${unreadMessagesCount} ያልተነበቡ)` : `Messages (${unreadMessagesCount} unread)`)
+                : dict.portal.navItems.communication}
+              title={dict.portal.navItems.communication}
+              onClick={() => go("communication")}
+            >
+              <Icon name="message" size={17} />
+              {unreadMessagesCount > 0 && <span className="p-nav-badge">{unreadBadgeText}</span>}
+            </button>
             <button
               className="p-icon-button"
               aria-label={dict.portal.topbar.refreshData}

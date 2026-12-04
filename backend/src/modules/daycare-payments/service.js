@@ -10,6 +10,17 @@ const fail=(message,statusCode=422)=>Object.assign(new Error(message),{statusCod
 const money=value=>{const s=String(value??'');const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(s);return m?BigInt(m[1])*100n+BigInt((m[2]||'').padEnd(2,'0')):null;};
 const decimal=n=>`${n/100n}.${String(n%100n).padStart(2,'0')}`;
 const name=value=>typeof value==='string'?value.normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('en-US'):'';
+const nameTokens=value=>name(value).split(' ').map(t=>t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'')).filter(Boolean);
+function payerMatches(receiptPayer,registeredName){
+  const actual=name(receiptPayer),expected=name(registeredName);
+  if(!actual||!expected)return false;
+  if(actual===expected)return true;
+  const actualTokens=nameTokens(receiptPayer),expectedTokens=nameTokens(registeredName);
+  if(expectedTokens.length<2||actualTokens.length<expectedTokens.length)return false;
+  let cursor=0;
+  return expectedTokens.every(token=>{const found=actualTokens.indexOf(token,cursor);if(found===-1)return false;cursor=found+1;return true;});
+}
+const notifyDaycarePortal=(daycareId,purpose)=>{try{require('../realtime/hub').publishResource(daycareId,purpose==='order'?'orders':'finances');}catch{}};
 const account=value=>String(value??'').replace(/[\s-]/g,'').toUpperCase();
 const disabled=()=>Object.fromEntries(bankCodes.map(code=>[code,{enabled:false,account_holder:'',account_number:''}]));
 const bankSchema=Joi.object({enabled:Joi.boolean().required(),account_holder:Joi.string().trim().max(150).allow('').required(),account_number:Joi.string().trim().max(30).allow('').required()});
@@ -80,7 +91,7 @@ function createDaycarePayments(pool,options={}){
     const configured=(await c.query('SELECT * FROM daycare_payment_settings WHERE daycare_id=$1 FOR SHARE',[user.daycare_id])).rows[0];const dest=configured?.accounts?.[input.provider];
     if(!dest?.enabled||!dest.account_holder||!dest.account_number)throw fail('This daycare has not configured that receiving account.',503);
     const expected={institution:banks[input.provider],account_holder:dest.account_holder,account_number:dest.account_number,settings_version:configured.version};
-    const id=crypto.randomUUID(),validFrom=new Date(bill.created_at),expiry=new Date(now().getTime()+5*60000);
+    const id=crypto.randomUUID(),billCreatedAt=new Date(bill.created_at),validFrom=input.purpose==='order'?new Date(billCreatedAt.getTime()-15*60000):billCreatedAt,expiry=new Date(now().getTime()+5*60000);
     const row=(await c.query(`INSERT INTO daycare_payment_requests(id,daycare_id,parent_id,purpose,invoice_id,order_id,provider,amount,expected,payer_name,valid_from,expires_at,request_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,[id,user.daycare_id,user.id,input.purpose,input.purpose==='invoice'?input.target_id:null,input.purpose==='order'?input.target_id:null,input.provider,decimal(balance),JSON.stringify(expected),parent.name,validFrom,expiry,input.request_key])).rows[0];
     await audit(c,user,'DAYCARE_PAYMENT_REQUEST_CREATED',id,{purpose:input.purpose,target_id:input.target_id,amount:row.amount,provider:input.provider});return safe(row);
   });}
@@ -129,7 +140,7 @@ function createDaycarePayments(pool,options={}){
       const pay=(await c.query('SELECT * FROM payments WHERE order_id=$1 FOR UPDATE',[row.order_id])).rows[0];
       if(!pay||pay.status!=='unpaid')return (await c.query("UPDATE daycare_payment_requests SET status='verified_unapplied',verification=$2,version=version+1,lease_until=NULL,updated_at=NOW() WHERE id=$1 RETURNING *",[row.id,JSON.stringify({code:'target_changed',message:'Receipt confirmed, but the order payment changed. Ask your daycare to reconcile it; do not pay again.',extracted})])).rows[0];
       paymentId=(await c.query("UPDATE payments SET status='paid',method='bank_transfer',gateway_ref=$2,verified_at=$3,verification_source=$4,daycare_payment_request_id=$5 WHERE id=$1 RETURNING id",[pay.id,row.authoritative_reference,row.payment_date,row.verification_source,row.id])).rows[0].id;
-      await c.query("UPDATE orders SET payment_status='paid',updated_at=NOW() WHERE id=$1 AND daycare_id=$2",[row.order_id,row.daycare_id]);
+      await c.query("UPDATE orders SET payment_status='paid',order_status=CASE WHEN order_status='placed' THEN 'confirmed' ELSE order_status END,updated_at=NOW() WHERE id=$1 AND daycare_id=$2",[row.order_id,row.daycare_id]);
     }
     await audit(c,user,'DAYCARE_BANK_PAYMENT_APPLIED',row.id,{purpose:row.purpose,target_id:row.invoice_id??row.order_id,amount:row.amount,provider:row.provider,verification_source:row.verification_source,payment_id:paymentId,money_moved_by_application:false});
     return (await c.query("UPDATE daycare_payment_requests SET status='applied',applied_payment_id=$2,verification=$3,version=version+1,lease_until=NULL,updated_at=NOW() WHERE id=$1 RETURNING *",[row.id,paymentId,JSON.stringify({code:'applied',message:'Payment confirmed and applied. The receipt is available in your history.',extracted})])).rows[0];
@@ -191,7 +202,7 @@ function createDaycarePayments(pool,options={}){
       ? evaluateVerifiedPayment({success:true,data:d},expectedIntent,reference,{environment:'production',nameAmountOnly:false})
       : {matched:false,code:check.code||'upstream',reasons:[],extracted:null};
     const evidence=evaluation.matched;
-    const payerMatch=name(payer)!==''&&name(payer)===name(row.payer_name);
+    const payerMatch=payerMatches(payer,row.payer_name);
     const timing=evidence&&Number.isFinite(Date.parse(date))&&Date.parse(date)<=Date.parse(row.expires_at)&&now().getTime()<=Date.parse(row.expires_at);
     const reasons=[...(evaluation.reasons||[])];
     if(check.available&&d&&!payerMatch){
@@ -208,7 +219,7 @@ function createDaycarePayments(pool,options={}){
     if(evidence&&!timing&&!reasons.some(r=>r.field==='date')){
       reasons.push({field:'date',code:'timing_review',message:'Receipt date/time is outside this payment window.'});
     }
-    return tx(user,async c=>{
+    const result=await tx(user,async c=>{
       // The user was authenticated when proof was submitted. Preserve a trusted
       // provider result even if guardianship/account status changes in flight.
       await lockTarget(c,row);
@@ -230,8 +241,10 @@ function createDaycarePayments(pool,options={}){
       }
       return safe(await settle(c,verified,user,evaluation.extracted));
     });
+    notifyDaycarePortal(row.daycare_id,row.purpose);
+    return result;
   }
-  async function review(id,body,user){const input=validate(reviewSchema,body);return tx(user,async c=>{
+  async function review(id,body,user){const input=validate(reviewSchema,body);const result=await tx(user,async c=>{
     await actor(c,user,['admin']);const row=await own(c,id,user,true);
     if(row.status==='applied')return safe(row);if(!['review_pending','verified_unapplied'].includes(row.status)||row.version!==input.version)throw fail('Refresh the submitted payment before reviewing it.',409);
     if(input.decision==='reject'){
@@ -247,8 +260,10 @@ function createDaycarePayments(pool,options={}){
     await claim(c,saved,aliases);
     await audit(c,user,'DAYCARE_PAYMENT_INDEPENDENTLY_REVIEWED',id,{reason:input.reason,evidence_reference:input.evidence_reference,payer_confirmed:true,timing_confirmed:true,timing_exception:Date.parse(input.payment_date)<Date.parse(row.valid_from)||Date.parse(input.payment_date)>Date.parse(row.expires_at)});
     return safe(await settle(c,saved,user));
-  });}
-  async function resolve(id,body,user){const input=validate(Joi.object({version:Joi.number().integer().positive().required(),outcome:Joi.string().valid('refund_recorded','credit_recorded').required(),reason:Joi.string().trim().min(12).max(1000).required(),evidence_reference:Joi.string().trim().min(4).max(200).required(),amount_confirmed:Joi.boolean().valid(true).required()}),body);return tx(user,async c=>{
+  });
+  notifyDaycarePortal(user.daycare_id,result.purpose);
+  return result;}
+  async function resolve(id,body,user){const input=validate(Joi.object({version:Joi.number().integer().positive().required(),outcome:Joi.string().valid('refund_recorded','credit_recorded').required(),reason:Joi.string().trim().min(12).max(1000).required(),evidence_reference:Joi.string().trim().min(4).max(200).required(),amount_confirmed:Joi.boolean().valid(true).required()}),body);const result=await tx(user,async c=>{
     await actor(c,user,['admin']);const row=await own(c,id,user,true);
     if(row.status==='resolved'){const previous=(await c.query('SELECT * FROM daycare_payment_resolutions WHERE request_id=$1 AND daycare_id=$2',[id,user.daycare_id])).rows[0];if(previous?.outcome===input.outcome&&previous.reason===input.reason&&previous.evidence_reference===input.evidence_reference)return {...safe(row),resolution:previous};throw fail('This payment already has different resolution evidence.',409);}
     if(row.status!=='verified_unapplied'||!row.verified_at||row.version!==input.version)throw fail('Only unapplied confirmed money can be independently resolved. Refresh before recording its evidence.',409);
@@ -256,7 +271,9 @@ function createDaycarePayments(pool,options={}){
     const saved=(await c.query("UPDATE daycare_payment_requests SET status='resolved',review_reason=$2,version=version+1,updated_at=NOW() WHERE id=$1 RETURNING *",[id,input.reason])).rows[0];
     await audit(c,user,'DAYCARE_CONFIRMED_PAYMENT_RESOLVED',id,{outcome:input.outcome,reason:input.reason,evidence_reference:input.evidence_reference,amount:row.amount,money_moved_by_application:false});
     return {...safe(saved),resolution,message:'Independent resolution recorded. No money was moved by the app; reference claims remain permanent.'};
-  });}
+  });
+  notifyDaycarePortal(user.daycare_id,result.purpose);
+  return result;}
   return {settings,saveSettings,receivingAccounts,create,cancel,get,list,verify,review,resolve};
 }
 module.exports={createDaycarePayments};

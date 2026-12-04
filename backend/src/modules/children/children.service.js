@@ -139,8 +139,53 @@ const createChild = async (body, actor) => {
     const childRes = await client.query(insertChildText, childVals);
     const child = childRes.rows[0];
 
-    // Batch insert emergency contacts if provided
+    let guardianLink = null;
     const contacts = [];
+    if (body.parent_user_id) {
+      const parentId = parseInt(body.parent_user_id, 10);
+      const { rows: pRows } = await client.query(
+        `SELECT u.id, u.name, u.status, u.daycare_id, u.phone, r.name AS role
+         FROM users u JOIN roles r ON r.id = u.role_id
+         WHERE u.id = $1 FOR SHARE OF u`,
+        [parentId]
+      );
+      if (!pRows.length || pRows[0].daycare_id !== daycareId || pRows[0].role !== 'parent' || pRows[0].status !== 'active') {
+        const err = new Error('Target user must be an active parent account in your daycare center');
+        err.statusCode = 422;
+        throw err;
+      }
+      const parentUser = pRows[0];
+      const rel = body.parent_relationship?.trim() || 'Parent';
+      const pickupAuth = body.parent_pickup_authorized ?? true;
+      const { rows: gRows } = await client.query(
+        `INSERT INTO guardian_links (child_id, user_id, relationship, pickup_authorized, created_by)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING *`,
+        [child.id, parentUser.id, rel, pickupAuth, actorId]
+      );
+      const { rows: [bio] } = await client.query(
+        `SELECT EXISTS(
+           SELECT 1 FROM biometric_references br
+           WHERE br.daycare_id = $1 AND br.user_id = $2 AND br.active = TRUE
+         ) AS enrolled`,
+        [daycareId, parentUser.id]
+      );
+      guardianLink = { ...gRows[0], biometric_enrolled: Boolean(bio?.enrolled), parent_name: parentUser.name };
+      if (parentUser.phone && !body.emergency_contacts?.some(c => c.phone === parentUser.phone)) {
+        const { rows: autoContact } = await client.query(
+          `INSERT INTO emergency_contacts (child_id, name, relationship, phone)
+           VALUES ($1, $2, $3, $4) RETURNING id, name, relationship, phone`,
+          [child.id, parentUser.name, rel, parentUser.phone]
+        );
+        contacts.push(autoContact[0]);
+      }
+      await writeAudit(client, actorId, 'GUARDIAN_LINKED', 'guardian_links', guardianLink.id, {
+        child_id: child.id,
+        pickup_authorized: pickupAuth,
+      }, daycareId);
+    }
+
+    // Batch insert emergency contacts if provided
     if (Array.isArray(body.emergency_contacts) && body.emergency_contacts.length > 0) {
       for (const contact of body.emergency_contacts) {
         const contactRes = await client.query(
@@ -170,6 +215,7 @@ const createChild = async (body, actor) => {
 
     return {
       ...child,
+      ...(guardianLink ? { guardian_link: guardianLink } : {}),
       emergency_contacts: contacts,
       care_instructions: instructions,
     };
@@ -387,11 +433,13 @@ const getGuardians = async (childId, user) => {
   const { rows } = await db.query(
     `SELECT gl.id AS guardian_link_id, u.id AS user_id, u.name, u.email,
             gl.relationship, gl.pickup_authorized,
-            CASE WHEN br.id IS NOT NULL THEN TRUE ELSE FALSE END AS biometric_enrolled,
+            EXISTS(
+              SELECT 1 FROM biometric_references br
+              WHERE br.daycare_id = gl.daycare_id AND br.user_id = gl.user_id AND br.active = TRUE
+            ) AS biometric_enrolled,
             gl.created_at
      FROM guardian_links gl
      JOIN users u ON u.id = gl.user_id
-     LEFT JOIN biometric_references br ON br.guardian_link_id = gl.id AND br.active = TRUE
      WHERE gl.child_id = $1
      ORDER BY gl.created_at ASC`,
     [cId]
@@ -457,7 +505,7 @@ const enrollFamily = async (body, actor) => {
          WHERE u.id = $1`,
         [body.parent.id]
       );
-      if (!pRows.length || (!isSuperAdmin && pRows[0].daycare_id !== daycareId) || pRows[0].role !== 'parent') {
+      if (!pRows.length || (!isSuperAdmin && pRows[0].daycare_id !== daycareId) || pRows[0].role !== 'parent' || pRows[0].status !== 'active') {
         const err = new Error('Parent user not found or not an active parent in your daycare');
         err.statusCode = 422;
         throw err;
@@ -565,7 +613,14 @@ const enrollFamily = async (body, actor) => {
        RETURNING *`,
       [child.id, parentUser.id, rel, actorId]
     );
-    const guardianLink = guardianRows[0];
+    const { rows: [bio] } = await client.query(
+      `SELECT EXISTS(
+         SELECT 1 FROM biometric_references br
+         WHERE br.daycare_id = $1 AND br.user_id = $2 AND br.active = TRUE
+       ) AS enrolled`,
+      [daycareId, parentUser.id]
+    );
+    const guardianLink = { ...guardianRows[0], biometric_enrolled: Boolean(bio?.enrolled) };
 
     // 5. Emergency contacts
     const contacts = [];

@@ -17,11 +17,13 @@ export default function ChatInbox({
   initialMessages = [],
   initialContacts = [],
   preview = false,
+  onMessagesChange,
 }: {
   actor: { id: number; name?: string };
   initialMessages?: Message[];
   initialContacts?: Contact[];
   preview?: boolean;
+  onMessagesChange?: (messages: Message[]) => void;
 }) {
   const { locale } = useLanguage();
   const isAm = locale === "am";
@@ -49,8 +51,10 @@ export default function ChatInbox({
         portalClient.get("/communication/messages"),
       ]);
       if (revision === loadRevision.current) {
+        const nextMessages = messageResult.data.data || [];
         setContacts(contactResult.data.contacts || []);
-        setMessages(messageResult.data.data || []);
+        setMessages(nextMessages);
+        onMessagesChange?.(nextMessages);
         setError("");
       }
     } catch (reason) {
@@ -96,7 +100,11 @@ export default function ChatInbox({
     if (preview || !conversation.unread) return;
     const unread = conversation.thread.filter(message => message.recipient_id === actor.id && !message.read_at);
     const readAt = new Date().toISOString();
-    setMessages(rows => rows.map(message => unread.some(item => item.id === message.id) ? { ...message, read_at: readAt } : message));
+    setMessages(rows => {
+      const next = rows.map(message => unread.some(item => item.id === message.id) ? { ...message, read_at: readAt } : message);
+      onMessagesChange?.(next);
+      return next;
+    });
     void Promise.all(unread.map(message => portalClient.patch(`/communication/messages/${message.id}/read`))).catch(reason => {
       setError(apiError(reason));
       void load(true);

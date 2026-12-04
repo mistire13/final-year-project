@@ -16,6 +16,7 @@ import {
 import { useDesign } from "../../context/DesignContext";
 import { useChild } from "../../context/ChildContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { translateStatus } from "../../i18n";
 import { formatMoney } from "./catalog";
 
 export function OrderConfirmationScreen({ navigation, route }: any) {
@@ -49,14 +50,20 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
           weight="bold"
           style={{ textAlign: "center", marginTop: 18 }}
         >
-          {dict.store.orderConfirmedTitle}
+          {route.params?.reviewPending
+            ? (isAm ? "ትዕዛዙ ተመዝግቧል · የክፍያ ግምገማ" : "Order Placed · Review Pending")
+            : dict.store.orderConfirmedTitle}
         </Text>
         <Text
           size={14}
           color="#7C8490"
           style={{ textAlign: "center", marginTop: 8 }}
         >
-          {dict.store.orderConfirmedBody}
+          {route.params?.reviewPending
+            ? (isAm ? "የክፍያ ደረሰኝዎ በዴይኬር አስተዳደር ግምገማ ላይ ነው።" : "Your submitted payment proof is queued for daycare verification.")
+            : route.params?.paymentVerified
+              ? (isAm ? "ክፍያዎ በራሱ ተረጋግጦ ትዕዛዝዎ ለዴይኬሩ ተልኳል።" : "Your online payment was verified and your order is confirmed.")
+              : dict.store.orderConfirmedBody}
         </Text>
       </View>
 
@@ -74,11 +81,16 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
           style={{ marginTop: 6 }}
         >
           ● {route.params?.paymentVerified
-            ? dict.common.status.paid
+            ? `${dict.common.status.paid} · ${translateStatus("confirmed", dict)}`
             : route.params?.reviewPending
               ? (isAm ? "ማረጋገጫ በመጠባበቅ ላይ" : "Pending review")
               : dict.common.status.pending}
         </Text>
+        {!!route.params?.paymentReference && (
+          <Text size={11} color="#6C7380" style={{ marginTop: 4 }}>
+            {isAm ? `ደረሰኝ፦ ${route.params.paymentReference}` : `Receipt: ${route.params.paymentReference}`}
+          </Text>
+        )}
       </Card>
 
       <Card style={{ marginTop: 16, padding: 16 }}>

@@ -231,5 +231,78 @@ test('daycare receipts use strict evidence, preserve money through races and sha
     assert.equal(mismatched.verification.extracted.receiver, 'Wrong Holder Name');
     assert.equal(mismatched.verification.extracted.amount, '199.00');
   });
+
+  await t.test('auto-verified online order payment confirms order automatically, allows Ethiopian 3-name & pre-order checkout transfers, and surfaces portal attention counts', async () => {
+    const [plusDc] = await db('daycares').insert({
+      name: 'Plus Shop Auto Confirm', slug: 'plus-shop-auto-confirm', contact_email: 'plus-shop@example.invalid',
+      status: 'active', subscription_plan: 'premium', subscription_status: 'active',
+      subscription_ends_at: new Date(Date.now() + 86400000),
+    }).returning('*');
+    const shopAdmin = await addUser(plusDc, 'admin', 'Shop Auto Admin');
+    const shopParent = await addUser(plusDc, 'parent', 'Soliyana Mekuriya');
+    const [prod] = await db('products').insert({
+      daycare_id: plusDc.id, name: 'Daycare Uniform', price: 150, stock_qty: 10, available: true, created_by: shopAdmin.id,
+    }).returning('*');
+
+    const dbPath = require.resolve('../src/config/db');
+    const oldDb = require.cache[dbPath];
+    require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: pool };
+    const storeSvcPath = require.resolve('../src/modules/store/store.service');
+    const portalSvcPath = require.resolve('../src/modules/portal/portal.service');
+    delete require.cache[storeSvcPath];
+    delete require.cache[portalSvcPath];
+
+    try {
+      const storeSvc = require(storeSvcPath);
+      const portalSvc = require(portalSvcPath);
+      const paymentSvc = createDaycarePayments(pool, {
+        lookup: async ({ reference }) => ({
+          available: true,
+          result: {
+            success: true,
+            data: {
+              payerName: 'SOLIYANA MEKURIYA TESFAYE',
+              receiverName: 'Synthetic Receiver',
+              receiverAccount: '1000000000001',
+              amount: 150,
+              currency: 'ETB',
+              status: 'completed',
+              reference: reference.startsWith('https://') ? new URL(reference).pathname.slice(1) : reference,
+              // Paid 5 minutes before tapping Place Order
+              transactionDate: new Date(Date.now() - 5 * 60000).toISOString(),
+            },
+          },
+        }),
+      });
+      await paymentSvc.saveSettings({ version: 0, accounts: base(), reason: 'Enable shop online receiving account' }, shopAdmin);
+
+      const order = await storeSvc.placeOrder({ items: [{ product_id: prod.id, quantity: 1 }], idempotency_key: 'auto-confirm-order-0001' }, shopParent);
+      assert.equal(order.order_status, 'placed');
+      assert.equal(order.payment_status, 'unpaid');
+
+      const req = await paymentSvc.create({ purpose: 'order', target_id: order.id, provider: 'cbe', request_key: crypto.randomUUID() }, shopParent);
+      const applied = await paymentSvc.verify(req.id, { version: req.version, reference: 'https://mbreciept.cbe.com.et/v2-AutoConfirmShop01' }, shopParent);
+      assert.equal(applied.status, 'applied');
+
+      const updatedOrder = await db('orders').where({ id: order.id }).first();
+      assert.equal(updatedOrder.payment_status, 'paid');
+      assert.equal(updatedOrder.order_status, 'confirmed');
+
+      const myOrders = await storeSvc.listMyOrders(shopParent);
+      assert.equal(myOrders.data[0].payment_status, 'paid');
+      assert.equal(myOrders.data[0].order_status, 'confirmed');
+      assert.equal(myOrders.data[0].receipt_request_status, 'applied');
+
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa' }).format(new Date());
+      const snap = await portalSvc.snapshot(today, 1, shopAdmin);
+      assert.equal(snap.shop_attention_count, 1);
+      assert.equal(snap.bank_receipts_review_count, 0);
+      assert.ok(snap.orders.some(o => Number(o.id) === Number(order.id) && Array.isArray(o.items) && o.items[0].product_name === 'Daycare Uniform'));
+    } finally {
+      if (oldDb) require.cache[dbPath] = oldDb; else delete require.cache[dbPath];
+      delete require.cache[storeSvcPath];
+      delete require.cache[portalSvcPath];
+    }
+  });
  });
 });

@@ -451,5 +451,53 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
       assert.ok(parentProfile.care_instructions.length >= 1);
     });
 
+    await t.test('Sibling registration binds existing parent atomically and shares fingerprint enrollment', async () => {
+      const sibling = await mod.childrenService.createChild(
+        {
+          full_name: 'Sibling Child A',
+          dob: '2023-05-12',
+          gender: 'male',
+          group_id: f.childA.group_id,
+          caregiver_id: f.caregiverA2.id,
+          enrollment_status: 'active',
+          agreement_signed: true,
+          terms_accepted: true,
+          parent_user_id: f.parentA.id,
+          parent_relationship: 'Mother',
+          parent_pickup_authorized: true,
+        },
+        f.adminA
+      );
+      assert.ok(sibling.id);
+      assert.ok(sibling.guardian_link);
+      assert.equal(sibling.guardian_link.user_id, f.parentA.id);
+      assert.equal(sibling.guardian_link.biometric_enrolled, true);
+
+      const { data: siblingGuardians } = await mod.childrenService.getGuardians(sibling.id, f.parentA);
+      assert.equal(siblingGuardians.length, 1);
+      assert.equal(siblingGuardians[0].user_id, f.parentA.id);
+      assert.equal(siblingGuardians[0].biometric_enrolled, true);
+
+      const sharedBio = await mod.biometricService.getGuardianBiometric(sibling.guardian_link.id, f.adminA);
+      assert.equal(sharedBio.user_id, f.parentA.id);
+      assert.equal(sharedBio.active, true);
+
+      await assert.rejects(
+        () => mod.childrenService.createChild(
+          {
+            full_name: 'Rejected Cross Tenant Child',
+            dob: '2023-06-01',
+            gender: 'female',
+            enrollment_status: 'active',
+            parent_user_id: f.parentB.id,
+          },
+          f.adminA
+        ),
+        (err) => err.statusCode === 422
+      );
+      const leaked = await db('children').where({ full_name: 'Rejected Cross Tenant Child', daycare_id: f.daycareA.id }).first();
+      assert.equal(leaked, undefined);
+    });
+
   });
 });

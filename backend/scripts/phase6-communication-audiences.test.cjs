@@ -122,6 +122,7 @@ function setupContext(pool) {
   return {
     commService: require('../src/modules/communication/communication.service'),
     searchService: require('../src/modules/search/search.service'),
+    portalService: require('../src/modules/portal/portal.service'),
   };
 }
 
@@ -129,7 +130,7 @@ test('Phase 6 — Communication, Announcements, Alerts & Audiences (B12, F07, F1
   await withCurrentDatabase(async ({ db, pool, name }) => {
     assertTestDatabaseName(name);
     const f = await fixture(db);
-    const { commService, searchService } = setupContext(pool);
+    const { commService, searchService, portalService } = setupContext(pool);
 
     await t.test('Daycare message oversight is tenant/admin scoped, audited and preserves recipient receipts', async () => {
       const first = await commService.sendMessage({recipient_id:f.caregiverA1.id,subject:'Oversight fixture',body:'Parent care question'},f.parentA1);
@@ -482,6 +483,40 @@ test('Phase 6 — Communication, Announcements, Alerts & Audiences (B12, F07, F1
       // Must not contain any contact from Daycare B
       const betaContact = contactsRes.contacts.find(c => c.id === f.adminB.id);
       assert.ok(!betaContact, 'MUST NOT include staff from Daycare B');
+    });
+
+    await t.test('Portal snapshot surfaces tenant-scoped unread_messages_count for caregivers and admins', async () => {
+      const today = '2026-12-03';
+      const baseCaregiver = await portalService.snapshot(today, 1, f.caregiverA1, true);
+      const baseAdminA = await portalService.snapshot(today, 1, f.adminA, false);
+      const baseAdminB = await portalService.snapshot(today, 1, f.adminB, false);
+
+      const msgToCaregiver = await commService.sendMessage(
+        { recipient_id: f.caregiverA1.id, subject: 'Unread badge caregiver', body: 'Need allergy update' },
+        f.parentA1,
+      );
+      const afterCaregiverMsg = await portalService.snapshot(today, 1, f.caregiverA1, true);
+      assert.equal(afterCaregiverMsg.unread_messages_count, baseCaregiver.unread_messages_count + 1);
+      assert.ok(afterCaregiverMsg.messages.some(m => Number(m.id) === Number(msgToCaregiver.id) && !m.read_at));
+
+      const msgToAdmin = await commService.sendMessage(
+        { recipient_id: f.adminA.id, subject: 'Unread badge admin', body: 'Billing question' },
+        f.parentA1,
+      );
+      const afterAdminMsg = await portalService.snapshot(today, 1, f.adminA, false);
+      assert.equal(afterAdminMsg.unread_messages_count, baseAdminA.unread_messages_count + 1);
+      assert.ok(afterAdminMsg.messages.some(m => Number(m.id) === Number(msgToAdmin.id) && !m.read_at));
+
+      const afterAdminB = await portalService.snapshot(today, 1, f.adminB, false);
+      assert.equal(afterAdminB.unread_messages_count, baseAdminB.unread_messages_count);
+
+      await commService.markMessageRead(msgToCaregiver.id, f.caregiverA1);
+      const afterCaregiverRead = await portalService.snapshot(today, 1, f.caregiverA1, true);
+      assert.equal(afterCaregiverRead.unread_messages_count, baseCaregiver.unread_messages_count);
+
+      await commService.markMessageRead(msgToAdmin.id, f.adminA);
+      const afterAdminRead = await portalService.snapshot(today, 1, f.adminA, false);
+      assert.equal(afterAdminRead.unread_messages_count, baseAdminA.unread_messages_count);
     });
   });
 });

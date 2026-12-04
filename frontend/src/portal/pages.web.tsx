@@ -33,6 +33,8 @@ export type PageContext = {
   preview: boolean;
   go: (page: string, fragment?: string) => void;
   open: (kind: string, row?: Row) => void;
+  onMessagesSync?: (messages: Row[]) => void;
+  advanceOrderStatus?: (row: Row, targetStatus: "confirmed" | "ready_for_pickup" | "collected") => Promise<void>;
 };
 const find = (rows: Row[], id: number, key = "name") =>
   rows.find((r) => r.id === id)?.[key] || getDictionary(getActiveLocale()).portal.pages.unassigned;
@@ -1782,12 +1784,20 @@ export function Monitoring(ctx: PageContext & { page: string }) {
           )}
           columns={[
             { key: "id", title: dict.portal.pages.orderIdCol, render: (r) => "#ANK-" + r.id },
-            { key: "note", title: dict.portal.pages.parentNoteCol, render: (r) => r.note || "—" },
             {
               key: "name",
               title: dict.portal.pages.parentCol,
               render: (r) => <Person name={r.name} />,
             },
+            {
+              key: "items",
+              title: locale === "am" ? "እቃዎች" : "Items",
+              render: (r) =>
+                Array.isArray(r.items) && r.items.length > 0
+                  ? r.items.map((item: any) => `${item.product_name} × ${item.quantity}`).join(", ")
+                  : "—",
+            },
+            { key: "note", title: dict.portal.pages.parentNoteCol, render: (r) => r.note || "—" },
             { key: "total", title: dict.portal.pages.totalCol, render: (r) => money(r.total) },
             {
               key: "order_status",
@@ -1797,13 +1807,37 @@ export function Monitoring(ctx: PageContext & { page: string }) {
             {
               key: "payment_status",
               title: dict.portal.pages.paymentCol,
-              render: (r) => <div><Badge value={r.payment_status}/>{r.payment_method==='demo' && <small> {dict.portal.pages.demoNoMoneyNote}<br/>{r.payment_reference}</small>}{r.payment_method==='no_charge' && <small> {dict.portal.pages.noChargeNote}</small>}{r.payment_method==='pay_at_daycare'&&['paid','refunded'].includes(r.payment_status)&&<small> {paymentProvenanceLabel(r.verification_source, locale)}<br/>{r.payment_reference}</small>}{r.payment_method==='bank_transfer'&&r.payment_status==='paid'&&<small>{paymentProvenanceLabel(r.verification_source, locale)}<br/>{r.payment_reference}<br/>{dict.portal.pages.bankRefundsNote}</small>}{r.refund&&<small> {dict.portal.pages.cashReturnRecorded} {money(r.refund.amount)}<br/>{r.refund.refund_reference}<br/>{localDay(r.refund.refunded_at)} · {localTime(r.refund.refunded_at)}<br/>{dict.portal.pages.noAppTransferNote}</small>}</div>,
+              render: (r) => <div><Badge value={r.payment_status}/>{r.payment_status==='unpaid'&&(r.receipt_request_status==='review_pending'||r.receipt_request_status==='verified_unapplied')&&<small> {locale==='am'?'የባንክ ደረሰኝ ተልኳል — ግምገማ ይፈልጋል':'Bank proof submitted — review needed'}</small>}{r.payment_method==='demo' && <small> {dict.portal.pages.demoNoMoneyNote}<br/>{r.payment_reference}</small>}{r.payment_method==='no_charge' && <small> {dict.portal.pages.noChargeNote}</small>}{r.payment_method==='pay_at_daycare'&&['paid','refunded'].includes(r.payment_status)&&<small> {paymentProvenanceLabel(r.verification_source, locale)}<br/>{r.payment_reference}</small>}{r.payment_method==='bank_transfer'&&r.payment_status==='paid'&&<small>{paymentProvenanceLabel(r.verification_source, locale)}<br/>{r.payment_reference}<br/>{dict.portal.pages.bankRefundsNote}</small>}{r.refund&&<small> {dict.portal.pages.cashReturnRecorded} {money(r.refund.amount)}<br/>{r.refund.refund_reference}<br/>{localDay(r.refund.refunded_at)} · {localTime(r.refund.refunded_at)}<br/>{dict.portal.pages.noAppTransferNote}</small>}</div>,
             },
             {
               key: "actions",
               title: dict.portal.pages.manageCol,
               render: (r) => (
-                <>{r.payment_status!=='refunded'&&<Button variant="quiet" onClick={() => open("order", r)}>{dict.portal.pages.updateStatusBtn}</Button>}{r.payment_status==='paid'&&r.payment_method==='pay_at_daycare'&&r.order_status!=='cancelled'&&<Button variant="quiet" onClick={()=>open('refund-order',r)}>{dict.portal.pages.recordCashReturnedBtn}</Button>}{r.refund&&<span>{dict.portal.pages.refundEvidencePreserved}</span>}</>
+                <div className="p-row-actions">
+                  {r.payment_status==='paid'&&r.order_status==='placed'&&ctx.advanceOrderStatus&&(
+                    <Button variant="secondary" onClick={() => void ctx.advanceOrderStatus?.(r, "confirmed")}>
+                      {locale === "am" ? "ትዕዛዝ አረጋግጥ" : "Confirm order"}
+                    </Button>
+                  )}
+                  {r.payment_status==='paid'&&r.order_status==='confirmed'&&ctx.advanceOrderStatus&&(
+                    <>
+                      <Button variant="secondary" onClick={() => void ctx.advanceOrderStatus?.(r, "ready_for_pickup")}>
+                        {locale === "am" ? "ለመውሰድ ዝግጁ" : "Ready for pickup"}
+                      </Button>
+                      <Button onClick={() => void ctx.advanceOrderStatus?.(r, "collected")}>
+                        {locale === "am" ? "ተረክቧል / ተሰጥቷል" : "Mark picked up"}
+                      </Button>
+                    </>
+                  )}
+                  {r.payment_status==='paid'&&r.order_status==='ready_for_pickup'&&ctx.advanceOrderStatus&&(
+                    <Button onClick={() => void ctx.advanceOrderStatus?.(r, "collected")}>
+                      {locale === "am" ? "ተረክቧል / ተሰጥቷል" : "Mark picked up"}
+                    </Button>
+                  )}
+                  {r.payment_status!=='refunded'&&!['collected','cancelled'].includes(r.order_status)&&<Button variant="quiet" onClick={() => open("order", r)}>{dict.portal.pages.updateStatusBtn}</Button>}
+                  {r.payment_status==='paid'&&r.payment_method==='pay_at_daycare'&&r.order_status!=='cancelled'&&<Button variant="quiet" onClick={()=>open('refund-order',r)}>{dict.portal.pages.recordCashReturnedBtn}</Button>}
+                  {r.refund&&<span>{dict.portal.pages.refundEvidencePreserved}</span>}
+                </div>
               ),
             },
           ]}

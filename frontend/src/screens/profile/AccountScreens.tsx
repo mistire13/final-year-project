@@ -54,6 +54,21 @@ export function OrdersScreen({ navigation }: any) {
     });
     return () => remove?.();
   }, [navigation, loadOrders]);
+  useRealtime((event) => {
+    if (event.type === "ready" || (event.type === "resource.changed" && event.resource === "orders")) {
+      void loadOrders();
+    }
+  });
+  const paymentDisplayLabel = (order: OrderRecord) => {
+    if (order.payment_status === "paid") return translateStatus("paid", dict);
+    if (order.receipt_request_status === "review_pending") {
+      return locale === "am" ? "ደረሰኝ በግምገማ ላይ" : "Verification pending";
+    }
+    if (order.receipt_request_status === "verified_unapplied") {
+      return locale === "am" ? "ክፍያ ተረጋግጧል · ማስታረቅ" : "Transfer confirmed · reconciling";
+    }
+    return translateStatus(order.payment_status, dict);
+  };
 
   const getStatusTone = (
     status: string,
@@ -143,10 +158,10 @@ export function OrdersScreen({ navigation }: any) {
                     },
                   ]}
                 >
-                  <Text size={12} color="#8A919B">
+                  <Text size={12} color={o.payment_status === "paid" ? "#1E7E34" : "#8A919B"} weight={o.payment_status === "paid" ? "semibold" : "regular"}>
                     {locale === "am"
-                      ? `ክፍያ፦ ${translateStatus(o.payment_status, dict)}${o.payment_method === 'demo' ? ' · የሙከራ' : o.payment_method === 'no_charge' ? ' · ነጻ' : ''}`
-                      : `Payment: ${o.payment_status.toUpperCase()}${o.payment_method==='demo'?' · DEMO':o.payment_method==='no_charge'?' · NO CHARGE':''}`}
+                      ? `ክፍያ፦ ${paymentDisplayLabel(o)}${o.payment_method === 'demo' ? ' · የሙከራ' : o.payment_method === 'no_charge' ? ' · ነጻ' : ''}`
+                      : `Payment: ${paymentDisplayLabel(o).toUpperCase()}${o.payment_method==='demo'?' · DEMO':o.payment_method==='no_charge'?' · NO CHARGE':''}`}
                   </Text>
                   <Text size={15} weight="bold" color="#10263D">
                     {formatMoney(Number(o.total))}
@@ -287,13 +302,15 @@ export function OrdersScreen({ navigation }: any) {
               weight="medium"
               style={{ marginTop: 4 }}
             >
-              {dict.checkout.paymentStatusLabel} {translateStatus(selectedOrder.payment_status, dict)}
+              {dict.checkout.paymentStatusLabel} {paymentDisplayLabel(selectedOrder)}
             </Text>
           </View>
 
           {selectedOrder.payment_status !== "paid" && selectedOrder.order_status!=='cancelled' && (
             <Button
-              title={locale === "am" ? "በመስመር ላይ ክፈል / ደረሰኝ አረጋግጥ" : "Pay / Verify Receipt Online"}
+              title={selectedOrder.receipt_request_status === "review_pending" || selectedOrder.receipt_request_status === "verified_unapplied"
+                ? (locale === "am" ? "የክፍያ ሁኔታን ይመልከቱ" : "Check Payment Verification")
+                : (locale === "am" ? "በመስመር ላይ ክፈል / ደረሰኝ አረጋግጥ" : "Pay / Verify Receipt Online")}
               variant="outline"
               onPress={() => {
                 const target = selectedOrder;
