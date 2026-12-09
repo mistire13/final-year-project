@@ -19,7 +19,20 @@ let subscriptionChangesTimer;
 let pushTimer;
 let emailTimer;
 let instanceLease;
-db.verifyRuntime().then(() => {
+const TRANSIENT_STARTUP_CODES = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', '57P03']);
+const isTransientStartupError = (err) => Boolean(err && (TRANSIENT_STARTUP_CODES.has(err.code) || /EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(String(err.message || ''))));
+async function verifyRuntimeWithRetry(maxAttempts = 12, delayMs = 2000) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await db.verifyRuntime();
+    } catch (error) {
+      if (!isTransientStartupError(error) || attempt === maxAttempts) throw error;
+      logger.warn(`Database connection not ready (${error.code || error.message}); retrying (${attempt}/${maxAttempts})...`);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+verifyRuntimeWithRetry().then(() => {
   server = app.listen(PORT, async () => {
     try {
       const controlPool = db.control || db;
