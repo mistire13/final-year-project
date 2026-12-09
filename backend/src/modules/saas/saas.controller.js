@@ -251,6 +251,36 @@ const resumeSubscription = async (req, res, next) => {
   }
 };
 
+// Public / Portal: Submit support / contact-admin inquiry
+const submitSupportMessage = async (req, res, next) => {
+  try {
+    const result = await saasService.submitSupportMessage(req.body, req.user || null);
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Super Admin: List support inquiries
+const listSupportMessages = async (req, res, next) => {
+  try {
+    const result = await saasService.listSupportMessages(req.query);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Super Admin: Update support inquiry status & admin notes
+const updateSupportMessage = async (req, res, next) => {
+  try {
+    const result = await saasService.updateSupportMessage(req.params.id, req.body, req.user.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   deleteDaycare: req => saasService.deleteDaycare(req.params.id, req.body, req.user.id),
   registerDaycare,
@@ -277,4 +307,8 @@ module.exports = {
   exportDaycareData,
   cancelSubscription,
   resumeSubscription,
+
+  submitSupportMessage,
+  listSupportMessages,
+  updateSupportMessage,
 };

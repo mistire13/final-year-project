@@ -176,6 +176,24 @@ export const portalApi = {
     const { data } = await portalClient.post("/saas/applications", payload);
     return data;
   },
+  async contactPlatformAdmin(payload: {
+    category?: string;
+    senderName: string;
+    senderEmail: string;
+    senderPhone?: string;
+    daycareName?: string;
+    daycareId?: number | null;
+    applicationId?: number | null;
+    paymentIntentId?: string | null;
+    paymentReference?: string | null;
+    subject: string;
+    message: string;
+    sourcePage?: string;
+    metadata?: Record<string, any>;
+  }) {
+    const { data } = await portalClient.post("/saas/support-messages", payload);
+    return data;
+  },
   async getSuperAdminStats() {
     const { data } = await portalClient.get("/super-admin/stats");
     return data;
@@ -306,6 +324,10 @@ export const operatorApi={
   async getSuperAdminStats(){return (await operatorClient.get('/super-admin/stats')).data;},
   async getSuperAdminRevenue(params?: { limit?: number; offset?: number }){return (await operatorClient.get('/super-admin/revenue', { params })).data;},
   async getSuperAdminDaycares(){return (await operatorClient.get('/super-admin/daycares')).data;},
+  async getSuperAdminDaycare(id: number | string){return (await operatorClient.get(`/super-admin/daycares/${id}`)).data;},
+  async getSuperAdminApplication(id: number | string){return (await operatorClient.get(`/super-admin/applications/${id}`)).data;},
+  async getSuperAdminSupportMessages(params?: { status?: string; category?: string; search?: string; daycareId?: number | string; limit?: number; offset?: number }){return (await operatorClient.get('/super-admin/support-messages', { params })).data;},
+  async updateSuperAdminSupportMessage(id: number | string, body: { status: string; admin_notes?: string; version?: number }){return (await operatorClient.patch(`/super-admin/support-messages/${id}`, body)).data;},
   async getSuperAdminAuditLogs(){return (await operatorClient.get('/super-admin/audit-logs')).data;},
   async getSuperAdminSystemHealth(){return (await operatorClient.get('/super-admin/system-health')).data;},
   async getSuperAdminUsers(params:any){return (await operatorClient.get('/super-admin/users',{params})).data;},

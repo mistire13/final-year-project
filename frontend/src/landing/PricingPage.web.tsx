@@ -197,6 +197,6 @@ export default function PricingPage({ onChoose, checkout, selectedTerms, onBackT
       </div>
     </main>
 
-    <footer className="pricing-footer"><a className="ankelba-home-brand" href="/"><img src={logo} alt="" className="ankelba-home-brand-logo" /><div className="ankelba-home-brand-text"><strong>{dict.common.appName}</strong><span>{pe.footerSubtitle}</span></div></a><div><a href="/">{dict.tabs.Home}</a><a href="/application-status">{dict.landing.navStatus}</a><a href="/admin/login">{dict.landing.navPortal}</a></div></footer>
+    <footer className="pricing-footer"><a className="ankelba-home-brand" href="/"><img src={logo} alt="" className="ankelba-home-brand-logo" /><div className="ankelba-home-brand-text"><strong>{dict.common.appName}</strong><span>{pe.footerSubtitle}</span></div></a><div><a href="/">{dict.tabs.Home}</a><a href="/application-status">{dict.landing.navStatus}</a><a href="/contact">{locale === "am" ? "ዋና አስተዳዳሪን ያነጋግሩ" : "Contact Platform Admin"}</a><a href="/admin/login">{dict.landing.navPortal}</a></div></footer>
   </div>;
 }

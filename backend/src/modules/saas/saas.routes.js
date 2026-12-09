@@ -14,6 +14,18 @@ const saasController = require('./saas.controller');
 const configuredDb = require('../../config/db');
 const subscriptions = require('./subscriptions.service').createSubscriptions(configuredDb.control || configuredDb);
 const limited = require('express-rate-limit')({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false });
+const optionalAuth = (req, res, next) => {
+  const hasAuth = (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) || req.cookies?.token;
+  if (!hasAuth) return next();
+  const fakeRes = {
+    set: () => fakeRes,
+    status: () => ({ json: () => next() }),
+  };
+  return auth(req, fakeRes, (err) => {
+    if (err) req.user = null;
+    return next();
+  });
+};
 const run = fn => async (req, res, next) => { try { res.json(await fn(req)); } catch (e) { next(e); } };
 const owner = [auth, allowRoles('super_admin')];
 const admin = [auth, allowRoles('admin')];
@@ -31,8 +43,9 @@ router.post('/subscription/cancel', ...admin, saasController.cancelSubscription)
 router.post('/subscription/resume', ...admin, saasController.resumeSubscription);
 router.get('/subscription/export-data', ...admin, saasController.exportDaycareData);
 
-// ─── 1. Public Self-Registration ──────────────────────────────────────────
+// ─── 1. Public Self-Registration & Support Inquiries ─────────────────────
 router.post(['/register-daycare', '/applications'], limited, saasController.registerDaycare);
+router.post(['/support-messages', '/contact-admin'], limited, optionalAuth, saasController.submitSupportMessage);
 
 // ─── 2. Super Admin Application Management ────────────────────────────────
 router.get(
@@ -162,6 +175,20 @@ router.post(
   auth,
   allowRoles('super_admin'),
   saasController.setBroadcast
+);
+
+router.get(
+  '/super-admin/support-messages',
+  auth,
+  allowRoles('super_admin'),
+  saasController.listSupportMessages
+);
+
+router.patch(
+  '/super-admin/support-messages/:id',
+  auth,
+  allowRoles('super_admin'),
+  saasController.updateSupportMessage
 );
 
 module.exports = router;

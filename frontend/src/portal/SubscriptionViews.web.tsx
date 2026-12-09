@@ -4,6 +4,7 @@ import { Button, Card } from './ui.web';
 import { Cycle, PackageOffer, coreFeatures, coreFeaturesAm, dateLabel, offerPrice, plusFeatureLabels, plusFeatureLabelsAm, priceLabel } from './subscriptions';
 import ReceiptReference from './ReceiptReference.web';
 import VeritasReceiptDetails from './VeritasReceiptDetails.web';
+import ContactAdminModal, { ContactAdminContext } from '../landing/ContactAdminModal.web';
 import { canCancelPaymentSession } from '../landing/paymentSession';
 import { useLanguage } from '../context/LanguageContext';
 import { formatCurrencyETB, getActiveLocale, getDictionary, translateStatus } from '../i18n';
@@ -323,6 +324,7 @@ export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<v
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const [exportNotice, setExportNotice] = useState('');
+  const [contactContext, setContactContext] = useState<ContactAdminContext | null>(null);
   useEffect(() => { let active = true; portalApi.publicPaymentSettings().then(result => { if (active) { const accounts = result.accounts.filter((account: any) => ['telebirr', 'cbe', 'abyssinia'].includes(account.provider)); setBankAccounts(accounts); setProvider(accounts[0]?.provider || ''); } }).catch(reason => { if (active) setError(apiError(reason)); }); return () => { active = false; }; }, []);
   const load = async () => {
     try {
@@ -502,14 +504,17 @@ export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<v
       {['verified','consumed'].includes(intent.status) ? <Button disabled={busy} onClick={apply}>{intent.status === 'consumed' ? (isAm ? 'የተመዘገበውን እድሳት አድስ' : 'Refresh recorded renewal') : (isAm ? 'የተረጋገጠውን እድሳት ተግብር' : 'Apply verified renewal')}</Button> : mayRestart ? <div className="j-panel">
         <p>{isAm ? 'ይህ የክፍያ ሂደት ከአሁን በኋላ ለማረጋገጫ ክፍት አይደለም። ቀድመው ከከፈሉ በድጋሚ አይክፈሉ፤ ደረሰኝዎን ይዘው የድጋፍ ቡድኑን ያነጋግሩ።' : 'This payment session is no longer available for verification. If you already paid, do not pay again; contact the platform team with your reference.'}</p>
         <label><input type="checkbox" checked={restartAcknowledged} onChange={e => setRestartAcknowledged(e.target.checked)} /> {isAm ? 'እንደገና መጀመር ቀድሞ የተከፈለውን ክፍያ እንደማይመልስ ወይም እንደማያስተላልፍ ተረድቻለሁ።' : 'I understand that starting again does not refund or transfer a previous payment.'}</label>
-        <Button variant="secondary" disabled={busy || !restartAcknowledged} onClick={() => void restart()}>{isAm ? 'አዲስ የክፍያ ሂደት ጀምር' : 'Start a new payment session'}</Button>
-      </div> : !['telebirr', 'cbe', 'abyssinia'].includes(intent.terms?.recipient_provider) ? <p>{isAm ? 'ይህ ሂደት የቀድሞ የክፍያ መንገድ ይጠቀማል። እባክዎ የድጋፍ ቡድኑን ያነጋግሩ። ቀድመው ከከፈሉ በድጋሚ አይክፈሉ።' : 'This session uses a previous payment method. Contact the platform team for review. If you already paid, do not pay again.'}</p> : <form className="j-form" onSubmit={e => { e.preventDefault(); void check(true); }}>
+        <div className="j-actions">
+          <Button variant="secondary" disabled={busy || !restartAcknowledged} onClick={() => void restart()}>{isAm ? 'አዲስ የክፍያ ሂደት ጀምር' : 'Start a new payment session'}</Button>
+          <Button variant="ghost" onClick={() => setContactContext({ category: 'refund_request', daycareId: value?.id, daycareName: value?.name, paymentIntentId: intent.id, paymentReference: intent.payment_reference || reference.trim() || undefined, sourcePage: '/admin/subscription' })}>{isAm ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}</Button>
+        </div>
+      </div> : !['telebirr', 'cbe', 'abyssinia'].includes(intent.terms?.recipient_provider) ? <div className="j-panel"><p>{isAm ? 'ይህ ሂደት የቀድሞ የክፍያ መንገድ ይጠቀማል። እባክዎ የድጋፍ ቡድኑን ያነጋግሩ። ቀድመው ከከፈሉ በድጋሚ አይክፈሉ።' : 'This session uses a previous payment method. Contact the platform team for review. If you already paid, do not pay again.'}</p><Button variant="secondary" onClick={() => setContactContext({ category: 'failed_payment', daycareId: value?.id, daycareName: value?.name, paymentIntentId: intent.id, paymentReference: intent.payment_reference || undefined, sourcePage: '/admin/subscription' })}>{isAm ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}</Button></div> : <form className="j-form" onSubmit={e => { e.preventDefault(); void check(true); }}>
         <p><strong>{intent.recipient_institution}</strong></p>
         <ReceiptReference id={intent.id} token={intent.token} onReference={setReference} />
         <label>{intent.terms?.recipient_provider === 'telebirr' ? (isAm ? 'የቴሌብር የግብይት ቁጥር' : 'Telebirr transaction reference') : intent.terms?.recipient_provider === 'cbe' ? (isAm ? 'የCBE ደረሰኝ ሊንክ ወይም FT ቁጥር' : 'CBE receipt link or FT reference') : (isAm ? 'የግብይት መለያ ወይም የCBE ደረሰኝ ሊንክ' : 'Transaction reference or CBE receipt link')}<input required type="text" maxLength={intent.terms?.recipient_provider === 'cbe' ? 2048 : 150} value={reference} onChange={e => setReference(e.target.value)} placeholder={intent.terms?.recipient_provider === 'cbe' ? (isAm ? 'የደረሰኝ ሊንክ ይለጥፉ ወይም FT ቁጥር ያስገቡ' : 'Paste receipt link or enter FT reference') : (isAm ? 'የግብይት ቁጥር' : 'Transaction reference')} /></label>
         {intent.terms?.recipient_provider === 'abyssinia' && <><label>{isAm ? 'የሂሳብ መጨረሻ (5 አሃዞች)' : 'Account suffix (5 digits)'}<input inputMode="numeric" autoComplete="off" required pattern="[0-9]{5}" maxLength={5} value={suffix} onChange={event => setSuffix(event.target.value)} /></label><p>{isAm ? 'በደረሰኝዎ ላይ የሚፈለገውን ባለ 5 አሃዝ መጨረሻ ቁጥር ያስገቡ።' : 'Use the account suffix required by your receipt verification details.'}</p></>}
         <p>{isAm ? 'በደረሰኝዎ ላይ የሚታየውን ቁጥር ያስገቡ። ወዲያውኑ ሊረጋገጡ ያልቻሉ ክፍያዎች ለአስተዳዳሪ እይታ ይቆያሉ።' : 'Use the reference shown on your receipt. Payments that cannot be verified remain pending for operator review.'}</p>{busy && <p role="status">{dict.portal.subCard.checkingRef}</p>}{intent.message && <p role="status">{intent.message}</p>}
-        <div className="j-actions"><Button type="submit" disabled={busy}>{dict.portal.subCard.verifyPayment}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => void check(false)}>{dict.portal.subCard.refreshStatus}</Button>{mayCancelIntent && !cancelIntentOpen && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setCancelIntentOpen(true); setCancelIntentAck(false); }}>{dict.checkout.cancelSessionBtn}</Button>}</div>
+        <div className="j-actions"><Button type="submit" disabled={busy}>{dict.portal.subCard.verifyPayment}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => void check(false)}>{dict.portal.subCard.refreshStatus}</Button><Button type="button" variant="ghost" onClick={() => setContactContext({ category: 'failed_payment', daycareId: value?.id, daycareName: value?.name, paymentIntentId: intent.id, paymentReference: intent.payment_reference || reference.trim() || undefined, sourcePage: '/admin/subscription' })}>{isAm ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}</Button>{mayCancelIntent && !cancelIntentOpen && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setCancelIntentOpen(true); setCancelIntentAck(false); }}>{dict.checkout.cancelSessionBtn}</Button>}</div>
         {mayCancelIntent && cancelIntentOpen && <div className="j-panel" role="region" aria-label={dict.checkout.cancelSessionTitle} style={{ marginTop: 12 }}>
           <p style={{ marginTop: 0 }}><strong>{dict.checkout.cancelSessionTitle}</strong></p>
           <label><input type="checkbox" checked={cancelIntentAck} disabled={busy} onChange={e => setCancelIntentAck(e.target.checked)} /> {dict.checkout.cancelSessionAck}</label>
@@ -593,7 +598,14 @@ export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<v
         </div>
       </Card>
     )}
+    {value && <Card title={isAm ? 'የመድረክ አስተዳዳሪ ድጋፍ' : 'Platform Support & Inquiries'}>
+      <p style={{ marginTop: 0 }}>{isAm ? 'ስለ አባልነት ማሻሻያ፣ የተመላሽ ክፍያ ጥያቄዎች፣ የእድሳት ክፍያ ማረጋገጫ ወይም የአካውንት እርዳታ በቀጥታ ለዋና አስተዳዳሪ መልእክት ይላኩ።' : 'Need help upgrading your plan, reconciling a failed transaction, or requesting a refund? Send a direct inquiry to the Platform Admin team.'}</p>
+      <Button variant="secondary" onClick={() => setContactContext({ category: 'subscription_billing', daycareId: value?.id, daycareName: value?.name, paymentIntentId: intent?.id, paymentReference: intent?.payment_reference, sourcePage: '/admin/subscription' })}>
+        {isAm ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}
+      </Button>
+    </Card>}
     {value && <Card><History rows={value.history} /></Card>}
+    <ContactAdminModal open={!!contactContext} context={contactContext || undefined} onClose={() => setContactContext(null)} />
   </div>;
 }
 

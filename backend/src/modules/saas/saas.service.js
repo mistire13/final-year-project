@@ -319,6 +319,7 @@ const getPlatformStats = async () => {
     pendingReviewPayments,
     revenueSummary,
     mrrSummary,
+    openSupportMessagesRes,
   ] = await Promise.all([
     db.query("SELECT COUNT(*)::int AS count FROM daycares d WHERE to_jsonb(d)->>'deleted_at' IS NULL"),
     db.query("SELECT (SELECT COUNT(*)::int FROM daycares WHERE status = 'pending') + (SELECT COUNT(*)::int FROM daycare_applications WHERE status = 'pending') AS count"),
@@ -351,6 +352,12 @@ const getPlatformStats = async () => {
         AND d.subscription_status = 'active'
         AND (d.subscription_ends_at IS NULL OR d.subscription_ends_at > NOW())
     `),
+    db.query(`
+      SELECT
+        COUNT(*) FILTER (WHERE status = 'open')::int AS open_count,
+        COUNT(*) FILTER (WHERE status IN ('open', 'in_progress'))::int AS unresolved_count
+      FROM platform_support_messages
+    `).catch(() => ({ rows: [{ open_count: 0, unresolved_count: 0 }] })),
   ]);
 
   return {
@@ -369,6 +376,8 @@ const getPlatformStats = async () => {
     confirmed_revenue_etb: revenueSummary.rows[0].total_confirmed_etb,
     this_month_revenue_etb: revenueSummary.rows[0].this_month_etb,
     active_mrr_etb: mrrSummary.rows[0].active_mrr_etb,
+    open_support_messages: openSupportMessagesRes.rows[0]?.unresolved_count ?? 0,
+    unassigned_support_messages: openSupportMessagesRes.rows[0]?.open_count ?? 0,
     plans: {
       trial: trialCount.rows[0].count,
       standard: standardCount.rows[0].count,
@@ -619,6 +628,7 @@ const listDaycares = async ({ status, search } = {}) => {
       d.business_name,
       d.tin_number,
       d.slug,
+      d.logo_url,
       d.contact_email,
       d.contact_phone,
       d.address,
@@ -631,13 +641,30 @@ const listDaycares = async ({ status, search } = {}) => {
       d.subscription_plan,
       d.requested_plan,
       d.trial_ends_at,
-      d.billing_cycle,d.subscription_status,d.subscription_terms,d.subscription_ends_at,
+      d.billing_cycle,
+      d.subscription_status,
+      d.subscription_terms,
+      d.subscription_started_at,
+      d.subscription_ends_at,
       d.max_children,
       d.created_at,
       d.updated_at,
       d.version,
+      false AS is_application,
+      (SELECT a.id FROM daycare_applications a WHERE a.created_daycare_id = d.id ORDER BY a.id DESC LIMIT 1) AS application_id,
       (SELECT name FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_name,
       (SELECT email FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_email,
+      (SELECT phone FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_phone,
+      (SELECT status FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_status,
+      (SELECT i.id FROM subscription_payment_intents i WHERE i.daycare_id = d.id ORDER BY i.created_at DESC LIMIT 1) AS payment_intent_id,
+      (SELECT i.payment_reference FROM subscription_payment_intents i WHERE i.daycare_id = d.id ORDER BY i.created_at DESC LIMIT 1) AS payment_reference,
+      (SELECT i.status FROM subscription_payment_intents i WHERE i.daycare_id = d.id ORDER BY i.created_at DESC LIMIT 1) AS payment_status,
+      (SELECT i.provider FROM subscription_payment_intents i WHERE i.daycare_id = d.id ORDER BY i.created_at DESC LIMIT 1) AS payment_provider,
+      (SELECT i.verification FROM subscription_payment_intents i WHERE i.daycare_id = d.id ORDER BY i.created_at DESC LIMIT 1) AS payment_verification,
+      (SELECT i.amount::float8 FROM subscription_payment_intents i WHERE i.daycare_id = d.id ORDER BY i.created_at DESC LIMIT 1) AS payment_amount,
+      (SELECT i.currency FROM subscription_payment_intents i WHERE i.daycare_id = d.id ORDER BY i.created_at DESC LIMIT 1) AS payment_currency,
+      (SELECT i.recipient FROM subscription_payment_intents i WHERE i.daycare_id = d.id ORDER BY i.created_at DESC LIMIT 1) AS payment_recipient,
+      (SELECT COUNT(*)::int FROM subscription_payment_attempts a JOIN subscription_payment_intents i ON i.id = a.intent_id WHERE i.daycare_id = d.id AND a.outcome = 'needs_review') AS failed_payment_attempts,
       COALESCE(MAX(c.child_count),0)::int AS children_count,
       COALESCE(MAX(c.active_child_count),0)::int AS active_children_count,
       COUNT(DISTINCT u.id)::int AS staff_count
@@ -682,9 +709,11 @@ const listDaycares = async ({ status, search } = {}) => {
         business_name,
         tin_number,
         LOWER(REGEXP_REPLACE(daycare_name, '[^a-zA-Z0-9]+', '-', 'g')) AS slug,
+        NULL::text AS logo_url,
         contact_email,
         contact_phone,
         COALESCE(address, city_subcity) AS address,
+        city_subcity,
         license_number,
         license_document_url,
         planned_capacity,
@@ -697,6 +726,7 @@ const listDaycares = async ({ status, search } = {}) => {
         COALESCE((SELECT i.terms->>'billing_cycle' FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id), 'monthly') AS billing_cycle,
         'pending' AS subscription_status,
         (SELECT i.terms FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS subscription_terms,
+        NULL::timestamp with time zone AS subscription_started_at,
         NULL::timestamp with time zone AS subscription_ends_at,
         COALESCE((SELECT (i.terms->>'max_children')::int FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id), CASE WHEN requested_plan='premium' THEN 150 ELSE 50 END) AS max_children,
         created_at,
@@ -704,17 +734,22 @@ const listDaycares = async ({ status, search } = {}) => {
         1 AS version,
         admin_name,
         admin_email,
+        admin_phone,
+        'pending' AS admin_status,
         0 AS children_count,
         0 AS active_children_count,
         0 AS staff_count,
         true AS is_application,
+        id AS application_id,
+        (SELECT i.id FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_intent_id,
         (SELECT i.payment_reference FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_reference,
         (SELECT i.status FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_status,
         (SELECT i.provider FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_provider,
         (SELECT i.verification FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_verification,
         (SELECT i.amount::float8 FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_amount,
         (SELECT i.currency FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_currency,
-        (SELECT i.recipient FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_recipient
+        (SELECT i.recipient FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_recipient,
+        (SELECT COUNT(*)::int FROM subscription_payment_attempts a JOIN subscription_payment_intents i ON i.id=a.intent_id WHERE i.application_id=daycare_applications.id AND a.outcome='needs_review') AS failed_payment_attempts
       FROM daycare_applications
       WHERE status = 'pending'
     `;
@@ -1105,12 +1140,17 @@ const purgeApplication = async (id, actorId) => {
  */
 const getDaycareById = async (id) => {
   const { rows } = await db.query(
-    `SELECT d.*, 
+    `SELECT d.*,
             (SELECT name FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_name,
             (SELECT email FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_email,
+            (SELECT phone FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_phone,
+            (SELECT status FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_status,
+            (SELECT created_at FROM users WHERE daycare_id = d.id AND role_id = 1 ORDER BY id ASC LIMIT 1) AS admin_created_at,
             COALESCE(MAX(c.child_count),0)::int AS children_count,
             COALESCE(MAX(c.active_child_count),0)::int AS active_children_count,
-            COUNT(DISTINCT u.id)::int AS staff_count
+            COUNT(DISTINCT u.id)::int AS staff_count,
+            COUNT(DISTINCT u.id) FILTER (WHERE u.role_id = 2)::int AS caregiver_count,
+            (SELECT COUNT(*)::int FROM users pu WHERE pu.daycare_id = d.id AND pu.role_id = 3) AS parent_count
      FROM daycares d
      LEFT JOIN ${childCountsSource} c ON c.daycare_id = d.id
      LEFT JOIN users u ON u.daycare_id = d.id AND u.role_id IN (1, 2)
@@ -1125,7 +1165,69 @@ const getDaycareById = async (id) => {
     throw err;
   }
 
-  return rows[0];
+  const daycare = rows[0];
+  const [appRes, paymentsRes, eventsRes, supportRes] = await Promise.all([
+    db.query(
+      `SELECT id, daycare_name, business_name, tin_number, city_subcity, address, contact_email, contact_phone,
+              license_number, planned_capacity, operating_hours, center_description, admin_name, admin_email,
+              admin_phone, requested_plan, status, reviewed_by, reviewed_at, created_at
+       FROM daycare_applications
+       WHERE created_daycare_id = $1
+       ORDER BY id DESC
+       LIMIT 1`,
+      [id]
+    ).catch(() => ({ rows: [] })),
+    db.query(
+      `SELECT i.id, i.email, i.terms, i.status, i.amount::float8 AS amount, i.currency, i.recipient,
+              i.provider, i.payment_reference, i.verification, i.review_reason, i.created_at, i.updated_at,
+              i.expires_at, i.application_id, i.daycare_id,
+              (SELECT COUNT(*)::int FROM subscription_payment_attempts a WHERE a.intent_id = i.id AND a.outcome = 'needs_review') AS failed_attempts
+       FROM subscription_payment_intents i
+       WHERE i.daycare_id = $1
+       ORDER BY i.created_at DESC
+       LIMIT 10`,
+      [id]
+    ).catch(() => ({ rows: [] })),
+    db.query(
+      `SELECT e.id, e.action, e.reason, e.details, e.created_at,
+              COALESCE(u.name, 'System') AS actor_name
+       FROM subscription_events e
+       LEFT JOIN users u ON u.id = e.actor_id
+       WHERE e.daycare_id = $1
+       ORDER BY e.id DESC
+       LIMIT 15`,
+      [id]
+    ).catch(() => ({ rows: [] })),
+    db.query(
+      `SELECT COUNT(*) FILTER (WHERE status IN ('open', 'in_progress'))::int AS open_count,
+              COUNT(*)::int AS total_count
+       FROM platform_support_messages
+       WHERE daycare_id = $1`,
+      [id]
+    ).catch(() => ({ rows: [{ open_count: 0, total_count: 0 }] })),
+  ]);
+
+  const latestPayment = paymentsRes.rows[0] || null;
+  const application = appRes.rows[0] || null;
+
+  return {
+    ...daycare,
+    application_id: application?.id || null,
+    application,
+    payment_intent_id: latestPayment?.id || null,
+    payment_status: latestPayment?.status || null,
+    payment_provider: latestPayment?.provider || null,
+    payment_reference: latestPayment?.payment_reference || null,
+    payment_amount: latestPayment?.amount ?? null,
+    payment_currency: latestPayment?.currency || null,
+    payment_recipient: latestPayment?.recipient || null,
+    payment_verification: latestPayment?.verification || null,
+    failed_payment_attempts: latestPayment?.failed_attempts ?? 0,
+    payment_intents: paymentsRes.rows,
+    subscription_events: eventsRes.rows,
+    open_support_messages_count: supportRes.rows[0]?.open_count || 0,
+    total_support_messages_count: supportRes.rows[0]?.total_count || 0,
+  };
 };
 
 /**
@@ -1317,11 +1419,12 @@ const listAuditLogs = async ({ limit = 50, offset = 0 } = {}) => {
     LEFT JOIN users u ON u.id = a.actor_id
     LEFT JOIN daycares d ON d.id = a.daycare_id
     WHERE (
-      a.target_table IN ('daycares', 'subscriptions', 'subscription_payments', 'subscription_payment_intents', 'subscription_package_changes', 'daycare_applications')
+      a.target_table IN ('daycares', 'subscriptions', 'subscription_payments', 'subscription_payment_intents', 'subscription_package_changes', 'daycare_applications', 'platform_support_messages')
       OR a.action ILIKE '%daycare%'
       OR a.action ILIKE '%subscription%'
       OR a.action ILIKE '%payment%'
       OR a.action ILIKE '%package%'
+      OR a.action ILIKE '%support%'
       OR a.action ILIKE '%offboard%'
       OR a.action ILIKE '%export%'
     )
@@ -1640,6 +1743,313 @@ const resumeDaycareSubscription = async (daycareId, actorId, reason = '', option
   };
 };
 
+const SUPPORT_CATEGORIES = [
+  'failed_payment',
+  'manual_verification',
+  'refund_request',
+  'registration_help',
+  'subscription_billing',
+  'general',
+];
+
+const SUPPORT_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
+
+/**
+ * Public or authenticated user: Submit a contact/support inquiry to the Platform Super Admin.
+ * Covers failed transactions, manual verification escalations, refunds, registration help, and billing.
+ */
+const submitSupportMessage = async (data, actor = null) => {
+  const schema = Joi.object({
+    category: Joi.string().valid(...SUPPORT_CATEGORIES).default('general'),
+    senderName: Joi.string().trim().min(2).max(200).optional(),
+    sender_name: Joi.string().trim().min(2).max(200).optional(),
+    senderEmail: Joi.string().trim().email({ tlds: { allow: false } }).max(255).optional(),
+    sender_email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).optional(),
+    senderPhone: Joi.string().trim().max(50).allow('', null).optional(),
+    sender_phone: Joi.string().trim().max(50).allow('', null).optional(),
+    daycareName: Joi.string().trim().max(200).allow('', null).optional(),
+    daycare_name: Joi.string().trim().max(200).allow('', null).optional(),
+    daycareId: Joi.number().integer().positive().allow(null).optional(),
+    daycare_id: Joi.number().integer().positive().allow(null).optional(),
+    applicationId: Joi.number().integer().positive().allow(null).optional(),
+    application_id: Joi.number().integer().positive().allow(null).optional(),
+    paymentIntentId: Joi.string().guid().allow('', null).optional(),
+    payment_intent_id: Joi.string().guid().allow('', null).optional(),
+    paymentReference: Joi.string().trim().max(255).allow('', null).optional(),
+    payment_reference: Joi.string().trim().max(255).allow('', null).optional(),
+    subject: Joi.string().trim().min(3).max(250).required(),
+    message: Joi.string().trim().min(10).max(4000).required(),
+    sourcePage: Joi.string().trim().max(120).allow('', null).optional(),
+    source_page: Joi.string().trim().max(120).allow('', null).optional(),
+    metadata: Joi.object().max(25).optional(),
+  });
+
+  const checked = schema.validate(data || {}, { allowUnknown: false, stripUnknown: true });
+  if (checked.error) {
+    throw Object.assign(new Error(checked.error.details[0].message), { statusCode: 422, status: 422 });
+  }
+  const v = checked.value;
+  const senderName = (v.senderName || v.sender_name || actor?.name || '').trim();
+  const senderEmail = (v.senderEmail || v.sender_email || actor?.email || '').trim().toLowerCase();
+  const senderPhone = (v.senderPhone || v.sender_phone || actor?.phone || '').trim() || null;
+  let daycareName = (v.daycareName || v.daycare_name || '').trim() || null;
+  const rawDaycareId = actor?.daycare_id || v.daycareId || v.daycare_id || null;
+  const rawAppId = v.applicationId || v.application_id || null;
+  const rawIntentId = (v.paymentIntentId || v.payment_intent_id || '').trim() || null;
+  const paymentReference = (v.paymentReference || v.payment_reference || '').trim() || null;
+  const sourcePage = (v.sourcePage || v.source_page || '').trim() || null;
+
+  if (senderName.length < 2) {
+    throw Object.assign(new Error('Your name is required (at least 2 characters).'), { statusCode: 422, status: 422 });
+  }
+  if (!senderEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail)) {
+    throw Object.assign(new Error('A valid contact email address is required.'), { statusCode: 422, status: 422 });
+  }
+
+  let verifiedDaycareId = null;
+  if (rawDaycareId) {
+    const dcRes = await db.query('SELECT id, name FROM daycares WHERE id = $1', [rawDaycareId]);
+    if (dcRes.rows[0]) {
+      verifiedDaycareId = dcRes.rows[0].id;
+      if (!daycareName) daycareName = dcRes.rows[0].name;
+    }
+  }
+
+  let verifiedAppId = null;
+  if (rawAppId) {
+    const appRes = await db.query('SELECT id, daycare_name FROM daycare_applications WHERE id = $1', [rawAppId]);
+    if (appRes.rows[0]) {
+      verifiedAppId = appRes.rows[0].id;
+      if (!daycareName) daycareName = appRes.rows[0].daycare_name;
+    }
+  }
+
+  let verifiedIntentId = null;
+  if (rawIntentId) {
+    const intentRes = await db.query(
+      'SELECT id, daycare_id, application_id, payment_reference FROM subscription_payment_intents WHERE id = $1',
+      [rawIntentId]
+    );
+    if (intentRes.rows[0]) {
+      verifiedIntentId = intentRes.rows[0].id;
+      if (!verifiedDaycareId && intentRes.rows[0].daycare_id) {
+        verifiedDaycareId = intentRes.rows[0].daycare_id;
+      }
+      if (!verifiedAppId && intentRes.rows[0].application_id) {
+        verifiedAppId = intentRes.rows[0].application_id;
+      }
+    }
+  }
+
+  const safeMeta = {
+    ...(v.metadata || {}),
+    submitted_by_role: actor?.role || 'public',
+    submitted_by_user_id: actor?.id || null,
+  };
+
+  const { rows } = await db.query(
+    `INSERT INTO platform_support_messages (
+      category, status, sender_name, sender_email, sender_phone,
+      daycare_name, daycare_id, application_id, payment_intent_id, payment_reference,
+      subject, message, source_page, metadata
+    ) VALUES ($1, 'open', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    RETURNING id, category, status, sender_name, sender_email, sender_phone, daycare_name,
+              daycare_id, application_id, payment_intent_id, payment_reference, subject, source_page, created_at`,
+    [
+      v.category,
+      senderName,
+      senderEmail,
+      senderPhone,
+      daycareName,
+      verifiedDaycareId,
+      verifiedAppId,
+      verifiedIntentId,
+      paymentReference,
+      v.subject.trim(),
+      v.message.trim(),
+      sourcePage,
+      JSON.stringify(safeMeta),
+    ]
+  );
+
+  const created = rows[0];
+  logger.info(`Platform support inquiry #${created.id} received [${created.category}] from ${created.sender_email}`);
+  return {
+    ...created,
+    reference_code: `SUP-${created.id}`,
+    confirmation: 'Your message has been sent to the Ankelba Platform Administrator.',
+  };
+};
+
+/**
+ * Super Admin: List support/contact messages across the platform.
+ */
+const listSupportMessages = async ({ status = 'all', category = 'all', search = '', daycareId, limit = 50, offset = 0 } = {}) => {
+  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100);
+  const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+
+  const params = [];
+  const whereClauses = [];
+
+  if (status && status !== 'all' && SUPPORT_STATUSES.includes(status)) {
+    params.push(status);
+    whereClauses.push(`m.status = $${params.length}`);
+  }
+  if (category && category !== 'all' && SUPPORT_CATEGORIES.includes(category)) {
+    params.push(category);
+    whereClauses.push(`m.category = $${params.length}`);
+  }
+  if (daycareId) {
+    params.push(Number(daycareId));
+    whereClauses.push(`m.daycare_id = $${params.length}`);
+  }
+  if (search && String(search).trim()) {
+    const cleanSearch = String(search).trim().toLowerCase().replace(/[\\%_]/g, '\\$&');
+    params.push(`%${cleanSearch}%`);
+    whereClauses.push(`(
+      LOWER(m.sender_name) LIKE $${params.length} ESCAPE '\\'
+      OR LOWER(m.sender_email) LIKE $${params.length} ESCAPE '\\'
+      OR LOWER(COALESCE(m.daycare_name, '')) LIKE $${params.length} ESCAPE '\\'
+      OR LOWER(COALESCE(m.payment_reference, '')) LIKE $${params.length} ESCAPE '\\'
+      OR LOWER(m.subject) LIKE $${params.length} ESCAPE '\\'
+      OR LOWER(m.message) LIKE $${params.length} ESCAPE '\\'
+      OR m.id::text LIKE $${params.length} ESCAPE '\\'
+    )`);
+  }
+
+  const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
+  const countParams = [...params];
+  params.push(safeLimit, safeOffset);
+
+  const [listRes, totalRes, countsRes] = await Promise.all([
+    db.query(
+      `SELECT m.*,
+              d.name AS linked_daycare_name,
+              d.slug AS linked_daycare_slug,
+              d.status AS linked_daycare_status,
+              a.daycare_name AS linked_application_name,
+              a.status AS linked_application_status,
+              i.status AS payment_intent_status,
+              i.provider AS payment_intent_provider,
+              i.amount::float8 AS payment_intent_amount,
+              i.currency AS payment_intent_currency,
+              u.name AS reviewed_by_name
+       FROM platform_support_messages m
+       LEFT JOIN daycares d ON d.id = m.daycare_id
+       LEFT JOIN daycare_applications a ON a.id = m.application_id
+       LEFT JOIN subscription_payment_intents i ON i.id = m.payment_intent_id
+       LEFT JOIN users u ON u.id = m.reviewed_by
+       ${whereSql}
+       ORDER BY
+         CASE m.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,
+         m.created_at DESC,
+         m.id DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
+    ),
+    db.query(`SELECT COUNT(*)::int AS total FROM platform_support_messages m ${whereSql}`, countParams),
+    db.query(`
+      SELECT
+        COUNT(*)::int AS all_count,
+        COUNT(*) FILTER (WHERE status = 'open')::int AS open_count,
+        COUNT(*) FILTER (WHERE status = 'in_progress')::int AS in_progress_count,
+        COUNT(*) FILTER (WHERE status = 'resolved')::int AS resolved_count,
+        COUNT(*) FILTER (WHERE status = 'closed')::int AS closed_count
+      FROM platform_support_messages
+    `),
+  ]);
+
+  const counts = countsRes.rows[0] || { all_count: 0, open_count: 0, in_progress_count: 0, resolved_count: 0, closed_count: 0 };
+  return {
+    items: listRes.rows,
+    total: totalRes.rows[0]?.total || 0,
+    limit: safeLimit,
+    offset: safeOffset,
+    counts: {
+      all: counts.all_count,
+      open: counts.open_count,
+      in_progress: counts.in_progress_count,
+      resolved: counts.resolved_count,
+      closed: counts.closed_count,
+    },
+  };
+};
+
+/**
+ * Super Admin: Update support message status and internal resolution notes.
+ */
+const updateSupportMessage = async (id, body, actorId) => {
+  const schema = Joi.object({
+    status: Joi.string().valid(...SUPPORT_STATUSES).required(),
+    admin_notes: Joi.string().trim().max(2000).allow('', null).optional(),
+    version: Joi.number().integer().min(1).optional(),
+  });
+  const checked = schema.validate(body || {}, { allowUnknown: false, stripUnknown: true });
+  if (checked.error) {
+    throw Object.assign(new Error(checked.error.details[0].message), { statusCode: 422, status: 422 });
+  }
+  const v = checked.value;
+  const cleanNotes = typeof v.admin_notes === 'string' ? v.admin_notes.trim() || null : undefined;
+
+  const client = await db.connect();
+  let updated;
+  try {
+    await client.query('BEGIN');
+    const existing = (await client.query('SELECT * FROM platform_support_messages WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    if (!existing) {
+      throw Object.assign(new Error('Support message not found.'), { statusCode: 404, status: 404 });
+    }
+    if (v.version !== undefined && existing.version !== v.version) {
+      throw Object.assign(new Error('This inquiry changed in another view. Refresh and try again.'), { statusCode: 409, status: 409 });
+    }
+
+    const nextNotes = cleanNotes !== undefined ? cleanNotes : existing.admin_notes;
+    const isFinished = v.status === 'resolved' || v.status === 'closed';
+    const res = await client.query(
+      `UPDATE platform_support_messages
+       SET status = $2,
+           admin_notes = $3,
+           reviewed_by = $4,
+           reviewed_at = COALESCE(reviewed_at, NOW()),
+           resolved_at = CASE WHEN $5::boolean THEN COALESCE(resolved_at, NOW()) ELSE NULL END,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, v.status, nextNotes, actorId || null, isFinished]
+    );
+    updated = res.rows[0];
+
+    const numericId = Number(updated.id);
+    const safeTargetId = Number.isSafeInteger(numericId) && numericId <= 2147483647 ? numericId : null;
+    await client.query(
+      `INSERT INTO audit_logs (actor_id, action, target_table, target_id, daycare_id, metadata)
+       VALUES ($1, 'SUPPORT_MESSAGE_UPDATED', 'platform_support_messages', $2, NULL, $3)`,
+      [
+        actorId,
+        safeTargetId,
+        JSON.stringify({
+          support_message_id: String(updated.id),
+          category: updated.category,
+          previous_status: existing.status,
+          status: updated.status,
+          sender_email: updated.sender_email,
+          payment_reference: updated.payment_reference || null,
+        }),
+      ]
+    );
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return updated;
+};
+
 module.exports = {
   registerDaycare,
   getPlatformStats,
@@ -1666,4 +2076,8 @@ module.exports = {
   exportDaycareData,
   cancelDaycareSubscription,
   resumeDaycareSubscription,
+
+  submitSupportMessage,
+  listSupportMessages,
+  updateSupportMessage,
 };

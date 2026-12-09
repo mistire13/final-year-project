@@ -4,6 +4,7 @@ import { Cycle, PackageOffer } from '../portal/subscriptions';
 import { Icon, PasswordInput } from '../portal/ui.web';
 import { useLanguage } from '../context/LanguageContext';
 import SubscriptionPayment, { clearApplicationPayment, PaymentSession } from './SubscriptionPayment.web';
+import ContactAdminModal, { ContactAdminContext } from './ContactAdminModal.web';
 
 export type EnrollmentSelection = { offer: PackageOffer; cycle: Cycle };
 export type EnrollmentStage = 'payment' | 'application' | 'submitted';
@@ -49,7 +50,17 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [submitted, setSubmitted] = useState<{ autoApproved: boolean; email: string } | null>(null);
+  const [submitted, setSubmitted] = useState<{
+    autoApproved: boolean;
+    email: string;
+    daycareName?: string;
+    adminName?: string;
+    adminPhone?: string;
+    paymentIntentId?: string;
+    paymentReference?: string;
+    applicationId?: number | null;
+  } | null>(null);
+  const [contactContext, setContactContext] = useState<ContactAdminContext | null>(null);
   const submitting = useRef(false);
   const errorNotice = useRef<HTMLDivElement>(null);
 
@@ -156,13 +167,23 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
       });
       const registeredEmail = form.adminEmail.trim();
       const autoApproved = Boolean(result?.auto_approved);
+      const snapshot = {
+        autoApproved,
+        email: registeredEmail,
+        daycareName: form.daycareName.trim(),
+        adminName: form.adminName.trim(),
+        adminPhone: form.adminPhone.trim(),
+        paymentIntentId: sessionToSubmit.id,
+        paymentReference: sessionToSubmit.payment_reference,
+        applicationId: result?.application?.id ?? null,
+      };
       clearApplicationPayment();
       try {
         window.sessionStorage.removeItem('ankelba_daycare_name');
         window.sessionStorage.removeItem(draftStorageKey);
       } catch {}
       setForm(initialForm);
-      setSubmitted({ autoApproved, email: registeredEmail });
+      setSubmitted(snapshot);
       if (autoApproved) {
         window.setTimeout(() => {
           window.location.assign(`/admin/login?registered=1&email=${encodeURIComponent(registeredEmail)}`);
@@ -202,11 +223,34 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
               {isAm ? 'ወደ ዴይኬር አስተዳዳሪ መግቢያ ሂድ' : 'Sign in to Daycare Portal'} <Icon name="arrow" size={17} />
             </a>
           ) : (
-            <a className="btn-pill btn-pill-primary" href="/application-status">
-              {co.checkStatusLink.replace(/\.$/, '') || co.trackApplicationBtn} <Icon name="arrow" size={17} />
-            </a>
+            <>
+              <a className="btn-pill btn-pill-primary" href="/application-status">
+                {co.checkStatusLink.replace(/\.$/, '') || co.trackApplicationBtn} <Icon name="arrow" size={17} />
+              </a>
+              <button
+                type="button"
+                className="btn-pill btn-pill-secondary"
+                onClick={() =>
+                  setContactContext({
+                    category: 'manual_verification',
+                    senderName: submitted.adminName,
+                    senderEmail: submitted.email,
+                    senderPhone: submitted.adminPhone,
+                    daycareName: submitted.daycareName,
+                    applicationId: submitted.applicationId,
+                    paymentIntentId: submitted.paymentIntentId,
+                    paymentReference: submitted.paymentReference,
+                    sourcePage: '/pricing/manual-review',
+                  })
+                }
+              >
+                <Icon name="message" size={16} />{' '}
+                {isAm ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}
+              </button>
+            </>
           )}
         </div>
+        <ContactAdminModal open={!!contactContext} context={contactContext || undefined} onClose={() => setContactContext(null)} />
       </section>
     );
   }
@@ -222,7 +266,30 @@ export default function EnrollmentCheckout({ selection, resume, onSession, onSta
             <button type="button" className="btn-pill btn-pill-primary" disabled={busy} onClick={() => void finalizeRegistration(payment)}>
               {busy ? co.submittingBtn : co.submitBtn} <Icon name="arrow" size={17} />
             </button>
+            {error && (
+              <button
+                type="button"
+                className="btn-pill btn-pill-secondary"
+                onClick={() =>
+                  setContactContext({
+                    category: 'failed_payment',
+                    senderName: form.adminName.trim() || undefined,
+                    senderEmail: form.adminEmail.trim() || payment.email || undefined,
+                    senderPhone: form.adminPhone.trim() || undefined,
+                    daycareName: form.daycareName.trim() || undefined,
+                    paymentIntentId: payment.id,
+                    paymentReference: payment.payment_reference,
+                    sourcePage: '/pricing/checkout-error',
+                    metadata: { error },
+                  })
+                }
+              >
+                <Icon name="message" size={16} />{' '}
+                {isAm ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}
+              </button>
+            )}
           </div>
+          <ContactAdminModal open={!!contactContext} context={contactContext || undefined} onClose={() => setContactContext(null)} />
         </section>
       );
     }

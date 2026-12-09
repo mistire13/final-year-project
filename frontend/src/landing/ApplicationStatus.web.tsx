@@ -4,17 +4,20 @@ import { dateLabel } from "../portal/subscriptions";
 import { Button, Icon, Badge, PasswordInput } from "../portal/ui.web";
 import { useLanguage } from "../context/LanguageContext";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
+import ContactAdminModal, { ContactAdminContext } from "./ContactAdminModal.web";
 import "./landing.css";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
 
 export default function ApplicationStatus() {
-  const { dict } = useLanguage();
+  const { dict, locale } = useLanguage();
+  const isAm = locale === "am";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [contactContext, setContactContext] = useState<ContactAdminContext | null>(null);
 
   const check = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -125,6 +128,29 @@ export default function ApplicationStatus() {
               >
                 {busy ? dict.common.loading : dict.landing.navStatus}
               </Button>
+              <div style={{ textAlign: "center", marginTop: "1rem" }}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setContactContext({
+                      category: "registration_help",
+                      senderEmail: email.trim() || undefined,
+                      sourcePage: "/application-status",
+                    })
+                  }
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "#2d7a58",
+                    fontWeight: 700,
+                    fontSize: "0.9rem",
+                    cursor: "pointer",
+                    textDecoration: "underline",
+                  }}
+                >
+                  {isAm ? "ጥያቄ አለዎት? ዋና አስተዳዳሪን ያነጋግሩ" : "Need help with your registration or payment? Contact Platform Admin"}
+                </button>
+              </div>
             </form>
           ) : (
             <div style={{ textAlign: "center", paddingTop: "0.5rem" }}>
@@ -194,6 +220,21 @@ export default function ApplicationStatus() {
                 )}
                 <Button
                   variant="secondary"
+                  onClick={() =>
+                    setContactContext({
+                      category: isPending ? "manual_verification" : isRejected ? "refund_request" : "registration_help",
+                      senderEmail: email.trim() || undefined,
+                      daycareName: result.daycare_name || result.name || undefined,
+                      sourcePage: "/application-status",
+                      metadata: { application_status: result.status },
+                    })
+                  }
+                >
+                  <Icon name="message" size={16} />{" "}
+                  {isAm ? "ዋና አስተዳዳሪን ያነጋግሩ" : "Contact Platform Admin"}
+                </Button>
+                <Button
+                  variant="secondary"
                   onClick={() => setResult(null)}
                 >
                   {dict.landing.statusPage.checkAnother}
@@ -203,6 +244,7 @@ export default function ApplicationStatus() {
           )}
         </div>
       </main>
+      <ContactAdminModal open={!!contactContext} context={contactContext || undefined} onClose={() => setContactContext(null)} />
 
       {/* Footer */}
       <footer style={{ padding: "2rem", borderTop: "1px solid var(--ankelba-border)", textAlign: "center", color: "var(--ankelba-muted)", fontSize: "0.85rem" }}>

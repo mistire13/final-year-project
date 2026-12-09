@@ -7,6 +7,7 @@ import { translateStatus } from '../i18n';
 import VeritasReceiptDetails, { PaymentVerificationInfo } from '../portal/VeritasReceiptDetails.web';
 import LottieVerified from './LottieVerified.web';
 import { canCancelPaymentSession } from './paymentSession';
+import ContactAdminModal, { ContactAdminContext } from './ContactAdminModal.web';
 
 export type PaymentSession = {
   id: string;
@@ -68,6 +69,7 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
   const [showCelebration, setShowCelebration] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelAck, setCancelAck] = useState(false);
+  const [contactContext, setContactContext] = useState<ContactAdminContext | null>(null);
   const requestInFlight = useRef(false);
   const errorNotice = useRef<HTMLParagraphElement>(null);
   const recoverySession = useRef<{ id: string; token: string } | null>(null);
@@ -353,10 +355,22 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
   if (restoreMissing) return <div className="journey">
     <div className="j-panel" role="alert"><h2>{co.sessionUnavailableTitle}</h2>
       <p>{co.sessionUnavailableBody}</p>
-      <button type="button" className="saas-btn saas-btn-primary" disabled={busy} onClick={() => {
-        clearApplicationPayment(); recoverySession.current = null; setSession(null); setRestoreMissing(false); setError(''); onSession?.(null);
-      }}>{co.returnToPricing}</button>
+      <div className="j-actions">
+        <button type="button" className="saas-btn saas-btn-primary" disabled={busy} onClick={() => {
+          clearApplicationPayment(); recoverySession.current = null; setSession(null); setRestoreMissing(false); setError(''); onSession?.(null);
+        }}>{co.returnToPricing}</button>
+        <button type="button" className="saas-btn saas-btn-ghost" onClick={() =>
+          setContactContext({
+            category: 'failed_payment',
+            senderEmail: prefilledEmail || email.trim() || undefined,
+            paymentIntentId: resume?.id || recoverySession.current?.id || session?.id,
+            paymentReference: session?.payment_reference || reference.trim() || undefined,
+            sourcePage: '/pricing/session-missing',
+          })
+        }>{locale === 'am' ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}</button>
+      </div>
     </div>
+    <ContactAdminModal open={!!contactContext} context={contactContext || undefined} onClose={() => setContactContext(null)} />
   </div>;
 
   return (
@@ -586,15 +600,38 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
                             ? `ወደ እጅ ግምገማ ከመላኩ በፊት ${remaining} ሙከራ(ዎች) ቀርተዋል። የደረሰኝ ሊንኩን ወይም ቁጥሩን አረጋግጠው ከታች እንደገና ይሞክሩ።`
                             : `${remaining} automatic attempt${remaining === 1 ? '' : 's'} left before switching to manual Super Admin review. Check your receipt link or reference below and retry.`)}
                     </p>
-                    {exhausted && (
+                    <div className="j-actions">
+                      {exhausted && (
+                        <button
+                          type="button"
+                          className="saas-btn saas-btn-primary"
+                          onClick={() => (onManualReviewReady || onPaid)(session)}
+                        >
+                          {locale === 'am' ? 'ማመልከቻውን ለእጅ ግምገማ ላክ →' : 'Submit for Manual Review →'}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="saas-btn saas-btn-primary"
-                        onClick={() => (onManualReviewReady || onPaid)(session)}
+                        className="saas-btn saas-btn-ghost"
+                        onClick={() =>
+                          setContactContext({
+                            category: exhausted ? 'manual_verification' : 'failed_payment',
+                            senderEmail: session.email || prefilledEmail || undefined,
+                            paymentIntentId: session.id,
+                            paymentReference: session.payment_reference || reference.trim() || undefined,
+                            sourcePage: '/pricing/payment-verification',
+                            metadata: {
+                              failed_attempts: failedAttempts,
+                              max_auto_attempts: maxAutoAttempts,
+                              provider: boundBank,
+                              amount: session.terms?.price,
+                            },
+                          })
+                        }
                       >
-                        {locale === 'am' ? 'ማመልከቻውን ለእጅ ግምገማ ላክ →' : 'Submit for Manual Review →'}
+                        {locale === 'am' ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}
                       </button>
-                    )}
+                    </div>
                   </div>
                 );
               })()}
@@ -642,17 +679,35 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
                 />{' '}
                 {co.restartAck}
               </label>
-              <button
-                type="button"
-                className="saas-btn saas-btn-ghost"
-                disabled={busy || !restartAcknowledged}
-                onClick={() => void restart()}
-              >
-                {co.startNewSession}
-              </button>
+              <div className="j-actions">
+                <button
+                  type="button"
+                  className="saas-btn saas-btn-ghost"
+                  disabled={busy || !restartAcknowledged}
+                  onClick={() => void restart()}
+                >
+                  {co.startNewSession}
+                </button>
+                <button
+                  type="button"
+                  className="saas-btn saas-btn-ghost"
+                  onClick={() =>
+                    setContactContext({
+                      category: 'refund_request',
+                      senderEmail: session.email || prefilledEmail || undefined,
+                      paymentIntentId: session.id,
+                      paymentReference: session.payment_reference || reference.trim() || undefined,
+                      sourcePage: '/pricing/payment-expired',
+                      metadata: { status: session.status, provider: boundBank, amount: session.terms?.price },
+                    })
+                  }
+                >
+                  {locale === 'am' ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}
+                </button>
+              </div>
             </div>
           ) : !supportedBank ? (
-            <div className="j-panel" role="status"><p>{co.previousMethodNotice}</p><button type="button" className="saas-btn saas-btn-ghost" disabled={busy} onClick={() => void refresh(false)}>{co.refreshStatus}</button></div>
+            <div className="j-panel" role="status"><p>{co.previousMethodNotice}</p><div className="j-actions"><button type="button" className="saas-btn saas-btn-ghost" disabled={busy} onClick={() => void refresh(false)}>{co.refreshStatus}</button><button type="button" className="saas-btn saas-btn-ghost" onClick={() => setContactContext({ category: 'failed_payment', senderEmail: session.email || prefilledEmail || undefined, paymentIntentId: session.id, paymentReference: session.payment_reference || undefined, sourcePage: '/pricing/payment-legacy' })}>{locale === 'am' ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}</button></div></div>
           ) : session.status === 'consumed' ? (
             <p>{co.alreadyConsumed}</p>
           ) : (
@@ -743,7 +798,28 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
           )}
         </>
       )}
-      {error && <p ref={errorNotice} tabIndex={-1} role="alert" className="j-error">{error}</p>}
+      {error && (
+        <div ref={errorNotice} tabIndex={-1} role="alert" className="j-error">
+          <p style={{ margin: '0 0 8px' }}>{error}</p>
+          <button
+            type="button"
+            className="saas-btn saas-btn-ghost"
+            onClick={() =>
+              setContactContext({
+                category: 'failed_payment',
+                senderEmail: session?.email || prefilledEmail || email.trim() || undefined,
+                paymentIntentId: session?.id,
+                paymentReference: session?.payment_reference || reference.trim() || undefined,
+                sourcePage: '/pricing/payment-error',
+                metadata: { error },
+              })
+            }
+          >
+            {locale === 'am' ? 'ዋና አስተዳዳሪን ያነጋግሩ' : 'Contact Platform Admin'}
+          </button>
+        </div>
+      )}
+      <ContactAdminModal open={!!contactContext} context={contactContext || undefined} onClose={() => setContactContext(null)} />
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { OperatorSubscriptions } from "./SubscriptionViews.web";
 import { AccountSecurity } from "./AccountSecurity.web";
 import { SuperAdminRevenue, PlatformRevenueData } from "./SuperAdminRevenue.web";
+import DaycareProfilePage, { DaycareProfileRecord } from "./DaycareProfilePage.web";
+import SuperAdminMessages from "./SuperAdminMessages.web";
 import VeritasReceiptDetails from "./VeritasReceiptDetails.web";
 import { hydrateLocaleIfUnset, useLanguage } from "../context/LanguageContext";
 import { formatCurrencyETB } from "../i18n";
@@ -17,46 +19,7 @@ import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
 
-interface DaycareItem {
-  id: number;
-  name: string;
-  business_name?: string | null;
-  tin_number?: string | null;
-  slug: string;
-  contact_email: string;
-  contact_phone: string;
-  address: string;
-  license_number: string;
-  license_document_url?: string | null;
-  planned_capacity?: number | null;
-  operating_hours?: string | null;
-  center_description?: string | null;
-  failed_payment_attempts?: number;
-  status: "pending" | "active" | "suspended" | "rejected";
-  subscription_plan: "trial" | "standard" | "premium";
-  subscription_terms?: any;
-  payment_status?: string | null;
-  payment_reference?: string | null;
-  payment_provider?: string | null;
-  payment_verification?: any;
-  payment_amount?: number | null;
-  payment_currency?: string | null;
-  payment_recipient?: string | null;
-  subscription_status?: string;
-  billing_cycle?: string;
-  subscription_ends_at?: string | null;
-  requested_plan?: "trial" | "standard" | "premium" | null;
-  trial_ends_at: string | null;
-  max_children: number;
-  created_at: string;
-  updated_at?: string;
-  version: number;
-  admin_name: string;
-  admin_email: string;
-  children_count: number;
-  active_children_count: number;
-  staff_count: number;
-}
+type DaycareItem = DaycareProfileRecord;
 
 interface PlatformStats {
   total_daycares: number;
@@ -74,6 +37,8 @@ interface PlatformStats {
   confirmed_revenue_etb?: number;
   this_month_revenue_etb?: number;
   active_mrr_etb?: number;
+  open_support_messages?: number;
+  unassigned_support_messages?: number;
 }
 
 interface PlatformUser {
@@ -129,6 +94,7 @@ type SuperAdminPage =
   | "daycares"
   | "applications"
   | "subscriptions"
+  | "messages"
   | "users"
   | "audit"
   | "health";
@@ -148,6 +114,7 @@ export default function SuperAdmin() {
   // Navigation & UI state
   const [activePage, setActivePage] = useState<SuperAdminPage>("overview");
   const [subscriptionId,setSubscriptionId]=useState<number>();
+  const [messageDaycareFilter, setMessageDaycareFilter] = useState<{ id: number; name: string } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
@@ -246,6 +213,20 @@ export default function SuperAdmin() {
     setRejectModal({ open: false, daycare: null, reason: "" });
     setInspectModal({ open: false, daycare: null });
     setDeleteTarget(null);
+  };
+
+  const openApproveFor = (d: DaycareItem) => {
+    setInspectModal({ open: false, daycare: null });
+    setApproveVerifiedRef(d.payment_reference || "");
+    setApproveEvidenceRef("");
+    setApproveReason("");
+    setApprovePaymentConfirmed(false);
+    setApproveModal({
+      open: true,
+      daycare: d,
+      plan: "standard",
+      trialDays: 30,
+    });
   };
 
   const navigateTo = (path: string) => {
@@ -905,6 +886,7 @@ export default function SuperAdmin() {
               style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
               onClick={(e) => {
                 e.preventDefault();
+                clearSubViews();
                 setActivePage("subscriptions");
                 setMobileMenuOpen(false);
               }}
@@ -925,6 +907,37 @@ export default function SuperAdmin() {
                   }}
                 >
                   {stats?.pending_payment_reviews}
+                </span>
+              )}
+            </a>
+
+            <a
+              href="#messages"
+              className={"p-nav-link " + (activePage === "messages" ? "active" : "")}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
+              onClick={(e) => {
+                e.preventDefault();
+                clearSubViews();
+                setActivePage("messages");
+                setMobileMenuOpen(false);
+              }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Icon name="message" size={18} />
+                {isAm ? "የድጋፍ መልዕክቶች" : "Support & Inbox"}
+              </span>
+              {(stats?.open_support_messages ?? 0) > 0 && (
+                <span
+                  style={{
+                    background: "#dc2626",
+                    color: "#fff",
+                    fontSize: 13,
+                    fontWeight: 800,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                  }}
+                >
+                  {stats?.open_support_messages}
                 </span>
               )}
             </a>
@@ -1057,6 +1070,7 @@ export default function SuperAdmin() {
               {activePage === "daycares" && dict.superAdmin.daycareDirectory}
               {activePage === "applications" && dict.superAdmin.applicationsQueue}
               {activePage === "subscriptions" && dict.superAdmin.billingTab}
+              {activePage === "messages" && (isAm ? "የድጋፍ መልዕክቶች" : "Support & Inbox")}
               {activePage === "users" && dict.superAdmin.usersTab}
               {activePage === "audit" && dict.superAdmin.auditTab}
               {activePage === "health" && dict.superAdmin.settingsTab}
@@ -1223,52 +1237,38 @@ export default function SuperAdmin() {
             </section>
           </div>
         ) : inspectModal.open && inspectModal.daycare ? (
-          <div className="pf-page pf-form-shell">
-            <div className="pf-topbar">
-              <Button variant="secondary" onClick={clearSubViews}>← {isAm ? "ተመለስ" : "Back"}</Button>
-            </div>
-            <section className="pf-header-card">
-              <div className="pf-header-main">
-                <span className="pf-role-eyebrow">{isAm ? "የዴይኬር መዝገብ" : "Daycare Tenant Profile"}</span>
-                <div className="pf-header-title-row">
-                  <h2>{inspectModal.daycare.name}</h2>
-                  <Badge value={inspectModal.daycare.status} />
-                </div>
-                <p className="pf-header-subtitle">Slug: <code>{inspectModal.daycare.slug}</code> · Tenant ID: #{inspectModal.daycare.id}</p>
-              </div>
-            </section>
-            <section className="pf-section">
-              <div className="pf-form-grid cols-2">
-                <div className="pf-field"><span className="pf-field-label">{isAm ? "ዋና አስተዳዳሪ" : "Primary Administrator"}</span><div className="pf-field-value">{inspectModal.daycare.admin_name} · {inspectModal.daycare.admin_email}</div></div>
-                <div className="pf-field">
-                  <span className="pf-field-label">{isAm ? "የንግድ ስም፣ TIN እና አድራሻ" : "Business Name, TIN & Address"}</span>
-                  <div className="pf-field-value">
-                    {inspectModal.daycare.business_name ? `${inspectModal.daycare.business_name} · ` : ""}
-                    TIN: {inspectModal.daycare.tin_number || inspectModal.daycare.license_number || "—"} · {inspectModal.daycare.address || "—"}
-                  </div>
-                  {inspectModal.daycare.license_document_url && (
-                    <div style={{ marginTop: 6 }}>
-                      <Button variant="secondary small" icon="download" onClick={() => openDataUrlSafe(inspectModal.daycare!.license_document_url!, `${String(inspectModal.daycare!.name || "daycare").replace(/\s+/g, "_")}_license`)}>
-                        {isAm ? "የንግድ ፈቃድ ሰነድ ክፈት" : "View Business License"}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-                <div className="pf-field"><span className="pf-field-label">{isAm ? "የአባልነት እቅድ" : "Subscription Plan"}</span><div className="pf-field-value">{(inspectModal.daycare.subscription_terms?.name || ((inspectModal.daycare.subscription_terms?.code || inspectModal.daycare.subscription_plan || inspectModal.daycare.requested_plan) === "premium" ? "Plus" : "Standard"))}{inspectModal.daycare.subscription_status ? ` (${inspectModal.daycare.subscription_status})` : ""}</div></div>
-                <div className="pf-field"><span className="pf-field-label">{isAm ? "የልጆች ምዝገባ እና ሰራተኞች" : "Student Enrollment & Staff"}</span><div className="pf-field-value">{inspectModal.daycare.active_children_count || 0}{inspectModal.daycare.max_children ? ` / ${inspectModal.daycare.max_children}` : ""} {isAm ? "ንቁ ልጆች" : "Active Children"} · {inspectModal.daycare.staff_count || 0} {isAm ? "ሰራተኞች" : "staff"}{inspectModal.daycare.planned_capacity ? ` · ${isAm ? "የታቀደ አቅም፦" : "Planned capacity:"} ${inspectModal.daycare.planned_capacity}` : ""}</div></div>
-                {(inspectModal.daycare.operating_hours || inspectModal.daycare.center_description) && (
-                  <div className="pf-field" style={{ gridColumn: "1 / -1" }}>
-                    <span className="pf-field-label">{isAm ? "የስራ ሰዓት እና መግለጫ" : "Operating Hours & Overview"}</span>
-                    <div className="pf-field-value">
-                      {inspectModal.daycare.operating_hours && <div><strong>{isAm ? "ሰዓት፦" : "Hours:"}</strong> {inspectModal.daycare.operating_hours}</div>}
-                      {inspectModal.daycare.center_description && <div style={{ marginTop: 4 }}>{inspectModal.daycare.center_description}</div>}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="pf-form-actions"><Button variant="primary" onClick={clearSubViews}>{dict.common.close}</Button></div>
-            </section>
-          </div>
+          <DaycareProfilePage
+            daycare={inspectModal.daycare}
+            busy={actionBusyId === inspectModal.daycare.id}
+            onBack={clearSubViews}
+            onApprove={(d) => openApproveFor(d)}
+            onReject={(d) => {
+              setInspectModal({ open: false, daycare: null });
+              setRejectModal({ open: true, daycare: d, reason: "" });
+            }}
+            onToggleSuspend={(d) => void handleToggleSuspend(d)}
+            onDelete={(d) => {
+              setInspectModal({ open: false, daycare: null });
+              setDeleteTarget(d);
+              setDeleteName("");
+              setDeleteReason("");
+              setDeleteError("");
+            }}
+            onManageSubscription={(id) => {
+              clearSubViews();
+              setSubscriptionId(id);
+              setActivePage("subscriptions");
+            }}
+            onOpenSupportMessages={(d) => {
+              clearSubViews();
+              if (!d.is_application && d.status !== "pending") {
+                setMessageDaycareFilter({ id: d.id, name: d.name });
+              } else {
+                setMessageDaycareFilter(null);
+              }
+              setActivePage("messages");
+            }}
+          />
         ) : (
         <PageTransition page={activePage} className="">
           {activePage === "revenue" && (
@@ -1283,6 +1283,52 @@ export default function SuperAdmin() {
             />
           )}
           {activePage === "subscriptions" && <OperatorSubscriptions daycares={daycares} initialId={subscriptionId} onChanged={loadAllPlatformData} />}
+          {activePage === "messages" && (
+            <SuperAdminMessages
+              initialDaycareFilter={messageDaycareFilter}
+              onClearDaycareFilter={() => setMessageDaycareFilter(null)}
+              onInspectDaycareById={(daycareId) => {
+                const match = daycares.find((x) => !x.is_application && x.id === daycareId);
+                if (match) {
+                  setInspectModal({ open: true, daycare: match });
+                } else {
+                  setInspectModal({
+                    open: true,
+                    daycare: {
+                      id: daycareId,
+                      name: `Daycare #${daycareId}`,
+                      slug: String(daycareId),
+                      contact_email: "",
+                      contact_phone: "",
+                      address: "",
+                      license_number: "",
+                      status: "active",
+                      subscription_plan: "standard",
+                      trial_ends_at: null,
+                      max_children: 50,
+                      created_at: new Date().toISOString(),
+                      version: 1,
+                      admin_name: "",
+                      admin_email: "",
+                      children_count: 0,
+                      active_children_count: 0,
+                      staff_count: 0,
+                    },
+                  });
+                }
+              }}
+              onInspectApplicationById={(applicationId) => {
+                const match = daycares.find((x) => (x.is_application || x.status === "pending") && (x.application_id === applicationId || x.id === applicationId));
+                if (match) {
+                  setInspectModal({ open: true, daycare: match });
+                } else {
+                  setActivePage("applications");
+                }
+              }}
+              onOpenSubscriptions={() => setActivePage("subscriptions")}
+              onChanged={() => { void loadAllPlatformData(); }}
+            />
+          )}
           
           {/* ========================================================================= */}
           {/* PAGE 1: EXECUTIVE OVERVIEW */}
@@ -1360,6 +1406,45 @@ export default function SuperAdmin() {
                   </div>
                   <Button variant="secondary" onClick={() => setActivePage("subscriptions")}>
                     {isAm ? "ክፍያዎችን ገምግም →" : "Review Payments →"}
+                  </Button>
+                </div>
+              )}
+
+              {/* Alert Banner if Open Support Inquiries Exist */}
+              {(stats?.open_support_messages ?? 0) > 0 && (
+                <div
+                  style={{
+                    background: "linear-gradient(90deg, #fef2f2 0%, #fff8f8 100%)",
+                    border: "1.5px solid #ef4444",
+                    borderRadius: 16,
+                    padding: "16px 24px",
+                    marginBottom: 20,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 16,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                    <span style={{ color: "#dc2626", display: "flex", alignItems: "center" }}>
+                      <Icon name="message" size={24} />
+                    </span>
+                    <div>
+                      <strong style={{ fontSize: 16, color: "#991b1b", display: "block" }}>
+                        {isAm
+                          ? `${stats?.open_support_messages} ክፍት የድጋፍ እና የመገናኛ ጥያቄ${(stats?.open_support_messages ?? 0) > 1 ? "ዎች" : ""} ምላሽ ይጠብቃሉ`
+                          : `${stats?.open_support_messages} Open Support & Contact Inquir${(stats?.open_support_messages ?? 0) > 1 ? "ies" : "y"}`}
+                      </strong>
+                      <span style={{ fontSize: 14, color: "#7f1d1d" }}>
+                        {isAm
+                          ? "ስለ ያልተሳኩ ክፍያዎች፣ ወደ እጅ ግምገማ የተላኩ ምዝገባዎች ወይም ተመላሽ የተላኩ መልዕክቶችን ይመልከቱ።"
+                          : "Messages submitted regarding failed transactions, manual verification reviews, refunds, or onboarding."}
+                      </span>
+                    </div>
+                  </div>
+                  <Button variant="danger" onClick={() => setActivePage("messages")}>
+                    {isAm ? "መልዕክቶችን ክፈት →" : "Open Support Inbox →"}
                   </Button>
                 </div>
               )}
@@ -1759,7 +1844,27 @@ export default function SuperAdmin() {
                         return (
                           <tr key={d.id}>
                             <td style={{ verticalAlign: "top", padding: "14px 16px" }}>
-                              <strong style={{ display: "block", color: "#10263b", fontSize: 14 }}>{d.name}</strong>
+                              <button
+                                type="button"
+                                onClick={() => setInspectModal({ open: true, daycare: d })}
+                                style={{
+                                  background: "none",
+                                  border: "none",
+                                  padding: 0,
+                                  textAlign: "left",
+                                  cursor: "pointer",
+                                  fontWeight: 700,
+                                  color: "#10263b",
+                                  fontSize: 14.5,
+                                  textDecoration: "underline",
+                                  textUnderlineOffset: 3,
+                                }}
+                              >
+                                {d.name}
+                              </button>
+                              {d.business_name && d.business_name !== d.name && (
+                                <div style={{ fontSize: 12.5, color: "#475569", marginTop: 2 }}>{d.business_name}</div>
+                              )}
                               <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 3 }}>
                                 slug: <code style={{ background: "#f2f0e9", padding: "2px 6px", borderRadius: 4 }}>{d.slug}</code>
                               </div>
@@ -1768,6 +1873,7 @@ export default function SuperAdmin() {
                             <td style={{ verticalAlign: "top", padding: "14px 16px" }}>
                               <div style={{ fontWeight: 600, color: "#10263b", fontSize: 14 }}>{d.admin_name || dict.portal.pages.unassigned}</div>
                               <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{d.admin_email}</div>
+                              {d.admin_phone && <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 2 }}>{d.admin_phone}</div>}
                             </td>
                             <td style={{ verticalAlign: "top", padding: "14px 16px" }}>
                               <div style={{ fontWeight: 600, color: "#10263b", fontSize: 13.5 }}>{d.license_number || dict.portal.pages.pendingVerification}</div>
@@ -1821,14 +1927,7 @@ export default function SuperAdmin() {
                                 {isPending && (
                                   <Button
                                     variant="primary small"
-                                    onClick={() =>
-                                      setApproveModal({
-                                        open: true,
-                                        daycare: d,
-                                        plan: "standard",
-                                        trialDays: 30,
-                                      })
-                                    }
+                                    onClick={() => openApproveFor(d)}
                                   >
                                     {dict.portal.pages.reviewBtn}
                                   </Button>
@@ -1971,6 +2070,14 @@ export default function SuperAdmin() {
                         }}
                       >
                         <Button
+                          variant="secondary"
+                          onClick={() => setInspectModal({ open: true, daycare: d })}
+                          disabled={actionBusyId === d.id}
+                        >
+                          {isAm ? "ሙሉ መገለጫ እይ" : "View Full Profile"}
+                        </Button>
+
+                        <Button
                           variant="danger"
                           onClick={() => setRejectModal({ open: true, daycare: d, reason: "" })}
                           disabled={actionBusyId === d.id}
@@ -1981,18 +2088,7 @@ export default function SuperAdmin() {
                         <Button
                           variant="success"
                           icon="check"
-                          onClick={() => {
-                            setApproveVerifiedRef(d.payment_reference || "");
-                            setApproveEvidenceRef("");
-                            setApproveReason("");
-                            setApprovePaymentConfirmed(false);
-                            setApproveModal({
-                              open: true,
-                              daycare: d,
-                              plan: "standard",
-                              trialDays: 30,
-                            });
-                          }}
+                          onClick={() => openApproveFor(d)}
                           disabled={actionBusyId === d.id}
                         >
                           {d.payment_status === "verification_pending"

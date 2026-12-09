@@ -4,6 +4,7 @@ import { isPortalPreviewPath } from "./previewPolicy";
 import LandingPage from "../landing/LandingPage.web";
 import PricingJourney from "../landing/PricingJourney.web";
 import ApplicationStatus from "../landing/ApplicationStatus.web";
+import ContactAdminPage from "../landing/ContactAdminPage.web";
 import SuperAdmin from "../super-admin/SuperAdmin.web";
 import DaycareAdmin from "../admin/DaycareAdmin.web";
 import CaregiverTerminal from "../caregiver/CaregiverTerminal.web";
@@ -47,6 +48,7 @@ function GateContent({ children }: { children: ReactNode }) {
   }
   if (normalizedPath === '/reset-password' || normalizedPath === '/verify-email') return <EmailAccess key={normalizedPath} purpose={normalizedPath === '/reset-password' ? 'reset' : 'verify'} />;
   if (normalizedPath === '/application-status') return <ApplicationStatus />;
+  if (normalizedPath === '/contact') return <ContactAdminPage />;
   if (/^\/pricing\/?$/.test(path) || new URLSearchParams(window.location.search).has('subscription_resume')) return <PricingJourney />;
   const recoveryRoutes:Record<string,RecoveryKind>={'/404':'not-found','/not-found':'not-found','/403':'forbidden','/forbidden':'forbidden','/session-expired':'session-expired','/subscription-ended':'subscription-ended','/payment-unavailable':'payment-unavailable'};
   if(recoveryRoutes[normalizedPath])return <SurfaceRecovery kind={recoveryRoutes[normalizedPath]}/>;
