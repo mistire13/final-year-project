@@ -29,6 +29,7 @@ import { apiClient } from "../../api/client";
 import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { getMyOrders, OrderRecord } from "../../api/parentApi";
 import { formatMoney } from "../store/catalog";
+import { ProductThumbnail } from "../store/ProductThumbnail";
 import {paymentProvenanceLabel} from '../../types/daycarePayments';
 
 export function OrdersScreen({ navigation }: any) {
@@ -114,19 +115,16 @@ export function OrdersScreen({ navigation }: any) {
             style={{ marginBottom: 14, padding: 18, cursor: "pointer" }}
           >
             <View style={[s.row, { alignItems: "flex-start" }]}>
-              <View
+              <ProductThumbnail
+                uri={o.items?.[0]?.product_image_url}
+                iconSize={22}
                 style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
-                  backgroundColor: "#F2F4F7",
-                  alignItems: "center",
-                  justifyContent: "center",
+                  width: 48,
+                  height: 48,
+                  borderRadius: 12,
                   marginRight: 12,
                 }}
-              >
-                <Package size={22} color="#10263D" />
-              </View>
+              />
               <View style={{ flex: 1 }}>
                 <View style={[s.between, { flexWrap: "wrap", gap: 4 }]}>
                   <Text size={16} weight="semibold">
@@ -246,10 +244,17 @@ export function OrdersScreen({ navigation }: any) {
               {locale === "am" ? "የታዘዙ እቃዎች፦" : "Itemized Items:"}
             </Text>
             {(selectedOrder.items || []).map((item, idx) => (
-              <View key={idx} style={[s.between, { paddingVertical: 4 }]}>
-                <Text size={13} color="#454D57">
-                  {item.product_name} × {item.quantity}
-                </Text>
+              <View key={idx} style={[s.between, { paddingVertical: 6, gap: 10 }]}>
+                <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                  <ProductThumbnail
+                    uri={item.product_image_url}
+                    iconSize={16}
+                    style={{ width: 32, height: 32, borderRadius: 8, marginRight: 10 }}
+                  />
+                  <Text size={13} color="#454D57" style={{ flex: 1 }}>
+                    {item.product_name} × {item.quantity}
+                  </Text>
+                </View>
                 <Text size={13} weight="medium" color="#10263D">
                   {formatMoney(Number(item.unit_price) * item.quantity)}
                 </Text>

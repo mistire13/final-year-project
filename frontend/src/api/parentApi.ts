@@ -299,6 +299,7 @@ export interface OrderItemRecord {
   id: number;
   product_id: number;
   product_name: string;
+  product_image_url?: string | null;
   quantity: number;
   unit_price: number;
 }
@@ -439,6 +440,17 @@ export interface ParentBill {
 
 export const getMyBills = async (): Promise<ParentBill[]> => {
   const res = await apiClient.get<ParentBill[]>('/finances/parent/my-bills');
+  return res.data;
+};
+
+export const switchDaycareWorkspace = async (
+  daycareId: number,
+  password?: string,
+): Promise<import('../types').AuthResponse> => {
+  const res = await apiClient.post<import('../types').AuthResponse>('/auth/switch-daycare', {
+    daycare_id: daycareId,
+    ...(password ? { password } : {}),
+  });
   return res.data;
 };
 

@@ -176,7 +176,20 @@ export default function Portal() {
   );
   const [checking, setChecking] = useState(!preview);
   const [loginError, setLoginError] = useState("");
-  const [loginNotice, setLoginNotice] = useState("");
+  const [defaultEmail] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get("email") || ""; } catch { return ""; }
+  });
+  const [loginNotice, setLoginNotice] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("registered") === "1") {
+        return isAm
+          ? "የዴይኬር ምዝገባዎ በራስ-ሰር ተረጋግጦ ነቅቷል! የስራ ቦታዎን ለማዘጋጀት ከታች ይግቡ።"
+          : "Your daycare workspace is verified and active! Sign in below to complete setup.";
+      }
+    } catch {}
+    return "";
+  });
   const [loginBusy, setLoginBusy] = useState(false);
   const [location, setLocation] = useState(() => ({
     page: path.split("/").filter(Boolean).at(-1) || "dashboard",
@@ -196,6 +209,8 @@ export default function Portal() {
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [subscription, setSubscription] = useState<any>(null);
+  const [broadcast, setBroadcast] = useState<{ message?: string; level?: string; active?: boolean } | null>(null);
+  const [broadcastDismissed, setBroadcastDismissed] = useState("");
   const loadingRequest = useRef(0);
   const staff = actor?.role === "caregiver";
   useEffect(() => {
@@ -204,6 +219,12 @@ export default function Portal() {
     portalApi.subscription().then(value => { if (live) setSubscription(value); }).catch(() => { if (live) setSubscription(null); });
     return () => { live = false; };
   }, [actor?.id, actor?.role, preview, page]);
+  useEffect(() => {
+    let live = true;
+    if (!actor || preview) { setBroadcast(null); return; }
+    portalApi.getBroadcast().then(value => { if (live) setBroadcast(value); }).catch(() => { if (live) setBroadcast(null); });
+    return () => { live = false; };
+  }, [actor?.id, preview, page]);
   const base = `/${staff ? "staff" : "admin"}${preview ? "/preview" : ""}`;
   const portalFeatures = data.daycare?.features || {};
   const adminNav = adminNavigationForFeatures(nav, portalFeatures, preview, data.daycare?.has_shop_orders===true);
@@ -559,7 +580,6 @@ export default function Portal() {
           phone: values.phone?.trim() || null,
           photo_url: values.photo_url || null,
           title: values.title?.trim() || null,
-          shift: values.shift?.trim() || null,
           qualifications: values.qualifications?.trim() || null,
           emergency_contact: values.emergency_contact?.trim() || null,
         };
@@ -577,7 +597,6 @@ export default function Portal() {
             phone: body.phone,
             photo_url: body.photo_url,
             title: body.title,
-            shift: body.shift,
             qualifications: body.qualifications,
             emergency_contact: body.emergency_contact,
             role: "caregiver",
@@ -1345,6 +1364,7 @@ export default function Portal() {
                 <input
                   name="email"
                   type="email"
+                  defaultValue={defaultEmail}
                   autoComplete="username"
                   placeholder={dict.auth.emailPlaceholder}
                   required
@@ -1472,7 +1492,7 @@ export default function Portal() {
           hasShopOrders={visibleData.daycare?.has_shop_orders === true}
         />
     ) : selected === "subscription" ? (
-      <DaycareSubscription />
+      <DaycareSubscription onUpdated={() => void refresh(true)} />
     ) : ["caregivers", "users"].includes(selected) ? (
       <Caregivers {...ctx} />
     ) : selected === "children" ? (
@@ -1799,6 +1819,31 @@ export default function Portal() {
               )}
             </div>
           </div>
+          {broadcast?.active && broadcast.message && broadcastDismissed !== broadcast.message && (
+            <div
+              role="status"
+              style={{
+                background: broadcast.level === "alert" ? "#fef2f2" : broadcast.level === "warning" ? "#fffbeb" : "#eff6ff",
+                border: `1.5px solid ${broadcast.level === "alert" ? "#f87171" : broadcast.level === "warning" ? "#f59e0b" : "#93c5fd"}`,
+                borderRadius: 12,
+                padding: "12px 16px",
+                marginBottom: 16,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                color: broadcast.level === "alert" ? "#991b1b" : broadcast.level === "warning" ? "#92400e" : "#1e3a8a",
+              }}
+            >
+              <div>
+                <strong style={{ display: "block", fontSize: 13 }}>{isAm ? "የመድረክ ማስታወቂያ" : "Platform Announcement"}</strong>
+                <span style={{ fontSize: 14 }}>{broadcast.message}</span>
+              </div>
+              <Button variant="ghost small" onClick={() => setBroadcastDismissed(broadcast.message || "")}>
+                {dict.common.close}
+              </Button>
+            </div>
+          )}
           {!staff && selected !== 'subscription' && subscription && <SubscriptionNotice value={subscription} onOpen={() => go('subscription')} />}
           {loadError ? (
             <Card>

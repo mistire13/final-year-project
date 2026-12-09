@@ -9,13 +9,14 @@ import React, {
 } from "react";
 import { AppState, Platform } from "react-native";
 import { apiClient, tokenStorage, onSessionExpired } from "../api/client";
-import { User, AuthResponse, UserProfileMe } from "../types";
+import { User, AuthResponse, UserProfileMe, WorkspaceSummary } from "../types";
 import { requestNotificationPermissionsOnLaunch, setupNotifications, unregisterNotifications } from '../notifications/notificationService';
 import { DICTIONARIES, getActiveLocale, translateApiError } from "../i18n";
 import { hydrateLocaleIfUnset } from "./LanguageContext";
 
 interface AuthContextType {
   user: UserProfileMe | null;
+  workspaces: WorkspaceSummary[];
   token: string | null;
   isLoading: boolean;
   authNotice: string;
@@ -24,6 +25,10 @@ interface AuthContextType {
     email: string,
     password: string,
   ) => Promise<{ success: boolean; error?: string; role?: string; profileComplete?: boolean }>;
+  switchDaycare: (
+    daycareId: number,
+    password?: string,
+  ) => Promise<{ success: boolean; error?: string; passwordRequired?: boolean }>;
   logout: (notice?: string) => Promise<void>;
   refreshUser: () => Promise<void>;
   enablePreview: () => void;
@@ -267,15 +272,64 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
     }
   };
 
+  const switchDaycare = async (daycareId: number, password?: string) => {
+    const requestGeneration = ++generation.current;
+    setAuthNotice("");
+    try {
+      const response = await apiClient.post<AuthResponse>("/auth/switch-daycare", {
+        daycare_id: daycareId,
+        ...(password ? { password } : {}),
+      });
+      const { token: receivedToken, user: receivedUser } = response.data;
+      if (requestGeneration !== generation.current) {
+        return { success: false, error: "Workspace switch was cancelled." };
+      }
+      await Promise.all([
+        tokenStorage.setToken(receivedToken),
+        tokenStorage.setUser(receivedUser as UserProfileMe),
+      ]);
+      if (requestGeneration !== generation.current) {
+        return { success: false, error: "Workspace switch was cancelled." };
+      }
+      void hydrateLocaleIfUnset(receivedUser.preferred_language);
+      setToken(receivedToken);
+      setUser(receivedUser as UserProfileMe);
+      return { success: true };
+    } catch (err: any) {
+      if (requestGeneration !== generation.current) {
+        return { success: false, error: "Workspace switch was cancelled." };
+      }
+      const code = err?.response?.data?.code;
+      const passwordRequired = err?.response?.status === 409 && code === "PASSWORD_CONFIRMATION_REQUIRED";
+      return {
+        success: false,
+        passwordRequired,
+        error: extractErrorMessage(err),
+      };
+    }
+  };
+
   const enablePreview = () => {
     if (!__DEV__) return;
     generation.current++;
     setUser(DEFAULT_PREVIEW_USER);
   };
 
+  const workspaces: WorkspaceSummary[] = Array.isArray(user?.workspaces)
+    ? user.workspaces
+    : user?.daycare_id && user?.daycare_name
+      ? [{
+          user_id: user.id,
+          daycare_id: user.daycare_id,
+          daycare_name: user.daycare_name,
+          daycare_logo_url: user.daycare_logo_url || null,
+          current: true,
+        }]
+      : [];
+
   return (
     <AuthContext.Provider
-      value={{ user, token, isLoading, authNotice, clearAuthNotice, login, logout, refreshUser, enablePreview }}
+      value={{ user, workspaces, token, isLoading, authNotice, clearAuthNotice, login, switchDaycare, logout, refreshUser, enablePreview }}
     >
       <React.Fragment key={user ? `${user.id}:${user.daycare_id}:${user.role}` : "signed-out"}>
         <PackageFeaturesProvider enabled={!!token&&!!user?.daycare_id} actorKey={user?`${user.id}:${user.daycare_id}:${user.role}`:"signed-out"}>{children}</PackageFeaturesProvider>

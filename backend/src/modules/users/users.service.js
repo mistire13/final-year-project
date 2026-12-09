@@ -260,8 +260,10 @@ const getMyProfile = async (user) => {
 const updateMyProfile = async (user, { name, email, phone }) => {
   if (email) {
     const existing = await db.query(
-      `SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id != $2`,
-      [email.trim(), user.id]
+      `SELECT id FROM users
+       WHERE LOWER(btrim(email)) = LOWER(btrim($1)) AND id != $2
+         AND ($3::boolean OR daycare_id = $4 OR role_id <> 3)`,
+      [email.trim(), user.id, user.role !== 'parent', user.daycare_id || null]
     );
     if (existing.rows.length > 0) {
       const e = new Error('Email is already in use by another account');

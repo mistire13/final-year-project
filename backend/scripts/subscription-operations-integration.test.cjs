@@ -64,12 +64,40 @@ test('reminder queue and platform statistics use persisted subscription state', 
     const oldDb=require.cache[dbFile],oldService=require.cache[serviceFile];
     require.cache[dbFile]={id:dbFile,filename:dbFile,loaded:true,exports:pool};delete require.cache[serviceFile];
     try {
-      const stats=await require(serviceFile).getPlatformStats();
+      const saasService=require(serviceFile);
+      const stats=await saasService.getPlatformStats();
       const expected=(await pool.query(`SELECT COUNT(*) FILTER (WHERE status='active' AND subscription_plan='standard')::int AS standard,
         COUNT(*) FILTER (WHERE status='active' AND subscription_plan='premium')::int AS premium,
         COUNT(*) FILTER (WHERE status='active' AND subscription_status='trialing' AND trial_ends_at>NOW())::int AS trial FROM daycares`)).rows[0];
       assert.deepEqual(stats.plans,expected);
       assert.equal(stats.active_trials,expected.trial);
+
+      // Verify platform revenue aggregation excludes unverified/pending/rejected/refunded items and computes MRR.
+      await db('daycares').where({id:standard.id}).update({billing_cycle:'monthly',subscription_terms:JSON.stringify({code:'standard',price:1200,currency:'ETB'})});
+      await db('daycares').where({id:premium.id}).update({billing_cycle:'annual',subscription_terms:JSON.stringify({code:'premium',price:24000,currency:'ETB'})});
+      const verifiedId=randomUUID(),pendingReviewId=randomUUID(),rejectedId=randomUUID(),refundedId=randomUUID();
+      await db('subscription_payment_intents').insert([
+        {id:verifiedId,secret_hash:'synthetic',email:'paid@example.invalid',terms:JSON.stringify({code:'premium',name:'Plus',billing_cycle:'annual'}),status:'consumed',amount:'24000.00',currency:'ETB',recipient:'telebirr',provider:'telebirr',payment_reference:'REV-CONF-1',daycare_id:premium.id,expires_at:db.raw("NOW() + INTERVAL '30 days'")},
+        {id:pendingReviewId,secret_hash:'synthetic',email:'pending@example.invalid',terms:JSON.stringify({code:'standard',name:'Standard',billing_cycle:'monthly'}),status:'verification_pending',amount:'1500.00',currency:'ETB',recipient:'cbe',provider:'cbe',payment_reference:'REV-PEND-1',expires_at:db.raw("NOW() + INTERVAL '30 days'")},
+        {id:rejectedId,secret_hash:'synthetic',email:'rejected@example.invalid',terms:JSON.stringify({code:'standard',name:'Standard',billing_cycle:'monthly'}),status:'rejected',amount:'9999.00',currency:'ETB',recipient:'cbe',provider:'cbe',payment_reference:'REV-REJ-1',expires_at:db.raw("NOW() + INTERVAL '30 days'")},
+        {id:refundedId,secret_hash:'synthetic',email:'refunded@example.invalid',terms:JSON.stringify({code:'standard',name:'Standard',billing_cycle:'monthly'}),status:'resolved',amount:'5000.00',currency:'ETB',recipient:'cbe',provider:'cbe',payment_reference:'REV-REF-1',expires_at:db.raw("NOW() + INTERVAL '30 days'")},
+      ]);
+      await db('subscription_payment_resolutions').insert({intent_id:refundedId,outcome:'refund_recorded',reason:'External bank refund verified',evidence_reference:'REF-PROOF-1',actor_id:adminA.id});
+
+      const revenue=await saasService.getPlatformRevenue({limit:20});
+      assert.equal(revenue.summary.total_confirmed_etb,24000);
+      assert.equal(revenue.summary.confirmed_count,1);
+      assert.equal(revenue.summary.pending_verification_etb,1500);
+      assert.equal(revenue.summary.pending_verification_count,1);
+      assert.equal(revenue.summary.refunded_etb,5000);
+      assert.equal(revenue.summary.active_mrr_etb,3200);
+      assert.ok(revenue.at_risk_daycares.some(d=>d.id===standard.id && d.risk_status==='expiring_soon'));
+
+      const statsAfter=await saasService.getPlatformStats();
+      assert.equal(statsAfter.confirmed_revenue_etb,24000);
+      assert.equal(statsAfter.pending_payment_reviews,1);
+      assert.equal(statsAfter.pending_payment_amount_etb,1500);
+      assert.equal(statsAfter.active_mrr_etb,3200);
     } finally {delete require.cache[serviceFile];if(oldService)require.cache[serviceFile]=oldService;if(oldDb)require.cache[dbFile]=oldDb;else delete require.cache[dbFile];}
   });
 });

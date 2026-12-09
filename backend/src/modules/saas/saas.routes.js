@@ -28,6 +28,7 @@ router.get('/super-admin/daycares/:id/subscription', ...owner, run(req => subscr
 router.post('/super-admin/daycares/:id/subscription', ...owner, run(req => subscriptions.action(req.params.id, req.body, req.user.id)));
 router.get('/subscription', ...admin, run(req => subscriptions.summary(req.user.daycare_id)));
 router.post('/subscription/cancel', ...admin, saasController.cancelSubscription);
+router.post('/subscription/resume', ...admin, saasController.resumeSubscription);
 router.get('/subscription/export-data', ...admin, saasController.exportDaycareData);
 
 // ─── 1. Public Self-Registration ──────────────────────────────────────────
@@ -75,6 +76,13 @@ router.get(
   auth,
   allowRoles('super_admin'),
   saasController.getStats
+);
+
+router.get(
+  '/super-admin/revenue',
+  auth,
+  allowRoles('super_admin'),
+  saasController.getRevenue
 );
 
 router.get(

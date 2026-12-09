@@ -7,10 +7,17 @@ const { Joi } = require('../../middleware/validator');
 const { passwordSchema } = require('../../config/password-policy');
 
 const loginSchema = Joi.object({
-  email:    Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(255).required()
-              .messages({ 'string.email': 'Please enter a valid email address', 'any.required': 'Email is required' }),
-  password: Joi.string().min(1).max(128).required()
-              .messages({ 'string.min': 'Password is required', 'any.required': 'Password is required' }),
+  email:      Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(255).required()
+                .messages({ 'string.email': 'Please enter a valid email address', 'any.required': 'Email is required' }),
+  password:   Joi.string().min(1).max(128).required()
+                .messages({ 'string.min': 'Password is required', 'any.required': 'Password is required' }),
+  daycare_id: Joi.number().integer().positive().optional(),
+});
+
+const switchDaycareSchema = Joi.object({
+  daycare_id: Joi.number().integer().positive().required()
+                .messages({ 'any.required': 'Daycare selection is required' }),
+  password:   Joi.string().min(1).max(128).optional(),
 });
 
 const registerSchema = Joi.object({
@@ -30,5 +37,5 @@ const resetPasswordSchema = Joi.object({ token: Joi.string().pattern(/^lr1\.[a-f
 const changePasswordSchema = Joi.object({ current_password: Joi.string().max(128).required(), new_password: newPassword });
 const languageSchema = Joi.object({ preferred_language: Joi.string().valid('en', 'am').required() });
 
-module.exports = { loginSchema, registerSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, languageSchema };
+module.exports = { loginSchema, switchDaycareSchema, registerSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, languageSchema };
 

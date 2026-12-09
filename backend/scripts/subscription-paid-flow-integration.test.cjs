@@ -34,9 +34,28 @@ test('paid signup, approval and verified renewal use durable isolated records', 
     delete require.cache[saasPath];
     const saas = require(saasPath);
     try {
+      const sampleLicensePdf = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n%synthetic\n').toString('base64');
       const payment = await payments.create({provider:'cbe',package_code:'premium',billing_cycle:'six_month',email});
       assert.equal(payment.status,'pending');
-      const application = {daycareName:'Synthetic paid flow',contactEmail:'paid-flow-office@example.invalid',adminName:'Synthetic director',adminEmail:email,adminPassword:password,payment_intent_id:payment.id,payment_token:payment.token};
+      assert.ok(new Date(payment.expires_at).getTime() - Date.now() > 25 * 60 * 1000, 'Onboarding payment window must be 30 minutes');
+      const application = {
+        daycareName:'Synthetic paid flow',
+        businessName:'Synthetic Paid Flow Child Care PLC',
+        tinNumber:'0098765432',
+        contactEmail:'paid-flow-office@example.invalid',
+        licenseNumber:'0098765432',
+        plannedCapacity: 40,
+        operatingHours: '07:30 AM - 05:30 PM',
+        centerDescription: 'Bilingual early learning daycare center',
+        adminName:'Synthetic director',
+        adminEmail:email,
+        adminPassword:password,
+        payment_intent_id:payment.id,
+        payment_token:payment.token,
+      };
+      await assert.rejects(saas.registerDaycare({...application,tinNumber:'',licenseNumber:''}),denied(422));
+      await assert.rejects(saas.registerDaycare({...application,tinNumber:'BAD',licenseNumber:''}),denied(422));
+      await assert.rejects(saas.registerDaycare({...application,plannedCapacity:999}),denied(422));
       await assert.rejects(saas.registerDaycare(application),denied(409));
 
       // New catalog prices do not overwrite the amount accepted when this session began.
@@ -44,7 +63,62 @@ test('paid signup, approval and verified renewal use durable isolated records', 
       receiver = 'wrong-account';
       let checked = await payments.verify(payment.id,{token:payment.token,provider:'cbe',reference:'https://mbreciept.cbe.com.et/SYNTHETIC-TYPO-1'});
       assert.equal(checked.status,'verification_pending');
-      await assert.rejects(saas.registerDaycare(application),denied(409));
+      assert.equal(checked.failed_attempts, 1);
+
+      // Plan B fallback: 1-2 failed attempts allow retrying; only after the 3rd failed attempt
+      // is an unverified application routed to manual Super Admin review.
+      const planBEmail = 'plan-b-director@example.invalid';
+      const planBPay = await payments.create({provider:'cbe',package_code:'premium',billing_cycle:'six_month',email:planBEmail});
+      const planBPayload = {
+        daycareName:'Synthetic Plan B Center',
+        businessName:'Synthetic Plan B PLC',
+        tinNumber:'0011223344',
+        contactEmail:'planb-office@example.invalid',
+        licenseNumber:'0011223344',
+        plannedCapacity: 35,
+        operatingHours: '08:00 AM - 05:00 PM',
+        adminName:'Plan B Director',
+        adminEmail:planBEmail,
+        adminPassword:password,
+        payment_intent_id:planBPay.id,
+        payment_token:planBPay.token,
+      };
+      const attempt1 = await payments.verify(planBPay.id,{token:planBPay.token,provider:'cbe',reference:'https://mbreciept.cbe.com.et/SYNTHETIC-PLANB-1'});
+      assert.equal(attempt1.status,'verification_pending');
+      assert.equal(attempt1.failed_attempts, 1);
+      await assert.rejects(saas.registerDaycare(planBPayload), denied(409));
+      const attempt2 = await payments.verify(planBPay.id,{token:planBPay.token,provider:'cbe',reference:'https://mbreciept.cbe.com.et/SYNTHETIC-PLANB-2'});
+      assert.equal(attempt2.failed_attempts, 2);
+      await assert.rejects(saas.registerDaycare(planBPayload), denied(409));
+      const attempt3 = await payments.verify(planBPay.id,{token:planBPay.token,provider:'cbe',reference:'https://mbreciept.cbe.com.et/SYNTHETIC-PLANB-3'});
+      assert.equal(attempt3.failed_attempts, 3);
+      const planBApp = await saas.registerDaycare(planBPayload);
+      assert.equal(planBApp.auto_approved,false);
+      assert.equal(planBApp.application.status,'pending');
+      assert.equal((await db('daycares').count('* as total'))[0].total,initialDaycareCount);
+      await assert.rejects(saas.approveApplication(planBApp.application.id,{},owner.id),denied(422));
+      const planBApproved = await saas.approveApplication(planBApp.application.id,{
+        verified_reference:'https://mbreciept.cbe.com.et/SYNTHETIC-PLANB-3',
+        evidence_reference:'BANK-REC-PLANB-1',
+        amount_and_receiver_confirmed:true,
+        reason:'Operator verified bank transfer receipt offline for Plan B',
+      },owner.id);
+      assert.equal(planBApproved.daycare.status,'active');
+      assert.equal(planBApproved.daycare.business_name, 'Synthetic Plan B PLC');
+      assert.equal(planBApproved.daycare.tin_number, '0011223344');
+      assert.equal(planBApproved.daycare.planned_capacity, 35);
+      assert.equal(planBApproved.daycare.operating_hours, '08:00 AM - 05:00 PM');
+
+      // Plan B rejection also marks linked verification_pending payment rejected (after 3 attempts).
+      const planBRejectEmail = 'plan-b-reject@example.invalid';
+      const planBRejectPay = await payments.create({provider:'cbe',package_code:'premium',billing_cycle:'six_month',email:planBRejectEmail});
+      for (let i = 1; i <= 3; i += 1) {
+        await payments.verify(planBRejectPay.id,{token:planBRejectPay.token,provider:'cbe',reference:`https://mbreciept.cbe.com.et/SYNTHETIC-PLANB-REJ-${i}`});
+      }
+      const planBRejectApp = await saas.registerDaycare({daycareName:'Rejected Plan B Center',contactEmail:'rej-office@example.invalid',licenseNumber:'LIC-REJ-1',adminName:'Reject Director',adminEmail:planBRejectEmail,adminPassword:password,payment_intent_id:planBRejectPay.id,payment_token:planBRejectPay.token});
+      await saas.rejectApplication(planBRejectApp.application.id,'Payment proof could not be verified on bank statement.',owner.id);
+      assert.equal((await db('subscription_payment_intents').where({id:planBRejectPay.id}).first()).status,'rejected');
+
       receiver = '0911234567';
       checked = await payments.verify(payment.id,{token:payment.token,provider:'cbe',reference:'https://mbreciept.cbe.com.et/SYNTHETIC-INITIAL-1'});
       assert.equal(checked.status,'verified');
@@ -83,19 +157,20 @@ test('paid signup, approval and verified renewal use durable isolated records', 
       await payments.resolve(refund.id,{version:paidRefund.version,outcome:'refund_recorded',reason:'Synthetic external refund confirmed',evidence_reference:'SYNTHETIC-REFUND-EVIDENCE'},owner.id);
       const reuse=await payments.create({provider:'cbe',package_code:'premium',billing_cycle:'six_month',email:'refund-b@example.invalid'});
       await assert.rejects(payments.verify(reuse.id,{token:reuse.token,provider:'cbe',reference:'https://mbreciept.cbe.com.et/SYNTHETIC-REFUND-1'}),denied(409));
+      // Plan A: verified paid registration activates workspace and admin automatically without manual approval.
       const registered = await saas.registerDaycare(application);
-      assert.equal(registered.application.status,'pending');
-      assert.equal((await db('daycares').count('* as total'))[0].total,initialDaycareCount);
+      assert.equal(registered.auto_approved,true);
+      assert.equal(registered.application.status,'approved');
       await assert.rejects(saas.registerDaycare(application),denied(409));
 
       const approved = await saas.approveApplication(registered.application.id,{},owner.id);
-      const daycare = approved.daycare;
+      const daycare = registered.daycare;
+      assert.equal(approved.replayed,true);
       assert.equal(daycare.subscription_plan,'premium');
       assert.equal(daycare.billing_cycle,'six_month');
       assert.equal(Number(daycare.subscription_terms.price),500);
       assert.equal(daycare.trial_ends_at,null);
       assert.equal(new Date(daycare.subscription_ends_at).getTime(),addBillingPeriod(daycare.subscription_started_at,'six_month').getTime());
-      assert.equal((await saas.approveApplication(registered.application.id,{},owner.id)).replayed,true);
       const admin = (await db('users').where({daycare_id:daycare.id,role_id:1}).first());
       assert.ok(admin);
 
@@ -122,6 +197,15 @@ test('paid signup, approval and verified renewal use durable isolated records', 
       const after = await subscriptions.summary(daycare.id);
       assert.equal(new Date(after.subscription_ends_at).getTime(),addBillingPeriod(daycare.subscription_ends_at,'six_month',daycare.subscription_started_at).getTime());
       assert.equal(after.history.filter(event=>event.action==='renew').length,1);
+
+      // Daycare administrator self-service cancel + resume lifecycle with version/reason validation.
+      await assert.rejects(saas.cancelDaycareSubscription(daycare.id, admin.id, 'short'), denied(422));
+      const cancelled = await saas.cancelDaycareSubscription(daycare.id, admin.id, 'Testing self-service subscription cancellation flow', { version: after.version });
+      assert.equal(cancelled.daycare.subscription_status, 'cancelled');
+      await assert.rejects(payments.createRenewal(daycare.id, admin.id, { provider: 'cbe' }), denied(409));
+      const resumed = await saas.resumeDaycareSubscription(daycare.id, admin.id, 'Resuming auto-renewal before current billing period expires');
+      assert.equal(resumed.daycare.subscription_status, 'active');
+
       await db('daycares').where({id:daycare.id}).update({subscription_ends_at:db.raw("NOW() - INTERVAL '2 years'")});
       await assert.rejects(payments.createRenewal(daycare.id,admin.id,{provider:'cbe'}),denied(409));
     } finally {

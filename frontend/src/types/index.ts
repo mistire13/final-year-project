@@ -79,9 +79,18 @@ export interface ChildSummary {
 }
 
 
+export interface WorkspaceSummary {
+  user_id: number;
+  daycare_id: number;
+  daycare_name: string;
+  daycare_logo_url?: string | null;
+  current: boolean;
+}
+
 export interface UserProfileMe extends User {
   profile_complete?: boolean;
   linked_children?: ChildSummary[];
+  workspaces?: WorkspaceSummary[];
 }
 
 

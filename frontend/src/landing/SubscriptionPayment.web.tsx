@@ -22,6 +22,8 @@ export type PaymentSession = {
   payment_reference?: string;
   server_time?: string;
   verification?: PaymentVerificationInfo;
+  failed_attempts?: number;
+  max_auto_attempts?: number;
   message?: string;
 };
 
@@ -34,16 +36,19 @@ export function clearApplicationPayment() {
   } catch { }
 }
 
-export default function SubscriptionPayment({ onPaid, resume, selection, onSession, onBusyChange }: {
+export default function SubscriptionPayment({ onPaid, onManualReviewReady, resume, selection, prefilledEmail, onBackToForm, onSession, onBusyChange }: {
   onPaid: (value: PaymentSession) => void;
+  onManualReviewReady?: (value: PaymentSession) => void;
   resume?: { id: string; token: string } | null;
   selection?: { offer: PackageOffer; cycle: Cycle };
+  prefilledEmail?: string;
+  onBackToForm?: () => void;
   onSession?: (value: PaymentSession | null) => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
   const { dict, locale } = useLanguage();
   const co = dict.checkout;
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(prefilledEmail || '');
   const [session, setSession] = useState<PaymentSession | null>(null);
   const [reference, setReference] = useState('');
   const [suffix, setSuffix] = useState('');
@@ -189,7 +194,7 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
   const start = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selection || busy || requestInFlight.current) return;
-    const cleanEmail = email.trim();
+    const cleanEmail = (prefilledEmail || email).trim();
     if (!cleanEmail) {
       setError(co.directorEmailLabel);
       return;
@@ -245,9 +250,16 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
         : await portalApi.paymentIntentStatus(session.id, session.token);
       const updated = { ...session, ...result, token: session.token };
       save(updated);
+      const maxAttempts = Number(updated.max_auto_attempts || 3);
+      const failedCount = Number(updated.failed_attempts || 0);
       setNotice(result.message || (updated.status === 'verified' ? co.paymentVerifiedMsg : co.paymentPendingMsg));
       if (updated.status === 'verified') {
         setShowCelebration(true);
+        if (verify) {
+          onPaid(updated);
+        }
+      } else if (verify && updated.status === 'verification_pending' && failedCount >= maxAttempts && onManualReviewReady) {
+        onManualReviewReady(updated);
       }
     } catch (e) {
       setError(apiError(e)); if ((e as any)?.response?.status === 404) setRestoreMissing(true);
@@ -416,23 +428,38 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
                   </select></label>
                 )}
                 {accountsLoading ? <p role="status">{co.loadingOptions}</p> : accountsError ? <div role="alert" className="j-error"><p style={{ margin: '0 0 8px' }}>{accountsError}</p><button type="button" className="saas-btn saas-btn-ghost" onClick={() => setAccountsAttempt(value => value + 1)}>{co.retryOptions}</button></div> : !accounts.length ? <p role="alert" className="j-error">{co.noReceivingAccounts}</p> : null}
-                <label>
-                  {co.directorEmailLabel}
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={e => { setEmail(e.target.value); if (error) setError(''); }}
-                    autoComplete="email"
-                  />
-                </label>
-                <p className="j-muted">
-                  {co.sameEmailHint}
-                </p>
+                {!prefilledEmail ? (
+                  <>
+                    <label>
+                      {co.directorEmailLabel}
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={e => { setEmail(e.target.value); if (error) setError(''); }}
+                        autoComplete="email"
+                      />
+                    </label>
+                    <p className="j-muted">
+                      {co.sameEmailHint}
+                    </p>
+                  </>
+                ) : (
+                  <p className="j-muted" style={{ margin: '0 0 8px' }}>
+                    {locale === 'am' ? `የክፍያ ደረሰኝ መለያ ከ${prefilledEmail} ጋር ይያያዛል።` : `Payment confirmation will be linked to ${prefilledEmail}.`}
+                  </p>
+                )}
                 {notice && <p role="status">{notice}</p>}
-                <button type="submit" className="saas-btn saas-btn-primary" disabled={busy || accountsLoading}>
-                  {busy ? co.preparingPayment : co.continueToPayment}
-                </button>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {onBackToForm && (
+                    <button type="button" className="saas-btn saas-btn-ghost" disabled={busy} onClick={onBackToForm}>
+                      ← {locale === 'am' ? 'መረጃ አስተካክል' : 'Edit Application Details'}
+                    </button>
+                  )}
+                  <button type="submit" className="saas-btn saas-btn-primary" disabled={busy || accountsLoading}>
+                    {busy ? co.preparingPayment : co.continueToPayment}
+                  </button>
+                </div>
               </form>
             </>
           )}
@@ -532,6 +559,76 @@ export default function SubscriptionPayment({ onPaid, resume, selection, onSessi
             >
               {co.continueToApp}
             </button>
+          ) : session.status === 'verification_pending' && session.payment_reference && !mayRestart && supportedBank ? (
+            <>
+              {(() => {
+                const failedAttempts = Number(session.failed_attempts || 0);
+                const maxAutoAttempts = Number(session.max_auto_attempts || 3);
+                const exhausted = failedAttempts >= maxAutoAttempts;
+                const remaining = Math.max(0, maxAutoAttempts - failedAttempts);
+                return (
+                  <div className="j-panel" role="status" style={{ marginBottom: 14 }}>
+                    <p style={{ margin: '0 0 8px', fontWeight: 700 }}>
+                      {exhausted
+                        ? (locale === 'am'
+                            ? `ሁሉም ${maxAutoAttempts} ራስ-ሰር ሙከራዎች አልተረጋገጡም — ለእጅ ግምገማ ዝግጁ ነው`
+                            : `All ${maxAutoAttempts} automatic verification attempts finished — ready for manual review`)
+                        : (locale === 'am'
+                            ? `ራስ-ሰር የባንክ ማረጋገጫ አልተሳካም (ሙከራ ${failedAttempts} ከ ${maxAutoAttempts})`
+                            : `Verification could not confirm this receipt (Attempt ${failedAttempts} of ${maxAutoAttempts})`)}
+                    </p>
+                    <p style={{ margin: exhausted ? '0 0 12px' : 0, fontSize: 14 }}>
+                      {exhausted
+                        ? (locale === 'am'
+                            ? 'ማመልከቻዎ፣ የንግድ ፈቃድዎ እና የክፍያ መረጃዎ ለዋና አስተዳዳሪ ግምገማ ሊላኩ ይችላሉ።'
+                            : 'Submit your completed application and business license for Super Admin manual review.')
+                        : (locale === 'am'
+                            ? `ወደ እጅ ግምገማ ከመላኩ በፊት ${remaining} ሙከራ(ዎች) ቀርተዋል። የደረሰኝ ሊንኩን ወይም ቁጥሩን አረጋግጠው ከታች እንደገና ይሞክሩ።`
+                            : `${remaining} automatic attempt${remaining === 1 ? '' : 's'} left before switching to manual Super Admin review. Check your receipt link or reference below and retry.`)}
+                    </p>
+                    {exhausted && (
+                      <button
+                        type="button"
+                        className="saas-btn saas-btn-primary"
+                        onClick={() => (onManualReviewReady || onPaid)(session)}
+                      >
+                        {locale === 'am' ? 'ማመልከቻውን ለእጅ ግምገማ ላክ →' : 'Submit for Manual Review →'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+              {Number(session.failed_attempts || 0) < Number(session.max_auto_attempts || 3) && (
+                <form className="j-form" aria-busy={busy} onSubmit={e => { e.preventDefault(); void refresh(true); }}>
+                  {boundBank !== 'cbe' && <ReceiptReference id={session.id} token={session.token} onReference={setReference} />}
+                  <label>
+                    {boundBank === 'cbe' ? co.cbeRefLabel : isTelebirr ? co.telebirrRefLabel : co.txRefLabel}
+                    <input
+                      required
+                      type="text"
+                      value={reference}
+                      onChange={e => setReference(e.target.value)}
+                      autoComplete="off"
+                      placeholder={isTelebirr ? co.telebirrPlaceholder : boundBank === 'cbe' ? co.cbePlaceholder : co.boaPlaceholder}
+                      maxLength={boundBank === 'cbe' ? 2048 : 150}
+                    />
+                  </label>
+                  {boundBank === 'cbe' && <p className="j-muted">{co.cbeHint}</p>}
+                  {boundBank === 'abyssinia' && (
+                    <>
+                      <label>{co.suffixLabel}
+                        <input inputMode="numeric" autoComplete="off" value={suffix} required pattern="[0-9]{5}" maxLength={5} onChange={event => setSuffix(event.target.value)} />
+                      </label>
+                      <p className="j-muted">{co.suffixHint}</p>
+                    </>
+                  )}
+                  {(busy || notice || session.message) && <p role="status" aria-live="polite">{busy ? co.checkingDetails : notice || session.message}</p>}
+                  <button className="saas-btn saas-btn-primary" disabled={busy}>
+                    {busy ? co.checkingPaymentBtn : co.verifyPaymentBtn}
+                  </button>
+                </form>
+              )}
+            </>
           ) : mayRestart ? (
             <div className="j-panel">
               <p>

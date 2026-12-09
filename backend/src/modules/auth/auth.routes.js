@@ -8,11 +8,14 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../../middleware/auth');
 const { validate } = require('../../middleware/validator');
-const { loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, languageSchema } = require('./auth.validator');
+const { loginSchema, switchDaycareSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, languageSchema } = require('./auth.validator');
 const authController = require('./auth.controller');
 
 // POST /api/auth/login — public (rate-limited in app.js)
 router.post('/login', validate(loginSchema), authController.login);
+
+// POST /api/auth/switch-daycare — switch active tenant session for verified multi-daycare parents
+router.post('/switch-daycare', auth, validate(switchDaycareSchema), authController.switchDaycare);
 
 // Parent accounts are provisioned by daycare administrators.
 router.post('/register', authController.register);

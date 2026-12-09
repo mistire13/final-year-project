@@ -80,11 +80,21 @@ function createEmailAuth({ pool, enabled = false, secret = process.env.JWT_SECRE
       if (challenge.purpose === 'verify' && new_password !== undefined) return false;
       const table = type === 'platform' ? 'platform_accounts' : 'users';
       if (challenge.purpose === 'reset') {
+        const prevHash = user.password_hash;
         const passwordHash = await bcrypt.hash(new_password, 12);
         await c.query(`UPDATE ${table} SET password_hash=$1,email_verified_at=NOW(),updated_at=NOW() WHERE id=$2`, [passwordHash, user.id]);
         if (type === 'daycare') {
           await c.query('UPDATE password_reset_tokens SET used=TRUE WHERE user_id=$1', [user.id]);
           await c.query('UPDATE daycare_password_reset_tokens SET consumed_at=NOW() WHERE user_id=$1 AND consumed_at IS NULL', [user.id]);
+          if (user.role === 'parent') {
+            await c.query(
+              `UPDATE users SET password_hash=$1,email_verified_at=NOW(),updated_at=NOW()
+               WHERE lower(btrim(email))=lower(btrim($2))
+                 AND role_id=(SELECT id FROM roles WHERE name='parent')
+                 AND password_hash=$3 AND status='active' AND id<>$4`,
+              [passwordHash, user.email, prevHash, user.id]
+            );
+          }
         } else {
           await c.query('UPDATE platform_password_reset_tokens SET consumed_at=NOW() WHERE platform_account_id=$1 AND consumed_at IS NULL', [user.id]);
           const emailCopy = getMessages(user.preferred_language).email;

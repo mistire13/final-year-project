@@ -35,10 +35,53 @@ function activeAccount(account) {
     && (account.role === 'super_admin' || (account.daycare_id && account.daycare_status === 'active')));
 }
 
+function workspaceSig(account) {
+  return crypto.createHmac('sha256', secret()).update(JSON.stringify([
+    'ankelba-workspace-v1', account.id, account.daycare_id, account.role,
+    account.password_hash, account.status, account.user_revision,
+    account.daycare_status, account.daycare_revision,
+  ])).digest('hex').slice(0, 24);
+}
+
+async function findAccountsByEmail(client, email, { lock = false } = {}) {
+  const normalized = String(email || '').trim().toLowerCase();
+  if (!normalized) return [];
+  const suffix = lock ? ' FOR UPDATE OF u' : '';
+  return (await client.query(
+    `SELECT ${ACCOUNT_FIELDS} ${ACCOUNT_JOIN}
+     WHERE lower(btrim(u.email)) = $1
+     ORDER BY (CASE WHEN u.status = 'active' AND (r.name = 'super_admin' OR d.status = 'active') THEN 0 ELSE 1 END), u.id ASC${suffix}`,
+    [normalized]
+  )).rows;
+}
+
 async function findAccount(client, selector) {
-  const field = selector.id !== undefined ? 'u.id' : 'u.email';
-  const value = selector.id !== undefined ? selector.id : selector.email;
-  return (await client.query(`SELECT ${ACCOUNT_FIELDS} ${ACCOUNT_JOIN} WHERE ${field} = $1`, [value])).rows[0];
+  if (selector.id !== undefined) {
+    return (await client.query(`SELECT ${ACCOUNT_FIELDS} ${ACCOUNT_JOIN} WHERE u.id = $1`, [selector.id])).rows[0];
+  }
+  const rows = await findAccountsByEmail(client, selector.email);
+  if (selector.daycareId !== undefined) {
+    return rows.find((row) => Number(row.daycare_id) === Number(selector.daycareId));
+  }
+  return rows[0];
+}
+
+async function verifiedWorkspaces(client, currentAccount, authorizedClaims = {}) {
+  if (!currentAccount || currentAccount.role !== 'parent' || !activeAccount(currentAccount)) return [];
+  const rows = await findAccountsByEmail(client, currentAccount.email);
+  return rows
+    .filter((row) => row.role === 'parent' && activeAccount(row) && (
+      row.id === currentAccount.id
+      || row.password_hash === currentAccount.password_hash
+      || (authorizedClaims && typeof authorizedClaims[row.id] === 'string' && authorizedClaims[row.id] === workspaceSig(row))
+    ))
+    .map((row) => ({
+      user_id: row.id,
+      daycare_id: Number(row.daycare_id),
+      daycare_name: row.daycare_name,
+      daycare_logo_url: row.daycare_logo_url || null,
+      current: row.id === currentAccount.id,
+    }));
 }
 
 // All credential operations lock daycare -> account -> reset records, so they
@@ -71,4 +114,7 @@ async function transaction(pool, work) {
   }
 }
 
-module.exports = { authState, matchesState, activeAccount, findAccount, lockAccount, transaction };
+module.exports = {
+  authState, matchesState, activeAccount, findAccount, findAccountsByEmail,
+  workspaceSig, verifiedWorkspaces, lockAccount, transaction,
+};

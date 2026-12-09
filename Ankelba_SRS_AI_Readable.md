@@ -1336,6 +1336,12 @@ The project owner confirmed that **platform subscriptions have been removed**. P
 
 The project owner restored platform subscriptions, superseding the preceding removal decision. Daycares select Standard or Premium with monthly, six-month or annual terms, pay before submitting an application, and receive access only after super administrator approval. The paid period begins at approval; no free trial is offered. Payment references are verified through Veritas when sufficiently complete, or independently reviewed by a platform operator. A screenshot is a source of a candidate reference, not payment proof. Renewal reminders are shown in-app and emailed five days before expiry. Expired accounts retain read access and essential attendance, incident and pickup workflows while other operational writes are restricted. Subscription collection remains separate from parent store payments and daycare tuition. Configuration and operational prerequisites are described in [SAAS_SUBSCRIPTIONS.md](docs/SAAS_SUBSCRIPTIONS.md).
 
+### 5 December 2026 onboarding & operator revenue revision
+
+- **Plan A (Auto-Approved Verified Onboarding):** When payment verification succeeds automatically through Veritas (`verified`) and the applicant supplies a valid daycare license number and registration details, the daycare workspace and administrator account are activated immediately without waiting for manual Super Administrator approval.
+- **Plan B (Fallback Operator Review Queue):** When automatic payment verification fails or remains unconfirmed (`verification_pending`), the applicant may still submit their registration into the Super Administrator Applications Queue, where the operator reviews the submitted payment reference/Veritas details and confirms or rejects both the payment and application.
+- **Platform Revenue Visibility:** The Super Administrator dashboard provides aggregated platform subscription revenue (confirmed ETB, normalized MRR/ARR, monthly trends, and at-risk renewal queues) strictly isolated from tenant tuition and store sales (`FR-SUB-07`).
+
 The owner also authorized daycare administrators to review parent–caregiver direct messages for daycare management:
 
 - **FR-COM-09:** A daycare administrator may review parent–caregiver conversations belonging to their own daycare, including participants, content and time information. This does not grant platform operators or administrators from other daycares access.

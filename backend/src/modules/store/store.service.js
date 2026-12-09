@@ -276,6 +276,7 @@ const placeOrder = async (body, user) => {
       preparedItems.push({
         product_id: prodId,
         product_name: prod.name,
+        product_image_url: prod.image_url || null,
         quantity: qty,
         unit_price: unitPrice,
       });
@@ -311,6 +312,7 @@ const placeOrder = async (body, user) => {
       orderItems.push({
         ...itemRows[0],
         product_name: item.product_name,
+        product_image_url: item.product_image_url || null,
       });
     }
 
@@ -376,7 +378,7 @@ const listMyOrders = async (user) => {
 
   for (const order of orders) {
     const { rows: items } = await db.query(
-      `SELECT oi.id, oi.product_id, p.name AS product_name, oi.quantity, oi.unit_price
+      `SELECT oi.id, oi.product_id, p.name AS product_name, p.image_url AS product_image_url, oi.quantity, oi.unit_price
        FROM order_items oi
        JOIN products p ON p.id = oi.product_id
        WHERE oi.order_id = $1`,

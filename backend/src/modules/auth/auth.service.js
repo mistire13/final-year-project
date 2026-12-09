@@ -34,7 +34,34 @@ function validateNewPassword(value) {
   }
 }
 
-async function publicProfile(user) {
+function buildWorkspaceClaims(accounts = []) {
+  const claims = {};
+  for (const row of accounts) {
+    if (row && row.role === 'parent' && security.activeAccount(row)) {
+      claims[row.id] = security.workspaceSig(row);
+    }
+  }
+  return claims;
+}
+
+function signUserToken(user, wsClaims = {}) {
+  const payload = {
+    userId: user.id,
+    role: user.role,
+    daycareId: user.daycare_id,
+    auth_state: security.authState(user),
+  };
+  if (user.role === 'parent' && wsClaims && Object.keys(wsClaims).length > 0) {
+    payload.ws = wsClaims;
+  }
+  return jwt.sign(payload, process.env.JWT_SECRET, {
+    algorithm: 'HS256',
+    audience: 'ankelba-legacy',
+    expiresIn: process.env.JWT_EXPIRES_IN || (user.role === 'parent' ? '30d' : '24h'),
+  });
+}
+
+async function publicProfile(user, authWorkspaces = {}) {
   const result = {
     id: user.id, name: user.name, email: user.email, phone: user.phone || null, role: user.role, status: user.status,
     daycare_id: user.daycare_id, daycare_name: user.daycare_name, daycare_logo_url: user.daycare_logo_url || null, daycare_status: user.daycare_status,
@@ -47,28 +74,101 @@ async function publicProfile(user) {
       `SELECT c.id, c.full_name, c.dob, c.gender, c.enrollment_status, c.photo_url, g.name AS group_name, gl.relationship
        FROM guardian_links gl JOIN children c ON c.id = gl.child_id LEFT JOIN groups g ON g.id = c.group_id
        WHERE gl.user_id = $1 AND c.daycare_id = $2`, [user.id, user.daycare_id]))).rows;
+    result.workspaces = await security.verifiedWorkspaces(control, user, authWorkspaces);
   }
   return result;
 }
 
-const login = async (email, password) => {
+const login = async (email, password, { daycare_id } = {}) => {
   const normalizedEmail = emailValue(email);
   rejectSharedOperatorCredential(normalizedEmail, password);
-  const user = await security.findAccount(control, { email: normalizedEmail });
-  if (!user || typeof password !== 'string' || !await bcrypt.compare(password, user.password_hash)) {
+  const candidates = await security.findAccountsByEmail(control, normalizedEmail);
+  if (!candidates.length || typeof password !== 'string') {
     throw failure(401, 'Invalid credentials');
   }
-  if (!security.activeAccount(user)) throw failure(403, 'Account or daycare is inactive or unavailable');
-  const token = jwt.sign({ userId: user.id, role: user.role, daycareId: user.daycare_id, auth_state: security.authState(user) },
-    process.env.JWT_SECRET, { algorithm: 'HS256', audience: 'ankelba-legacy', expiresIn: process.env.JWT_EXPIRES_IN || (user.role === 'parent' ? '30d' : '24h') });
+  const passwordMatches = [];
+  for (const candidate of candidates) {
+    if (await bcrypt.compare(password, candidate.password_hash)) {
+      passwordMatches.push(candidate);
+    }
+  }
+  if (!passwordMatches.length) {
+    throw failure(401, 'Invalid credentials');
+  }
+  const activeMatches = passwordMatches.filter((candidate) => security.activeAccount(candidate));
+  if (!activeMatches.length) {
+    throw failure(403, 'Account or daycare is inactive or unavailable');
+  }
+  let user = activeMatches[0];
+  if (daycare_id !== undefined && daycare_id !== null) {
+    const requested = activeMatches.find((candidate) => Number(candidate.daycare_id) === Number(daycare_id));
+    if (!requested) {
+      throw failure(401, 'Invalid credentials');
+    }
+    user = requested;
+  }
+  const wsClaims = user.role === 'parent' ? buildWorkspaceClaims(activeMatches) : {};
+  const token = signUserToken(user, wsClaims);
   logger.info(`User ${user.id} (${user.role}) authenticated`);
-  return { token, user: await publicProfile(user) };
+  return { token, user: await publicProfile(user, wsClaims) };
 };
 
-const getCurrentUser = async userId => {
+const getCurrentUser = async (userId, authWorkspaces = {}) => {
   const user = await security.findAccount(control, { id: userId });
   if (!security.activeAccount(user)) throw failure(401, 'Account or daycare is inactive or unavailable');
-  return publicProfile(user);
+  return publicProfile(user, authWorkspaces);
+};
+
+const switchDaycare = async (userId, targetDaycareId, { password, authWorkspaces = {} } = {}) => {
+  const current = await security.findAccount(control, { id: userId });
+  if (!security.activeAccount(current)) {
+    throw failure(401, 'Account or daycare is inactive or unavailable');
+  }
+  if (current.role !== 'parent') {
+    throw failure(403, 'Only parent accounts can switch daycares');
+  }
+  const candidates = (await security.findAccountsByEmail(control, current.email))
+    .filter((row) => row.role === 'parent');
+  const target = candidates.find((row) => Number(row.daycare_id) === Number(targetDaycareId));
+  if (!target) {
+    throw failure(404, 'No parent account found for the selected daycare');
+  }
+  if (!security.activeAccount(target)) {
+    throw failure(403, 'Account or daycare is inactive or unavailable');
+  }
+
+  const alreadyVerified = target.id === current.id
+    || target.password_hash === current.password_hash
+    || (authWorkspaces && typeof authWorkspaces[target.id] === 'string'
+      && authWorkspaces[target.id] === security.workspaceSig(target));
+
+  if (!alreadyVerified) {
+    if (typeof password !== 'string' || !password.length) {
+      const err = failure(409, 'Please enter your password for this daycare to switch workspaces.');
+      err.code = 'PASSWORD_CONFIRMATION_REQUIRED';
+      throw err;
+    }
+    const ok = await bcrypt.compare(password, target.password_hash);
+    if (!ok) {
+      throw failure(401, 'Invalid password for the selected daycare');
+    }
+  }
+
+  const nextClaims = {};
+  for (const row of candidates) {
+    if (!security.activeAccount(row)) continue;
+    const isRowVerified = row.id === current.id
+      || row.id === target.id
+      || row.password_hash === current.password_hash
+      || (authWorkspaces && typeof authWorkspaces[row.id] === 'string'
+        && authWorkspaces[row.id] === security.workspaceSig(row));
+    if (isRowVerified) {
+      nextClaims[row.id] = security.workspaceSig(row);
+    }
+  }
+  const token = signUserToken(target, nextClaims);
+  logger.info(`Parent user ${current.id} switched workspace to user ${target.id} (daycare ${target.daycare_id})`);
+  return { token, user: await publicProfile(target, nextClaims) };
 };
 
 // Development/test delivery only. A public response never contains a token,
@@ -119,8 +219,22 @@ const resetPassword = async (rawToken, newPassword) => {
     const record = (await client.query(`SELECT id FROM password_reset_tokens WHERE token_hash = $1
       AND user_id = $2 AND used = FALSE AND expires_at > clock_timestamp() FOR UPDATE`, [tokenHash, user.id])).rows[0];
     if (!record) throw failure(400, 'Invalid or expired reset token');
+    const previousHash = user.password_hash;
     await client.query('UPDATE users SET password_hash = $1, updated_at = clock_timestamp() WHERE id = $2', [newHash, user.id]);
     await client.query('UPDATE password_reset_tokens SET used = TRUE WHERE user_id = $1 AND used = FALSE', [user.id]);
+    if (user.role === 'parent') {
+      const { rows: siblings } = await client.query(
+        `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
+         WHERE r.name = 'parent' AND lower(btrim(u.email)) = lower(btrim($1))
+           AND u.id <> $2 AND u.password_hash = $3 AND u.status = 'active'
+         ORDER BY u.id ASC FOR UPDATE OF u`,
+        [user.email, user.id, previousHash]
+      );
+      for (const sibling of siblings) {
+        await client.query('UPDATE users SET password_hash = $1, updated_at = clock_timestamp() WHERE id = $2', [newHash, sibling.id]);
+        await client.query('UPDATE password_reset_tokens SET used = TRUE WHERE user_id = $1 AND used = FALSE', [sibling.id]);
+      }
+    }
   });
   return { message: 'Password has been reset successfully. Please sign in again.' };
 };
@@ -137,6 +251,21 @@ const changePassword = async (userId, currentPassword, newPassword) => {
     }
     await client.query('UPDATE users SET password_hash = $1, updated_at = clock_timestamp() WHERE id = $2', [newHash, userId]);
     await client.query('UPDATE password_reset_tokens SET used = TRUE WHERE user_id = $1 AND used = FALSE', [userId]);
+    if (user.role === 'parent') {
+      const { rows: siblings } = await client.query(
+        `SELECT u.id, u.password_hash FROM users u JOIN roles r ON r.id = u.role_id
+         WHERE r.name = 'parent' AND lower(btrim(u.email)) = lower(btrim($1))
+           AND u.id <> $2 AND u.status = 'active'
+         ORDER BY u.id ASC FOR UPDATE OF u`,
+        [user.email, userId]
+      );
+      for (const sibling of siblings) {
+        if (await bcrypt.compare(currentPassword, sibling.password_hash)) {
+          await client.query('UPDATE users SET password_hash = $1, updated_at = clock_timestamp() WHERE id = $2', [newHash, sibling.id]);
+          await client.query('UPDATE password_reset_tokens SET used = TRUE WHERE user_id = $1 AND used = FALSE', [sibling.id]);
+        }
+      }
+    }
   });
   return { message: 'Password changed successfully. Please sign in again.' };
 };
@@ -161,5 +290,5 @@ const updatePreferredLanguage = async (userId, lang) => {
   return { preferred_language: normalized };
 };
 
-module.exports = { login, register, getCurrentUser, forgotPassword, resetPassword, changePassword, logout, updatePreferredLanguage };
+module.exports = { login, switchDaycare, register, getCurrentUser, forgotPassword, resetPassword, changePassword, logout, updatePreferredLanguage };
 

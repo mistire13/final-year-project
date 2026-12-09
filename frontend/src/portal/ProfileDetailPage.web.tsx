@@ -183,7 +183,7 @@ export default function ProfileDetailPage({
           name={caregiver.name}
           photoUrl={caregiver.photo_url}
           status={caregiver.status}
-          subtitle={`${caregiver.title || dict.portal.topbar.caregiverRole}${caregiver.shift ? ` · ${caregiver.shift}` : ""}`}
+          subtitle={caregiver.title || dict.portal.topbar.caregiverRole}
           isAm={isAm}
           onZoomPhoto={(src, title) => setLightbox({ src, title })}
           actions={
@@ -212,7 +212,6 @@ export default function ProfileDetailPage({
             <FormField label={dict.auth.emailLabel} value={caregiver.email} />
             <FormField label={dict.portal.pages.phoneCol} value={caregiver.phone} />
             <FormField label={isAm ? "የስራ መደብ / ማዕረግ" : "Job Title / Designation"} value={caregiver.title || dict.portal.topbar.caregiverRole} />
-            <FormField label={isAm ? "የስራ ሰዓት / ፈረቃ" : "Working Hours / Shift"} value={caregiver.shift} />
             <FormField label={dict.portal.pages.staffEmergencyCol} value={caregiver.emergency_contact} />
             <FormField label={dict.portal.pages.accountCol} value={label(caregiver.status)} />
             <FormField label={isAm ? "የተመዘገበበት ቀን" : "Account Created"} value={caregiver.created_at ? localDay(caregiver.created_at) : ""} />

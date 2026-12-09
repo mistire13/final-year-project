@@ -517,13 +517,26 @@ const enrollFamily = async (body, actor) => {
       const pPhone = body.parent.phone ? body.parent.phone.trim() : null;
       const pPassword = body.parent.password;
 
-      // Uniqueness check
-      const { rows: existingEmail } = await client.query(
-        `SELECT id FROM users WHERE email = $1`,
+      // Uniqueness check:
+      // - Within this daycare, a parent email cannot be duplicated.
+      // - Across daycares, non-parent (admin/caregiver/super_admin) emails remain globally exclusive,
+      //   while parents (role_id = 3) are allowed to enroll at multiple distinct daycares as
+      //   completely isolated user records.
+      const { rows: existingInTenant } = await client.query(
+        `SELECT id FROM users WHERE lower(btrim(email)) = $1 AND (daycare_id = $2 OR role_id <> 3)`,
+        [pEmail, daycareId]
+      );
+      if (existingInTenant.length > 0) {
+        const err = new Error(`An account with email "${pEmail}" already exists. Please choose a different email or select an existing parent.`);
+        err.statusCode = 409;
+        throw err;
+      }
+      const { rows: staffConflict } = await (db.control || db).query(
+        `SELECT 1 FROM users WHERE lower(btrim(email)) = $1 AND role_id <> 3 LIMIT 1`,
         [pEmail]
       );
-      if (existingEmail.length > 0) {
-        const err = new Error(`An account with email "${pEmail}" already exists. Please choose a different email or select an existing parent.`);
+      if (staffConflict.length > 0) {
+        const err = new Error(`An account with email "${pEmail}" is already registered as a staff or administrator account.`);
         err.statusCode = 409;
         throw err;
       }

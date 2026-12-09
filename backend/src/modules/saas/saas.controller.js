@@ -28,6 +28,16 @@ const getStats = async (req, res, next) => {
   }
 };
 
+// Super Admin: Get platform SaaS revenue & trends
+const getRevenue = async (req, res, next) => {
+  try {
+    const revenue = await saasService.getPlatformRevenue(req.query);
+    res.json(revenue);
+  } catch (err) {
+    next(err);
+  }
+};
+
 // Super Admin: List all daycares
 const listDaycares = async (req, res, next) => {
   try {
@@ -220,8 +230,21 @@ const cancelSubscription = async (req, res, next) => {
   try {
     const daycareId = req.user.daycare_id;
     const actorId = req.user.id;
-    const { reason } = req.body || {};
-    const result = await saasService.cancelDaycareSubscription(daycareId, actorId, reason);
+    const { reason, version, request_key } = req.body || {};
+    const result = await saasService.cancelDaycareSubscription(daycareId, actorId, reason, { version, request_key });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Daycare Admin: Resume subscription
+const resumeSubscription = async (req, res, next) => {
+  try {
+    const daycareId = req.user.daycare_id;
+    const actorId = req.user.id;
+    const { reason, version, request_key } = req.body || {};
+    const result = await saasService.resumeDaycareSubscription(daycareId, actorId, reason, { version, request_key });
     res.json(result);
   } catch (err) {
     next(err);
@@ -232,6 +255,7 @@ module.exports = {
   deleteDaycare: req => saasService.deleteDaycare(req.params.id, req.body, req.user.id),
   registerDaycare,
   getStats,
+  getRevenue,
   listDaycares,
   getDaycare,
   approveDaycare,
@@ -252,4 +276,5 @@ module.exports = {
   getSystemHealth,
   exportDaycareData,
   cancelSubscription,
+  resumeSubscription,
 };

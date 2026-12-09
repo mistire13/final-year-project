@@ -104,6 +104,8 @@ const safeIntent = row => ({ id: row.id, email:row.email, terms: row.terms, stat
   subscription_change_id:row.subscription_change_id,renewal_period_start:row.renewal_period_start,
   recipient_institution:row.terms?.recipient_institution, recipient_name:row.terms?.recipient_name,
   expires_at: row.expires_at, provider: row.provider, payment_reference: row.payment_reference, version: row.version,
+  failed_attempts: Number.isInteger(row.failed_attempts) ? row.failed_attempts : 0,
+  max_auto_attempts: 3,
   server_time: new Date().toISOString(),
   verification: verificationSummary(row),
   message: row.status==='verification_pending' ? verificationMessage(row.verification) : undefined });
@@ -512,7 +514,7 @@ function createPaymentService(pool, options = {}) {
     const id = crypto.randomUUID(), token = crypto.randomBytes(32).toString('base64url');
     const row = (await pool.query(`INSERT INTO subscription_payment_intents
       (id,secret_hash,email,terms,status,amount,currency,recipient,expires_at,provider)
-      VALUES($1,$2,$3,$4,'pending',$5,'ETB',$6,NOW()+INTERVAL '5 minutes',$7) RETURNING *`,
+      VALUES($1,$2,$3,$4,'pending',$5,'ETB',$6,NOW()+INTERVAL '30 minutes',$7) RETURNING *`,
     [id,secretHash(token),email,JSON.stringify(terms),price,destination.account_number,input.provider])).rows[0];
     return { ...safeIntent(row), token };
   }
@@ -577,7 +579,8 @@ function createPaymentService(pool, options = {}) {
         }
       } catch (_) {}
     }
-    return safeIntent(row);
+    const failedCount = (await pool.query("SELECT COUNT(*)::int AS n FROM subscription_payment_attempts WHERE intent_id=$1 AND outcome='needs_review'", [id])).rows[0]?.n || 0;
+    return safeIntent({ ...row, failed_attempts: failedCount });
   }
   async function resumeRenewal(daycareId, id, body) {
     const {token}=validate(statusSchema,body);
@@ -630,6 +633,7 @@ function createPaymentService(pool, options = {}) {
       }
       await c.query('INSERT INTO subscription_payment_attempts(intent_id,provider,reference,outcome) VALUES($1,$2,$3,$4)',
         [id,input.provider,reference,verified?'matched':'needs_review']);
+      const failedCount = (await c.query("SELECT COUNT(*)::int AS n FROM subscription_payment_attempts WHERE intent_id=$1 AND outcome='needs_review'", [id])).rows[0]?.n || 0;
       const saved = (await c.query(`UPDATE subscription_payment_intents SET status=$2,verification=$3,version=version+1,updated_at=NOW() WHERE id=$1 RETURNING *`,
         [id,verified?'verified':'verification_pending',JSON.stringify({
           source:'veritas',
@@ -641,18 +645,19 @@ function createPaymentService(pool, options = {}) {
           http_status:check.httpStatus,
           retryable:!!check.retryable,
         })])).rows[0];
+      const savedWithAttempts = { ...saved, failed_attempts: failedCount };
       if (verified && daycare) {
         const actor = saved.created_by || (await c.query("SELECT id FROM users WHERE daycare_id=$1 AND role_id=1 AND status='active' ORDER BY id LIMIT 1",[daycare.id])).rows[0]?.id;
         try {
           const renewal = await applyRenewalLocked(c,daycare,saved,actor);
-          return {...saved,status:renewal.scheduled||renewal.blocked?'verified':'consumed',renewal_applied:!renewal.scheduled&&!renewal.blocked,scheduled_change:renewal.scheduled_change,subscription_ends_at:renewal.subscription_ends_at,
+          return {...savedWithAttempts,status:renewal.scheduled||renewal.blocked?'verified':'consumed',renewal_applied:!renewal.scheduled&&!renewal.blocked,scheduled_change:renewal.scheduled_change,subscription_ends_at:renewal.subscription_ends_at,
             message:renewal.scheduled?'Payment verified for the scheduled next period. Current access is unchanged until its effective date.':renewal.message};
         } catch (error) {
           if (error.statusCode !== 409) throw error;
-          return {...saved,renewal_applied:false,message:'Payment verified; renewal requires operator attention.'};
+          return {...savedWithAttempts,renewal_applied:false,message:'Payment verified; renewal requires operator attention.'};
         }
       }
-      return saved;
+      return savedWithAttempts;
     });
     return { ...safeIntent(updated),scheduled_change:updated?.scheduled_change, ...(updated?.renewal_applied === undefined ? {} : {renewal_applied:updated.renewal_applied,subscription_ends_at:updated.subscription_ends_at}),
       message: updated?.message || (updated?.status === 'verified' || updated?.status === 'consumed' ? 'Payment verified.' : verificationMessage(updated?.verification)) };
@@ -764,4 +769,4 @@ function createPaymentService(pool, options = {}) {
   }
   return { create, createRenewal, cancel, status, resumeRenewal, verify, list, review, recover, resolve, getSettings, updateSettings, publicSettings };
 }
-module.exports = { createPaymentService, verifySecret, secretHash, evaluateVerifiedPayment, matchesVerifiedPayment, lookupVeritas, canonicalReference, telebirrPhone };
+module.exports = { createPaymentService, verifySecret, secretHash, claimReferences, evaluateVerifiedPayment, matchesVerifiedPayment, lookupVeritas, canonicalReference, telebirrPhone };

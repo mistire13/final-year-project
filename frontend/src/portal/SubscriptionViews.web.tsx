@@ -48,6 +48,7 @@ export function Summary({ value, showPlanBreakdown = false }: { value: any; show
   const usedPct = activeChildren != null && maxChildren > 0 ? Math.min(100, Math.round((activeChildren / maxChildren) * 100)) : null;
   const endMs = value.subscription_ends_at ? Date.parse(value.subscription_ends_at) : NaN;
   const expired = Number.isFinite(endMs) ? endMs <= Date.now() : value.effective_status === 'expired';
+  const daysLeft = Number.isFinite(endMs) ? Math.max(0, Math.ceil((endMs - Date.now()) / 86400000)) : null;
   const features = value.features || {};
   const coreItems = isAm ? coreFeaturesAm : coreFeatures;
   const plusEntries = Object.entries(isAm ? plusFeatureLabelsAm : plusFeatureLabels);
@@ -55,7 +56,7 @@ export function Summary({ value, showPlanBreakdown = false }: { value: any; show
     <div><small>{isAm ? 'እቅድ እና የልጆች ገደብ' : 'Package and capacity'}</small><strong>{tierName} · {activeChildren != null ? `${activeChildren} / ${maxChildren}` : `${maxChildren}`} {isAm ? 'ልጆች' : 'children'}</strong>{usedPct != null && <div className="j-meter" aria-label={isAm ? 'የልጆች ምዝገባ መጠን' : 'Child enrollment capacity usage'}><div className={`j-meter-fill${usedPct >= 90 ? ' warn' : ''}`} style={{ width: `${usedPct}%` }} /></div>}</div>
     <div><small>{isAm ? 'ሁኔታ' : 'Status'}</small><strong>{translateStatus(String(value.effective_status || value.subscription_status || 'unknown'), dict)}</strong></div>
     <div><small>{isAm ? 'የእድሳት ዋጋ' : 'Renewal price'}</small><strong>{priceLabel(terms?.price, value.billing_cycle, locale)}</strong></div>
-    <div><small>{isAm ? 'የተከፈለበት እስከ · አዲስ አበባ' : 'Paid through · Addis Ababa'}</small><strong>{dateLabel(value.subscription_ends_at, locale)}</strong></div>
+    <div><small>{isAm ? 'የተከፈለበት እስከ · አዲስ አበባ' : 'Paid through · Addis Ababa'}</small><strong>{dateLabel(value.subscription_ends_at, locale)}</strong>{daysLeft !== null && <div style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: expired ? '#b91c1c' : daysLeft <= 5 ? '#b45309' : '#065f46' }}>{expired ? (isAm ? 'ጊዜው አብቅቷል' : 'Expired') : (isAm ? `እድሳት እስኪደርስ ${daysLeft} ቀን ቀርቷል` : `${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining until renewal`)}</div>}</div>
   </div>
   {showPlanBreakdown && <div className="j-plan-grid">
     <div className="j-plan-box">
@@ -246,7 +247,7 @@ export function SubscriptionNotice({ value, onOpen }: { value: any; onOpen: () =
   const { locale } = useLanguage();
   const isAm = locale === 'am';
   const end = value?.subscription_ends_at && new Date(value.subscription_ends_at).getTime();
-  if (!end || !Number.isFinite(end) || end > Date.now() + 3 * 86400000) return null;
+  if (!end || !Number.isFinite(end) || end > Date.now() + 5 * 86400000) return null;
   const expired = end <= Date.now();
   const msRemaining = end - Date.now();
   const daysRemaining = Math.max(0, Math.ceil(msRemaining / (1000 * 60 * 60 * 24)));
@@ -308,7 +309,7 @@ export function SubscriptionNotice({ value, onOpen }: { value: any; onOpen: () =
   );
 }
 
-export function DaycareSubscription() {
+export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<void> | void } = {}) {
   const { dict, locale } = useLanguage();
   const isAm = locale === 'am';
   const [value, setValue] = useState<any>(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
@@ -335,7 +336,15 @@ export function DaycareSubscription() {
         setIntent(restored);
       } else {
         const saved = window.sessionStorage.getItem(`ankelba_renewal_${summary.id}`);
-        if (saved) setIntent(JSON.parse(saved));
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (!parsed?.id || ['consumed', 'cancelled', 'resolved', 'rejected'].includes(parsed.status)) {
+            window.sessionStorage.removeItem(`ankelba_renewal_${summary.id}`);
+            setIntent(null);
+          } else {
+            setIntent(parsed);
+          }
+        }
       }
     } catch (e) { setError(apiError(e)); }
   };
@@ -351,11 +360,11 @@ export function DaycareSubscription() {
       if (result.status === 'verified' || result.status === 'consumed') {
         const applied = await portalApi.applyRenewalIntent(intent.id, intent.token);
         try { window.sessionStorage.removeItem(`ankelba_renewal_${value.id}`); } catch { }
-        setIntent(null); setNotice(renewalResultNotice(applied, locale)); await load();
+        setIntent(null); setNotice(renewalResultNotice(applied, locale)); await load(); await onUpdated?.();
       }
     } catch (e) { setError(apiError(e)); } finally { setBusy(false); }
   };
-  const apply = async () => { setBusy(true); setError(''); try { const applied = await portalApi.applyRenewalIntent(intent.id, intent.token); try { window.sessionStorage.removeItem(`ankelba_renewal_${value.id}`); } catch { } setIntent(null); setNotice(renewalResultNotice(applied, locale)); await load(); } catch (e) { setError(apiError(e)); } finally { setBusy(false); } };
+  const apply = async () => { setBusy(true); setError(''); try { const applied = await portalApi.applyRenewalIntent(intent.id, intent.token); try { window.sessionStorage.removeItem(`ankelba_renewal_${value.id}`); } catch { } setIntent(null); setNotice(renewalResultNotice(applied, locale)); await load(); await onUpdated?.(); } catch (e) { setError(apiError(e)); } finally { setBusy(false); } };
   const restart = async () => {
     if (!intent || !restartAcknowledged) return;
     setBusy(true); setError('');
@@ -419,18 +428,24 @@ export function DaycareSubscription() {
   };
 
   const handleCancelSubscription = async () => {
-    if (!cancelReason.trim()) {
-      setError(dict.portal.subCard.cancelReasonRequired);
+    const cleanReason = cancelReason.trim();
+    if (cleanReason.length < 12) {
+      setError(isAm ? 'እባክዎ ቢያንስ 12 ፊደል ያለው የማቋረጫ ምክንያት ያስገቡ።' : 'Please enter a cancellation reason of at least 12 characters.');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      const res = await portalApi.cancelSubscription({ reason: cancelReason });
+      const res = await portalApi.cancelSubscription({
+        reason: cleanReason,
+        version: value?.version,
+        request_key: `cancel_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      });
       setNotice(res.message || (isAm ? 'አባልነቱ በተሳካ ሁኔታ ተቋርጧል።' : 'Subscription successfully cancelled.'));
       setCancelModalOpen(false);
       setCancelReason('');
       await load();
+      await onUpdated?.();
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -438,6 +453,30 @@ export function DaycareSubscription() {
     }
   };
 
+  const handleResumeSubscription = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await portalApi.resumeSubscription({
+        reason: 'Daycare administrator resumed auto-renewal from portal',
+        version: value?.version,
+        request_key: `resume_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      });
+      setNotice(res.message || (isAm ? 'አባልነትዎ ተመልሶ ነቅቷል።' : 'Subscription resumed.'));
+      await load();
+      await onUpdated?.();
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const isCancelled = value?.subscription_status === 'cancelled' || value?.effective_status === 'cancelled';
+  const endMs = value?.subscription_ends_at ? Date.parse(value.subscription_ends_at) : NaN;
+  const canSelfResume = isCancelled && Number.isFinite(endMs) && endMs > Date.now();
+  const daysLeft = Number.isFinite(endMs) ? Math.max(0, Math.ceil((endMs - Date.now()) / 86400000)) : null;
   const expiredIntent = !!intent?.expires_at && new Date(intent.expires_at).getTime() <= Date.now();
   const mayRestart = !!intent && !['verified','consumed'].includes(intent.status) && (expiredIntent || ['rejected','resolved','cancelled'].includes(intent.status));
   const mayCancelIntent = canCancelPaymentSession(intent) && !expiredIntent && !mayRestart;
@@ -457,7 +496,7 @@ export function DaycareSubscription() {
     } catch (e) { setError(apiError(e)); }
     finally { setBusy(false); }
   };
-  return <div className="journey"><Card title={dict.portal.subCard.title}><p>{dict.portal.subCard.subtitle}</p>{error && <p role="alert" className="j-error">{error}</p>}{notice && <p role="status">{notice}</p>}{value && <><Summary value={value} showPlanBreakdown/><label>{dict.portal.subCard.paymentMethod}<select value={provider} disabled={busy||!!intent} onChange={event=>setProvider(event.target.value)}><option value="">{dict.portal.subCard.chooseMethod}</option>{bankAccounts.map(bank=><option key={bank.provider} value={bank.provider}>{bank.institution}</option>)}</select></label>{!bankAccounts.length&&<p>{isAm ? 'እድሳት ከመጀመርዎ በፊት የመቀበያ ሂሳብ ያዘጋጁ።' : 'Configure a receiving account before starting a renewal.'}</p>}<Button onClick={create} disabled={busy || !!intent || ['paid','blocked'].includes(value.scheduled_change?.status) || !bankAccounts.some(bank=>bank.provider===provider)}>{value.scheduled_change ? dict.portal.subCard.payScheduled : dict.portal.subCard.startRenewal}</Button></>}</Card>
+  return <div className="journey"><Card title={dict.portal.subCard.title}><p>{dict.portal.subCard.subtitle}</p>{error && <p role="alert" className="j-error">{error}</p>}{notice && <p role="status">{notice}</p>}{value && <><Summary value={value} showPlanBreakdown/><label>{dict.portal.subCard.paymentMethod}<select value={provider} disabled={busy || !!intent || isCancelled} onChange={event=>setProvider(event.target.value)}><option value="">{dict.portal.subCard.chooseMethod}</option>{bankAccounts.map(bank=><option key={bank.provider} value={bank.provider}>{bank.institution}</option>)}</select></label>{!bankAccounts.length&&<p>{isAm ? 'እድሳት ከመጀመርዎ በፊት የመቀበያ ሂሳብ ያዘጋጁ።' : 'Configure a receiving account before starting a renewal.'}</p>}{isCancelled && <p className="j-muted" style={{ marginTop: 4 }}>{isAm ? 'የእድሳት ክፍያ ለመጀመር መጀመሪያ ከታች አባልነትዎን መልሰው ያንቁ።' : 'Resume your subscription below before starting a renewal payment.'}</p>}<Button onClick={create} disabled={busy || !!intent || isCancelled || ['paid','blocked'].includes(value.scheduled_change?.status) || !bankAccounts.some(bank=>bank.provider===provider)}>{value.scheduled_change ? dict.portal.subCard.payScheduled : dict.portal.subCard.startRenewal}</Button></>}</Card>
     {intent && <Card title={dict.portal.subCard.renewalTitle}><p>{isAm ? `${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} ወደ ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'የተዘጋጀው ሂሳብ'} ይክፈሉ። ${intent.terms?.recipient_provider==='cbe'?'ከዚያ የCBE ደረሰኝ ሊንክ ወይም FT ቁጥር ያስገቡ።':'ከዚያ የግብይት መለያ ቁጥርዎን ያስገቡ።'}` : `Pay ${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} to ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'the configured receiving account'}. ${intent.terms?.recipient_provider==='cbe'?'Then paste your CBE receipt link or enter your FT transaction reference.':'Then enter your transaction reference.'}`}</p><p role="status">{dict.portal.subCard.statusLabel}: {translateStatus(String(intent.status), dict)}</p>
       <VeritasReceiptDetails verification={intent.verification} status={intent.status} />
       {['verified','consumed'].includes(intent.status) ? <Button disabled={busy} onClick={apply}>{intent.status === 'consumed' ? (isAm ? 'የተመዘገበውን እድሳት አድስ' : 'Refresh recorded renewal') : (isAm ? 'የተረጋገጠውን እድሳት ተግብር' : 'Apply verified renewal')}</Button> : mayRestart ? <div className="j-panel">
@@ -495,9 +534,19 @@ export function DaycareSubscription() {
 
         <div style={{ borderTop: '1px solid #eeece6', paddingTop: 16 }}>
           <h4 style={{ margin: '0 0 6px 0', fontSize: 15 }}>{dict.portal.subCard.cancelHeading}</h4>
-          {value.subscription_status === 'cancelled' || value.effective_status === 'cancelled' ? (
-            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '12px 16px', color: '#92400e', fontSize: 13 }}>
-              <strong>{isAm ? 'መቋረጡ ተይዟል፦' : 'Cancellation Scheduled:'}</strong> {isAm ? `አባልነትዎ አይታደስም። ዴይኬርዎ እስከ ${dateLabel(value.subscription_ends_at, locale)} ድረስ ሙሉ በሙሉ ይሰራል።` : <>Your subscription will not renew. Your center remains fully functional through <strong>{dateLabel(value.subscription_ends_at, locale)}</strong>.</>}
+          {isCancelled ? (
+            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '14px 18px', color: '#92400e', fontSize: 13.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <strong>{isAm ? 'መቋረጡ ተይዟል፦' : 'Cancellation Scheduled:'}</strong>{' '}
+                {isAm
+                  ? `አባልነትዎ አይታደስም። ዴይኬርዎ እስከ ${dateLabel(value.subscription_ends_at, locale)}${daysLeft !== null ? ` (${daysLeft} ቀን ቀርቷል)` : ''} ድረስ ሙሉ በሙሉ ይሰራል።`
+                  : <>Your subscription will not renew. Full access continues through <strong>{dateLabel(value.subscription_ends_at, locale)}</strong>{daysLeft !== null ? ` (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining)` : ''}.</>}
+              </div>
+              {canSelfResume && (
+                <Button variant="primary" disabled={busy} onClick={() => void handleResumeSubscription()}>
+                  {isAm ? 'አባልነትን መልሰህ አንቃ' : 'Resume Subscription'}
+                </Button>
+              )}
             </div>
           ) : (
             <>
@@ -514,19 +563,23 @@ export function DaycareSubscription() {
                 <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: 18, marginTop: 12 }}>
                   <h4 style={{ color: '#991b1b', margin: '0 0 6px 0' }}>{isAm ? 'አባልነት ማቆምን ያረጋግጡ' : 'Confirm Subscription Cancellation'}</h4>
                   <p style={{ fontSize: 13, color: '#7f1d1d', margin: '0 0 12px 0' }}>
-                    {isAm ? 'ከመውጣትዎ በፊት ከላይ ያለውን ሙሉ መዝገብዎን እንዲያወርዱ እንመክራለን። እባክዎ የሚወጡበትን ምክንያት ይጻፉ፦' : 'We recommend downloading your complete records archive above before completing offboarding. Please state your reason for leaving:'}
+                    {isAm ? 'ከመውጣትዎ በፊት ከላይ ያለውን ሙሉ መዝገብዎን እንዲያወርዱ እንመክራለን። እባክዎ ቢያንስ 12 ፊደል ያለው ምክንያት ይጻፉ፦' : 'We recommend downloading your complete records archive above before cancelling. Please state your reason (at least 12 characters):'}
                   </p>
                   <label style={{ display: 'block', marginBottom: 12 }}>
                     <textarea
                       placeholder={isAm ? 'እባክዎ የሚያቋርጡበትን ምክንያት ይንገሩን…' : 'Please tell us why you are cancelling...'}
                       required
+                      minLength={12}
                       value={cancelReason}
                       onChange={e => setCancelReason(e.target.value)}
                       style={{ width: '100%', minHeight: 70, padding: 8, borderRadius: 6, border: '1.5px solid #fca5a5', outline: 'none' }}
                     />
+                    <span style={{ display: 'block', fontSize: 12, color: cancelReason.trim().length >= 12 ? '#065f46' : '#7f1d1d', marginTop: 4 }}>
+                      {cancelReason.trim().length}/12 {isAm ? 'ፊደላት' : 'minimum characters'}
+                    </span>
                   </label>
                   <div style={{ display: 'flex', gap: 10 }}>
-                    <Button variant="danger" disabled={busy || !cancelReason.trim()} onClick={() => void handleCancelSubscription()}>
+                    <Button variant="danger" disabled={busy || cancelReason.trim().length < 12} onClick={() => void handleCancelSubscription()}>
                       {isAm ? 'መቋረጡን አረጋግጥ' : 'Confirm Cancellation'}
                     </Button>
                     <Button variant="ghost" disabled={busy} onClick={() => { setCancelModalOpen(false); setCancelReason(''); }}>
@@ -733,8 +786,14 @@ function ManageSubscription({ value, offers, onSaved, onRefreshOffers }: { value
 export function OperatorSubscriptions({ daycares, initialId, onChanged }: { daycares: any[]; initialId?: number; onChanged: () => Promise<void> }) {
   const { locale } = useLanguage();
   const isAm = locale === 'am';
-  const [tab, setTab] = useState<'payments' | 'packages' | 'subscriptions' | 'settings'>('payments'), [offers, setOffers] = useState<PackageOffer[]>([]), [id, setId] = useState(initialId || 0), [value, setValue] = useState<any>(null), [error, setError] = useState('');
+  const [tab, setTab] = useState<'payments' | 'packages' | 'subscriptions' | 'settings'>(initialId ? 'subscriptions' : 'payments'), [offers, setOffers] = useState<PackageOffer[]>([]), [id, setId] = useState(initialId || 0), [value, setValue] = useState<any>(null), [error, setError] = useState('');
   const selectedId = useRef(id); selectedId.current = id;
+  useEffect(() => {
+    if (initialId) {
+      setId(initialId);
+      setTab('subscriptions');
+    }
+  }, [initialId]);
   const loadOffers = async () => { setOffers(await operatorApi.packages()); };
   useEffect(() => { void loadOffers().catch(e => setError(apiError(e))); }, []);
   useEffect(() => { let live = true; setValue(null); if (id) operatorApi.subscription(id).then(result => { if (live) setValue(result); }).catch(e => { if (live) setError(apiError(e)); }); return () => { live = false; }; }, [id]);

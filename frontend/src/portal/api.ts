@@ -75,7 +75,8 @@ export const portalApi = {
   async applyRenewalIntent(id: number | string, token: string) { return (await portalClient.post(`/saas/subscription/payment-intents/${id}/apply`,{token})).data; },
   async applicationStatus(email: string, password: string) { return (await portalClient.post('/saas/application-status',{email,password})).data; },
   async subscription() { return (await portalClient.get('/saas/subscription')).data; },
-  async cancelSubscription(body?: { reason?: string }) { return (await portalClient.post('/saas/subscription/cancel', body || {})).data; },
+  async cancelSubscription(body?: { reason?: string; version?: number; request_key?: string }) { return (await portalClient.post('/saas/subscription/cancel', body || {})).data; },
+  async resumeSubscription(body?: { reason?: string; version?: number; request_key?: string }) { return (await portalClient.post('/saas/subscription/resume', body || {})).data; },
   async exportDaycareData() { return (await portalClient.get('/saas/subscription/export-data')).data; },
   async session() {
     const token = portalTokenStorage.getToken();
@@ -303,6 +304,7 @@ export const operatorApi={
     return data;
   },
   async getSuperAdminStats(){return (await operatorClient.get('/super-admin/stats')).data;},
+  async getSuperAdminRevenue(params?: { limit?: number; offset?: number }){return (await operatorClient.get('/super-admin/revenue', { params })).data;},
   async getSuperAdminDaycares(){return (await operatorClient.get('/super-admin/daycares')).data;},
   async getSuperAdminAuditLogs(){return (await operatorClient.get('/super-admin/audit-logs')).data;},
   async getSuperAdminSystemHealth(){return (await operatorClient.get('/super-admin/system-health')).data;},

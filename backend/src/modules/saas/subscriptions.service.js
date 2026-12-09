@@ -215,7 +215,9 @@ function createSubscriptions(pool,options={}) {
         review_reason: appRow.rejection_reason || (appRow.status === 'rejected' ? 'Application not approved.' : null),
         created_daycare_id: appRow.created_daycare_id,
         created_at: appRow.created_at,
-        expiry_policy: 'Applications are reviewed by a Super Administrator after payment confirmation.',
+        expiry_policy: isApprovedOrActive
+          ? 'Your verified payment activated your daycare subscription automatically.'
+          : 'Unverified payments are reviewed by a Super Administrator before activation.',
         payment_method: 'Reference verification or operator review; no automatic charges',
       };
     }

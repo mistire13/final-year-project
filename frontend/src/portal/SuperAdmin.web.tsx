@@ -5,11 +5,14 @@ import "./saas.css";
 import "./profile-detail.css";
 import { operatorApi as portalApi, apiError } from "./api";
 
-import { Badge, Button, Card, Icon, PasswordInput } from "./ui.web";
+import { Badge, Button, Card, Icon, PasswordInput, openDataUrlSafe } from "./ui.web";
 import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { OperatorSubscriptions } from "./SubscriptionViews.web";
 import { AccountSecurity } from "./AccountSecurity.web";
+import { SuperAdminRevenue, PlatformRevenueData } from "./SuperAdminRevenue.web";
+import VeritasReceiptDetails from "./VeritasReceiptDetails.web";
 import { hydrateLocaleIfUnset, useLanguage } from "../context/LanguageContext";
+import { formatCurrencyETB } from "../i18n";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 
 const logo = require("../../design/figma-exports/ankelba-symbol.png");
@@ -17,16 +20,28 @@ const logo = require("../../design/figma-exports/ankelba-symbol.png");
 interface DaycareItem {
   id: number;
   name: string;
+  business_name?: string | null;
+  tin_number?: string | null;
   slug: string;
   contact_email: string;
   contact_phone: string;
   address: string;
   license_number: string;
+  license_document_url?: string | null;
+  planned_capacity?: number | null;
+  operating_hours?: string | null;
+  center_description?: string | null;
+  failed_payment_attempts?: number;
   status: "pending" | "active" | "suspended" | "rejected";
   subscription_plan: "trial" | "standard" | "premium";
   subscription_terms?: any;
   payment_status?: string | null;
   payment_reference?: string | null;
+  payment_provider?: string | null;
+  payment_verification?: any;
+  payment_amount?: number | null;
+  payment_currency?: string | null;
+  payment_recipient?: string | null;
   subscription_status?: string;
   billing_cycle?: string;
   subscription_ends_at?: string | null;
@@ -53,6 +68,12 @@ interface PlatformStats {
   active_trials: number;
   active_subscriptions?: number;
   overdue_subscriptions?: number;
+  expiring_soon_subscriptions?: number;
+  pending_payment_reviews?: number;
+  pending_payment_amount_etb?: number;
+  confirmed_revenue_etb?: number;
+  this_month_revenue_etb?: number;
+  active_mrr_etb?: number;
 }
 
 interface PlatformUser {
@@ -104,6 +125,7 @@ interface SystemHealthInfo {
 
 type SuperAdminPage =
   | "overview"
+  | "revenue"
   | "daycares"
   | "applications"
   | "subscriptions"
@@ -134,6 +156,7 @@ export default function SuperAdmin() {
 
   // Platform Data
   const [stats, setStats] = useState<PlatformStats | null>(null);
+  const [revenue, setRevenue] = useState<PlatformRevenueData | null>(null);
   const [daycares, setDaycares] = useState<DaycareItem[]>([]);
   const [users, setUsers] = useState<PlatformUser[]>([]);
   const [userTotal,setUserTotal]=useState(0);
@@ -143,9 +166,13 @@ export default function SuperAdmin() {
   const [usersError,setUsersError]=useState('');
   const [auditLogs, setAuditLogs] = useState<PlatformAuditLog[]>([]);
   const [health, setHealth] = useState<SystemHealthInfo | null>(null);
+  const [broadcastMessage, setBroadcastMessage] = useState("");
+  const [broadcastLevel, setBroadcastLevel] = useState<"info" | "warning" | "alert">("info");
+  const [broadcastActive, setBroadcastActive] = useState(false);
+  const [broadcastSaving, setBroadcastSaving] = useState(false);
 
   // Filters & Searches
-  const [daycareTab, setDaycareTab] = useState<"all" | "active" | "suspended" | "pending">("all");
+  const [daycareTab, setDaycareTab] = useState<"all" | "active" | "suspended" | "pending" | "expiring">("all");
   const [daycareSearch, setDaycareSearch] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState<"all" | "admin" | "caregiver" | "parent" | "super_admin">("all");
   const [userSearch, setUserSearch] = useState("");
@@ -198,6 +225,11 @@ export default function SuperAdmin() {
     daycare: null,
   });
 
+  const [approveVerifiedRef, setApproveVerifiedRef] = useState("");
+  const [approveEvidenceRef, setApproveEvidenceRef] = useState("");
+  const [approveReason, setApproveReason] = useState("");
+  const [approvePaymentConfirmed, setApprovePaymentConfirmed] = useState(false);
+
   const [actionBusyId, setActionBusyId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DaycareItem | null>(null);
   const [deleteName, setDeleteName] = useState("");
@@ -207,6 +239,10 @@ export default function SuperAdmin() {
   useEffect(() => { setActionError(''); }, [approveModal.open, rejectModal.open]);
   const clearSubViews = () => {
     setApproveModal({ open: false, daycare: null, plan: "standard", trialDays: 30 });
+    setApproveVerifiedRef("");
+    setApproveEvidenceRef("");
+    setApproveReason("");
+    setApprovePaymentConfirmed(false);
     setRejectModal({ open: false, daycare: null, reason: "" });
     setInspectModal({ open: false, daycare: null });
     setDeleteTarget(null);
@@ -251,17 +287,25 @@ export default function SuperAdmin() {
     setDataLoading(true);
     setDataError("");
     try {
-      const [s, d, a, h] = await Promise.all([
+      const [s, r, d, a, h, b] = await Promise.all([
         portalApi.getSuperAdminStats(),
+        portalApi.getSuperAdminRevenue({ limit: 100 }).catch(() => null),
         portalApi.getSuperAdminDaycares(),
         portalApi.getSuperAdminAuditLogs(),
         portalApi.getSuperAdminSystemHealth(),
+        portalApi.getBroadcast().catch(() => null),
       ]);
       if (s) setStats(s);
+      if (r) setRevenue(r);
       if (d) setDaycares(d);
       void loadUserDirectory();
       if (a) setAuditLogs(a);
       if (h) setHealth(h);
+      if (b) {
+        setBroadcastMessage(b.message || "");
+        setBroadcastLevel(["info", "warning", "alert"].includes(b.level) ? b.level : "info");
+        setBroadcastActive(Boolean(b.active));
+      }
       setLastRefreshed(new Date());
     } catch (err) {
       setDataError(isAm ? "የመድረኩን መረጃ ማደስ አልተቻለም። የሚታየው መረጃ የቆየ ሊሆን ይችላል። 'አድስ' የሚለውን ይሞክሩ።" : "Platform records could not be refreshed. Displayed records may be out of date. Retry with Refresh.");
@@ -312,6 +356,7 @@ export default function SuperAdmin() {
     await portalApi.logout().catch(() => {});
     setUser(null);
     setStats(null);
+    setRevenue(null);
     setDaycares([]);
     setUsers([]);
     setAuditLogs([]);
@@ -319,15 +364,50 @@ export default function SuperAdmin() {
     showToast(isAm ? "ከዋና አስተዳዳሪ መቆጣጠሪያ ወጥተዋል።" : "Signed out from Super Admin console.");
   };
 
+  const handleSaveBroadcast = async (activeOverride?: boolean) => {
+    setBroadcastSaving(true);
+    try {
+      const nextActive = activeOverride ?? broadcastActive;
+      const saved = await portalApi.setBroadcast({
+        message: broadcastMessage.trim(),
+        level: broadcastLevel,
+        active: nextActive,
+      });
+      setBroadcastMessage(saved.message || "");
+      setBroadcastLevel(["info", "warning", "alert"].includes(saved.level) ? saved.level : "info");
+      setBroadcastActive(Boolean(saved.active));
+      showToast(
+        saved.active
+          ? (isAm ? "የመድረክ ማስታወቂያው ታትሟል።" : "Platform announcement published.")
+          : (isAm ? "የመድረክ ማስታወቂያው ተነስቷል።" : "Platform announcement cleared."),
+      );
+    } catch (err: any) {
+      showToast(apiError(err));
+    } finally {
+      setBroadcastSaving(false);
+    }
+  };
+
   // Daycare Management Actions
   const handleApproveConfirm = async () => {
     if (!approveModal.daycare) return;
-    const dId = approveModal.daycare.id;
+    const d = approveModal.daycare;
+    const dId = d.id;
+    const needsManualPaymentReview = d.payment_status === "verification_pending";
     setActionBusyId(dId);
+    setActionError("");
     try {
-      await portalApi.approveDaycare(dId);
-      showToast(isAm ? `"${approveModal.daycare.name}" ዴይኬር በተሳካ ሁኔታ ጸድቋል።` : `Daycare "${approveModal.daycare.name}" approved successfully.`);
-      setApproveModal({ open: false, daycare: null, plan: "standard", trialDays: 30 });
+      const payload = needsManualPaymentReview
+        ? {
+            verified_reference: approveVerifiedRef.trim(),
+            evidence_reference: approveEvidenceRef.trim(),
+            reason: approveReason.trim(),
+            amount_and_receiver_confirmed: approvePaymentConfirmed,
+          }
+        : undefined;
+      await portalApi.approveDaycare(dId, payload);
+      showToast(isAm ? `"${d.name}" ዴይኬር በተሳካ ሁኔታ ጸድቋል።` : `Daycare "${d.name}" approved successfully.`);
+      clearSubViews();
       await loadAllPlatformData();
     } catch (err: any) {
       setActionError(apiError(err));
@@ -406,11 +486,20 @@ export default function SuperAdmin() {
       .slice(0, 2);
   };
 
+  const isExpiringOrOverdue = (d: DaycareItem) => {
+    if (d.status !== "active" || !d.subscription_ends_at) return false;
+    const endsMs = Date.parse(d.subscription_ends_at);
+    return Number.isFinite(endsMs) && endsMs <= Date.now() + 5 * 86400000;
+  };
+
+  const expiringDaycares = daycares.filter(isExpiringOrOverdue);
+
   // Filtered Daycares
   const filteredDaycares = daycares.filter((d) => {
     if (daycareTab === "pending" && d.status !== "pending") return false;
     if (daycareTab === "active" && d.status !== "active") return false;
     if (daycareTab === "suspended" && d.status !== "suspended") return false;
+    if (daycareTab === "expiring" && !isExpiringOrOverdue(d)) return false;
 
     if (daycareSearch.trim()) {
       const q = daycareSearch.toLowerCase();
@@ -756,6 +845,19 @@ export default function SuperAdmin() {
             </a>
 
             <a
+              href="#revenue"
+              className={"p-nav-link " + (activePage === "revenue" ? "active" : "")}
+              onClick={(e) => {
+                e.preventDefault();
+                setActivePage("revenue");
+                setMobileMenuOpen(false);
+              }}
+            >
+              <Icon name="award" size={18} />
+              {dict.superAdmin.revenueTab}
+            </a>
+
+            <a
               href="#daycares"
               className={"p-nav-link " + (activePage === "daycares" ? "active" : "")}
               onClick={(e) => {
@@ -797,8 +899,34 @@ export default function SuperAdmin() {
                 </span>
               )}
             </a>
-            <a href="#subscriptions" className={"p-nav-link " + (activePage === "subscriptions" ? "active" : "")} onClick={(e) => { e.preventDefault(); setActivePage("subscriptions"); setMobileMenuOpen(false); }}>
-              <Icon name="file" size={18} /> {dict.superAdmin.billingTab}
+            <a
+              href="#subscriptions"
+              className={"p-nav-link " + (activePage === "subscriptions" ? "active" : "")}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
+              onClick={(e) => {
+                e.preventDefault();
+                setActivePage("subscriptions");
+                setMobileMenuOpen(false);
+              }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Icon name="file" size={18} />
+                {dict.superAdmin.billingTab}
+              </span>
+              {(stats?.pending_payment_reviews ?? 0) > 0 && (
+                <span
+                  style={{
+                    background: "#b45309",
+                    color: "#fff",
+                    fontSize: 13,
+                    fontWeight: 800,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                  }}
+                >
+                  {stats?.pending_payment_reviews}
+                </span>
+              )}
             </a>
           </nav>
         </div>
@@ -925,6 +1053,7 @@ export default function SuperAdmin() {
             Ankelba Cloud <span>/</span> {dict.superAdmin.platformAdmin} <span>/</span>{" "}
             <strong>
               {activePage === "overview" && dict.superAdmin.overviewTab}
+              {activePage === "revenue" && dict.superAdmin.revenueTab}
               {activePage === "daycares" && dict.superAdmin.daycareDirectory}
               {activePage === "applications" && dict.superAdmin.applicationsQueue}
               {activePage === "subscriptions" && dict.superAdmin.billingTab}
@@ -969,13 +1098,60 @@ export default function SuperAdmin() {
               <div className="journey j-panel" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 18px" }}>
                 <p style={{ margin: "0 0 8px" }}>{isAm ? <>ለ<strong>{approveModal.daycare.admin_email}</strong> አስተዳዳሪ <strong>{approveModal.daycare.name}</strong>ን አጽድቅ።</> : <>Approve <strong>{approveModal.daycare.name}</strong> for administrator <strong>{approveModal.daycare.admin_email}</strong>.</>}</p>
                 <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14 }}>{dict.portal.pages.licenseLabel}: <strong>{approveModal.daycare.license_number || (isAm ? "መደበኛ ምዝገባ" : "Standard Registration")}</strong> · {dict.portal.pages.physicalAddressLabel}: <strong>{approveModal.daycare.address || (isAm ? "አዲስ አበባ" : "Addis Ababa")}</strong></p>
-                <p style={{ margin: 0, color: "#166534", fontSize: 14, fontWeight: 600 }}>{isAm ? "ማጽደቅ የዴይኬሩን የስራ ቦታ ይከፍታል እንዲሁም የተከፈለበትን ጊዜ ያስጀምራል። የተረጋገጠ ክፍያ ያስፈልጋል።" : "Approval activates the daycare workspace and starts the paid period. A confirmed payment is required."}</p>
+                <p style={{ margin: 0, color: "#166534", fontSize: 14, fontWeight: 600 }}>
+                  {approveModal.daycare.payment_status === "verification_pending"
+                    ? (isAm ? "Plan B ግምገማ፦ ራስ-ሰር የባንክ ማረጋገጫ ስላልተጠናቀቀ ከማጽደቅዎ በፊት ክፍያውንና ተቀባይ ሂሳቡን በግል ያረጋግጡ።" : "Plan B review: Automatic verification did not finish. Independently confirm the payment reference, amount, and receiving account before activating.")
+                    : (isAm ? "ማጽደቅ የዴይኬሩን የስራ ቦታ ይከፍታል እንዲሁም የተከፈለበትን ጊዜ ያስጀምራል። የተረጋገጠ ክፍያ ያስፈልጋል።" : "Approval activates the daycare workspace and starts the paid period. A confirmed payment is required.")}
+                </p>
               </div>
+              {approveModal.daycare.payment_status === "verification_pending" && (
+                <div className="journey j-form" style={{ marginTop: 16 }}>
+                  <VeritasReceiptDetails verification={approveModal.daycare.payment_verification} status={approveModal.daycare.payment_status} />
+                  <p style={{ margin: "4px 0", fontSize: 14 }}>
+                    <strong>{isAm ? "የክፍያ ዝርዝር፦" : "Submitted Payment:"}</strong>{" "}
+                    {approveModal.daycare.payment_amount ?? approveModal.daycare.subscription_terms?.price}{" "}
+                    {approveModal.daycare.payment_currency || approveModal.daycare.subscription_terms?.currency || "ETB"} ·{" "}
+                    {approveModal.daycare.payment_provider || "bank"} ·{" "}
+                    {isAm ? "ተቀባይ ሂሳብ፦" : "Receiving account:"} {approveModal.daycare.payment_recipient || "—"}
+                  </p>
+                  <label>
+                    {isAm ? "በራስዎ የተረጋገጠ የግብይት መለያ" : "Independently verified transaction reference"}
+                    <input minLength={4} maxLength={200} value={approveVerifiedRef} onChange={(e) => setApproveVerifiedRef(e.target.value)} />
+                  </label>
+                  <label>
+                    {isAm ? "የማረጋገጫ ወይም የማስረጃ መለያ" : "Evidence or bank receipt reference"}
+                    <input minLength={4} maxLength={200} value={approveEvidenceRef} onChange={(e) => setApproveEvidenceRef(e.target.value)} />
+                  </label>
+                  <label>
+                    {isAm ? "የግምገማ ምክንያት (ቢያንስ 12 ፊደል)" : "Verification details & approval reason (min 12 chars)"}
+                    <textarea minLength={12} maxLength={1000} value={approveReason} onChange={(e) => setApproveReason(e.target.value)} />
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <input type="checkbox" checked={approvePaymentConfirmed} onChange={(e) => setApprovePaymentConfirmed(e.target.checked)} />
+                    <span>
+                      {isAm
+                        ? "ትክክለኛው መጠን እና ተቀባዩ ሂሳብ ከዚህ ክፍያ ጋር መመሳሰላቸውን በግል አረጋግጫለሁ።"
+                        : "I independently confirmed the exact payment amount and receiving account match this application."}
+                    </span>
+                  </label>
+                </div>
+              )}
               {actionError && <p role="alert" style={{color:'#9d3028'}}>{actionError}</p>}
               <div className="pf-form-actions">
                 <Button variant="secondary" onClick={clearSubViews} disabled={actionBusyId !== null}>{dict.common.cancel}</Button>
-                <Button variant="success" onClick={handleApproveConfirm} disabled={actionBusyId !== null}>
-                  {actionBusyId === approveModal.daycare.id ? (isAm ? "በማጽደቅ ላይ…" : "Approving...") : (isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Application →")}
+                <Button
+                  variant="success"
+                  onClick={handleApproveConfirm}
+                  disabled={
+                    actionBusyId !== null ||
+                    (approveModal.daycare.payment_status === "verification_pending" &&
+                      (approveVerifiedRef.trim().length < 4 ||
+                        approveEvidenceRef.trim().length < 4 ||
+                        approveReason.trim().length < 12 ||
+                        !approvePaymentConfirmed))
+                  }
+                >
+                  {actionBusyId === approveModal.daycare.id ? (isAm ? "በማጽደቅ ላይ…" : "Approving...") : (isAm ? "ክፍያ አረጋግጥና ዴይኬሩን አጽድቅ →" : "Verify Payment & Activate Center →")}
                 </Button>
               </div>
             </section>
@@ -1064,15 +1240,48 @@ export default function SuperAdmin() {
             <section className="pf-section">
               <div className="pf-form-grid cols-2">
                 <div className="pf-field"><span className="pf-field-label">{isAm ? "ዋና አስተዳዳሪ" : "Primary Administrator"}</span><div className="pf-field-value">{inspectModal.daycare.admin_name} · {inspectModal.daycare.admin_email}</div></div>
-                <div className="pf-field"><span className="pf-field-label">{isAm ? "ፈቃድ እና አድራሻ" : "License & Address"}</span><div className="pf-field-value">{inspectModal.daycare.license_number || "—"} · {inspectModal.daycare.address || "—"}</div></div>
+                <div className="pf-field">
+                  <span className="pf-field-label">{isAm ? "የንግድ ስም፣ TIN እና አድራሻ" : "Business Name, TIN & Address"}</span>
+                  <div className="pf-field-value">
+                    {inspectModal.daycare.business_name ? `${inspectModal.daycare.business_name} · ` : ""}
+                    TIN: {inspectModal.daycare.tin_number || inspectModal.daycare.license_number || "—"} · {inspectModal.daycare.address || "—"}
+                  </div>
+                  {inspectModal.daycare.license_document_url && (
+                    <div style={{ marginTop: 6 }}>
+                      <Button variant="secondary small" icon="download" onClick={() => openDataUrlSafe(inspectModal.daycare!.license_document_url!, `${String(inspectModal.daycare!.name || "daycare").replace(/\s+/g, "_")}_license`)}>
+                        {isAm ? "የንግድ ፈቃድ ሰነድ ክፈት" : "View Business License"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
                 <div className="pf-field"><span className="pf-field-label">{isAm ? "የአባልነት እቅድ" : "Subscription Plan"}</span><div className="pf-field-value">{(inspectModal.daycare.subscription_terms?.name || ((inspectModal.daycare.subscription_terms?.code || inspectModal.daycare.subscription_plan || inspectModal.daycare.requested_plan) === "premium" ? "Plus" : "Standard"))}{inspectModal.daycare.subscription_status ? ` (${inspectModal.daycare.subscription_status})` : ""}</div></div>
-                <div className="pf-field"><span className="pf-field-label">{isAm ? "የልጆች ምዝገባ እና ሰራተኞች" : "Student Enrollment & Staff"}</span><div className="pf-field-value">{inspectModal.daycare.active_children_count || 0}{inspectModal.daycare.max_children ? ` / ${inspectModal.daycare.max_children}` : ""} {isAm ? "ንቁ ልጆች" : "Active Children"} · {inspectModal.daycare.staff_count || 0} {isAm ? "ሰራተኞች" : "staff"}</div></div>
+                <div className="pf-field"><span className="pf-field-label">{isAm ? "የልጆች ምዝገባ እና ሰራተኞች" : "Student Enrollment & Staff"}</span><div className="pf-field-value">{inspectModal.daycare.active_children_count || 0}{inspectModal.daycare.max_children ? ` / ${inspectModal.daycare.max_children}` : ""} {isAm ? "ንቁ ልጆች" : "Active Children"} · {inspectModal.daycare.staff_count || 0} {isAm ? "ሰራተኞች" : "staff"}{inspectModal.daycare.planned_capacity ? ` · ${isAm ? "የታቀደ አቅም፦" : "Planned capacity:"} ${inspectModal.daycare.planned_capacity}` : ""}</div></div>
+                {(inspectModal.daycare.operating_hours || inspectModal.daycare.center_description) && (
+                  <div className="pf-field" style={{ gridColumn: "1 / -1" }}>
+                    <span className="pf-field-label">{isAm ? "የስራ ሰዓት እና መግለጫ" : "Operating Hours & Overview"}</span>
+                    <div className="pf-field-value">
+                      {inspectModal.daycare.operating_hours && <div><strong>{isAm ? "ሰዓት፦" : "Hours:"}</strong> {inspectModal.daycare.operating_hours}</div>}
+                      {inspectModal.daycare.center_description && <div style={{ marginTop: 4 }}>{inspectModal.daycare.center_description}</div>}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="pf-form-actions"><Button variant="primary" onClick={clearSubViews}>{dict.common.close}</Button></div>
             </section>
           </div>
         ) : (
         <PageTransition page={activePage} className="">
+          {activePage === "revenue" && (
+            <SuperAdminRevenue
+              revenue={revenue}
+              loading={dataLoading}
+              onOpenReview={() => setActivePage("subscriptions")}
+              onManageDaycareSubscription={(id) => {
+                setSubscriptionId(id);
+                setActivePage("subscriptions");
+              }}
+            />
+          )}
           {activePage === "subscriptions" && <OperatorSubscriptions daycares={daycares} initialId={subscriptionId} onChanged={loadAllPlatformData} />}
           
           {/* ========================================================================= */}
@@ -1108,12 +1317,49 @@ export default function SuperAdmin() {
                           : `Action Required: ${pendingDaycares.length} Daycare Application${pendingDaycares.length > 1 ? "s" : ""} Awaiting Review`}
                       </strong>
                       <span style={{ fontSize: 14, color: "#6e4510" }}>
-                        {isAm ? "አዳዲስ ዴይኬሮች መረጋገጥና ስራ መጀመር ይፈልጋሉ።" : "Prospective daycare centers submitted for administrative verification and workspace activation."}
+                        {isAm ? "ራስ-ሰር የክፍያ ማረጋገጫ ያልተጠናቀቀላቸው ማመልከቻዎች የእጅ ማረጋገጫ ይጠብቃሉ (Plan B)።" : "Applications whose automatic payment verification did not complete await manual fallback confirmation (Plan B)."}
                       </span>
                     </div>
                   </div>
                   <Button variant="accent" onClick={() => setActivePage("applications")}>
                     {isAm ? "ማመልከቻዎችን እይ →" : "Inspect Applications Queue →"}
+                  </Button>
+                </div>
+              )}
+
+              {/* Alert Banner if Pending Payment Reviews Exist */}
+              {(stats?.pending_payment_reviews ?? 0) > 0 && (
+                <div
+                  style={{
+                    background: "linear-gradient(90deg, #fffbeb 0%, #fffdf6 100%)",
+                    border: "1.5px solid #f59e0b",
+                    borderRadius: 16,
+                    padding: "16px 24px",
+                    marginBottom: 20,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 16,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                    <span style={{ color: "#b45309", display: "flex", alignItems: "center" }}>
+                      <Icon name="file" size={24} />
+                    </span>
+                    <div>
+                      <strong style={{ fontSize: 16, color: "#92400e", display: "block" }}>
+                        {isAm
+                          ? `${stats?.pending_payment_reviews} የአባልነት ክፍያ${(stats?.pending_payment_reviews ?? 0) > 1 ? "ዎች" : ""} (${formatCurrencyETB(stats?.pending_payment_amount_etb ?? 0, locale)}) ማረጋገጫ ይጠብቃሉ`
+                          : `${stats?.pending_payment_reviews} Subscription Payment${(stats?.pending_payment_reviews ?? 0) > 1 ? "s" : ""} (${formatCurrencyETB(stats?.pending_payment_amount_etb ?? 0, locale)}) Awaiting Verification`}
+                      </strong>
+                      <span style={{ fontSize: 14, color: "#78350f" }}>
+                        {isAm ? "የቀረቡ የባንክ ደረሰኞችን አረጋግጠው ወደ ገቢው ይጨምሩ።" : "Review submitted bank proofs so verified payments apply cleanly to platform revenue."}
+                      </span>
+                    </div>
+                  </div>
+                  <Button variant="secondary" onClick={() => setActivePage("subscriptions")}>
+                    {isAm ? "ክፍያዎችን ገምግም →" : "Review Payments →"}
                   </Button>
                 </div>
               )}
@@ -1127,6 +1373,33 @@ export default function SuperAdmin() {
                   marginBottom: 28,
                 }}
               >
+                <div
+                  style={{
+                    background: "#fff",
+                    borderRadius: 16,
+                    padding: "20px 22px",
+                    border: "1px solid #eeece6",
+                    borderLeft: "4px solid #2d7a58",
+                    boxShadow: "0 2px 8px rgba(16, 38, 59, 0.04)",
+                    cursor: "pointer",
+                  }}
+                  onClick={() => setActivePage("revenue")}
+                  title={isAm ? "የመድረክ ገቢ ዝርዝር ይክፈቱ" : "Open Platform Revenue Analytics"}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6 }}>
+                    <div style={{ fontSize: 26, fontWeight: 800, color: "#10263b", lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}>
+                      {formatCurrencyETB(stats?.confirmed_revenue_etb ?? revenue?.summary.total_confirmed_etb ?? 0, locale)}
+                    </div>
+                    <span style={{ color: "#2d7a58" }}><Icon name="award" size={22} /></span>
+                  </div>
+                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የመድረክ የተረጋገጠ ገቢ" : "Confirmed Revenue"}</div>
+                  <div style={{ fontSize: 13.5, color: "#2d7a58", marginTop: 4, fontWeight: 600 }}>
+                    {isAm ? "በዚህ ወር፦" : "This month:"}{" "}
+                    {formatCurrencyETB(stats?.this_month_revenue_etb ?? revenue?.summary.this_month_etb ?? 0, locale)} · MRR{" "}
+                    {formatCurrencyETB(stats?.active_mrr_etb ?? revenue?.summary.active_mrr_etb ?? 0, locale)}
+                  </div>
+                </div>
+
                 <div
                   style={{
                     background: "#fff",
@@ -1428,6 +1701,12 @@ export default function SuperAdmin() {
                   >
                     {dict.common.status.suspended} ({daycares.filter((d) => d.status === "suspended").length})
                   </button>
+                  <button
+                    className={daycareTab === "expiring" ? "active" : ""}
+                    onClick={() => setDaycareTab("expiring")}
+                  >
+                    {isAm ? "እድሳት የሚጠብቁ" : "Expiring / Overdue"} ({expiringDaycares.length})
+                  </button>
                 </div>
 
                 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
@@ -1581,10 +1860,12 @@ export default function SuperAdmin() {
             <div>
               <div style={{ marginBottom: 20 }}>
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: "#10263B", margin: "0 0 6px" }}>
-                  {isAm ? "የዴይኬር ማመልከቻዎች" : "Daycare applications"}
+                  {isAm ? "የዴይኬር ማመልከቻዎች (Plan B)" : "Daycare applications (Plan B Review)"}
                 </h2>
                 <p style={{ color: "var(--muted)", fontSize: 14, margin: 0 }}>
-                  {isAm ? "ማጽደቅ የዴይኬሩን የስራ ቦታና የአስተዳዳሪውን አካውንት ይከፍታል።" : "Approval activates the workspace and the administrator’s account."}
+                  {isAm
+                    ? "ክፍያቸው በራስ-ሰር የተረጋገጠ ዴይኬሮች ወዲያውኑ ይነቃሉ። የባንክ ማረጋገጫ ያልተሳካላቸው ማመልከቻዎች እዚህ ለእጅ ግምገማ ይታያሉ።"
+                    : "Verified paid registrations activate automatically (Plan A). Only failed or pending payment verifications land here for manual confirmation and activation."}
                 </p>
               </div>
 
@@ -1622,10 +1903,29 @@ export default function SuperAdmin() {
 
                         <div>
                           <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>
-                            {isAm ? "የስራ ፈቃድ እና አድራሻ" : "Official License & Center Info"}
+                            {isAm ? "የንግድ ስም፣ TIN እና አድራሻ" : "Business Name, TIN & Center Info"}
                           </div>
-                          <div style={{ fontSize: 14, fontWeight: 600 }}>{d.license_number || (isAm ? "ፈቃድ አልተሞላም" : "No license submitted")}</div>
+                          {d.business_name && <div style={{ fontSize: 14, fontWeight: 700, color: "#10263B" }}>{d.business_name}</div>}
+                          <div style={{ fontSize: 14, fontWeight: 600 }}>TIN: {d.tin_number || d.license_number || (isAm ? "አልተሞላም" : "Not provided")}</div>
                           <div style={{ fontSize: 14, color: "var(--muted)" }}>{d.address || (isAm ? "አድራሻ አልተሞላም" : "Address not provided")}</div>
+                          {(d.planned_capacity || d.operating_hours) && (
+                            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>
+                              {d.planned_capacity ? `${isAm ? "አቅም፦" : "Capacity:"} ${d.planned_capacity}` : ""}
+                              {d.planned_capacity && d.operating_hours ? " · " : ""}
+                              {d.operating_hours || ""}
+                            </div>
+                          )}
+                          {d.license_document_url && (
+                            <div style={{ marginTop: 8 }}>
+                              <Button
+                                variant="secondary small"
+                                icon="download"
+                                onClick={() => openDataUrlSafe(d.license_document_url!, `${String(d.name || "application").replace(/\s+/g, "_")}_license`)}
+                              >
+                                {isAm ? "የንግድ ፈቃድ ክፈት" : "View Business License"}
+                              </Button>
+                            </div>
+                          )}
                         </div>
 
                         <div>
@@ -1646,12 +1946,20 @@ export default function SuperAdmin() {
                           {d.subscription_terms && <div style={{ fontSize: 14 }}>
                             {d.subscription_terms.price} {d.subscription_terms.currency} · {String(d.subscription_terms.billing_cycle || '').replaceAll('_', ' ')} · {d.subscription_terms.max_children} {isAm ? "ልጆች" : "children"}
                           </div>}
-                          {d.payment_status && <div style={{ fontSize: 14 }}>{isAm ? "ክፍያ፦" : "Payment:"} {d.payment_status.replaceAll('_', ' ')}{d.payment_reference ? ` · ${d.payment_reference}` : ''}</div>}
+                          {d.payment_status && <div style={{ fontSize: 14 }}>{isAm ? "ክፍያ፦" : "Payment:"} {d.payment_status.replaceAll('_', ' ')}{d.payment_reference ? ` · ${d.payment_reference}` : ''}{typeof d.failed_payment_attempts === 'number' && d.failed_payment_attempts > 0 ? ` (${d.failed_payment_attempts}/3 failed)` : ''}</div>}
+                          {d.center_description && (
+                            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>{d.center_description}</div>
+                          )}
                           <div style={{ fontSize: 14, color: "var(--muted)" }}>
                             {isAm ? "የቀረበበት ቀን፦" : "Submitted:"} {new Date(d.created_at).toLocaleDateString(isAm ? "am-ET" : "en")}
                           </div>
                         </div>
                       </div>
+                      {d.payment_verification && (
+                        <div style={{ marginBottom: 16 }}>
+                          <VeritasReceiptDetails verification={d.payment_verification} status={d.payment_status || undefined} />
+                        </div>
+                      )}
 
                       <div
                         style={{
@@ -1673,17 +1981,23 @@ export default function SuperAdmin() {
                         <Button
                           variant="success"
                           icon="check"
-                          onClick={() =>
+                          onClick={() => {
+                            setApproveVerifiedRef(d.payment_reference || "");
+                            setApproveEvidenceRef("");
+                            setApproveReason("");
+                            setApprovePaymentConfirmed(false);
                             setApproveModal({
                               open: true,
                               daycare: d,
                               plan: "standard",
                               trialDays: 30,
-                            })
-                          }
+                            });
+                          }}
                           disabled={actionBusyId === d.id}
                         >
-                          {isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Center Application →"}
+                          {d.payment_status === "verification_pending"
+                            ? (isAm ? "ክፍያውን ገምግምና አጽድቅ →" : "Verify Payment & Activate →")
+                            : (isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Center Application →")}
                         </Button>
                       </div>
                     </Card>
@@ -1953,6 +2267,7 @@ export default function SuperAdmin() {
                   onPasswordChanged={(msg) => {
                     setUser(null);
                     setStats(null);
+                    setRevenue(null);
                     setDaycares([]);
                     setUsers([]);
                     setAuditLogs([]);
@@ -1960,6 +2275,77 @@ export default function SuperAdmin() {
                     setLoginNotice(msg);
                   }}
                 />
+              </div>
+
+              {/* Platform-Wide Broadcast Notice */}
+              <div style={{ marginBottom: 24 }}>
+                <Card title={isAm ? "የመድረክ አጠቃላይ ማስታወቂያ (Broadcast)" : "Platform Broadcast Notice"}>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSaveBroadcast(true);
+                    }}
+                    style={{ display: "grid", gap: 12 }}
+                  >
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 12, alignItems: "end" }}>
+                      <label style={{ display: "grid", gap: 6, fontSize: 13.5, fontWeight: 700, color: "#10263B" }}>
+                        {isAm ? "ለሁሉም ዴይኬሮች የሚላክ መልእክት" : "Notice shown inside active daycare portals"}
+                        <input
+                          type="text"
+                          value={broadcastMessage}
+                          onChange={(e) => setBroadcastMessage(e.target.value)}
+                          placeholder={isAm ? "ምሳሌ፦ ቅዳሜ ሌሊት የሲስተም ማሻሻያ ይኖራል።" : "e.g., Scheduled maintenance tonight at 11:00 PM EAT."}
+                          maxLength={300}
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: 8,
+                            border: "1px solid #dcd8cc",
+                            fontSize: 14,
+                            fontFamily: "inherit",
+                          }}
+                        />
+                      </label>
+                      <label style={{ display: "grid", gap: 6, fontSize: 13.5, fontWeight: 700, color: "#10263B" }}>
+                        {isAm ? "ደረጃ" : "Severity"}
+                        <select
+                          value={broadcastLevel}
+                          onChange={(e) => setBroadcastLevel(e.target.value as "info" | "warning" | "alert")}
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: 8,
+                            border: "1px solid #dcd8cc",
+                            fontSize: 14,
+                            fontFamily: "inherit",
+                            background: "#fff",
+                          }}
+                        >
+                          <option value="info">{isAm ? "መረጃ (Info)" : "Info"}</option>
+                          <option value="warning">{isAm ? "ማሳሰቢያ (Warning)" : "Warning"}</option>
+                          <option value="alert">{isAm ? "አስቸኳይ (Alert)" : "Alert"}</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                      <Button type="submit" disabled={broadcastSaving || !broadcastMessage.trim()}>
+                        {broadcastSaving
+                          ? (isAm ? "በማስቀመጥ ላይ…" : "Publishing…")
+                          : (isAm ? "ማስታወቂያ አትም" : "Publish Notice")}
+                      </Button>
+                      {broadcastActive && (
+                        <Button
+                          variant="secondary"
+                          disabled={broadcastSaving}
+                          onClick={() => void handleSaveBroadcast(false)}
+                        >
+                          {isAm ? "ማስታወቂያ አንሳ" : "Clear Active Notice"}
+                        </Button>
+                      )}
+                      {broadcastActive && (
+                        <Badge value={isAm ? "አሁን ንቁ ነው" : "Currently active"} tone="success" />
+                      )}
+                    </div>
+                  </form>
+                </Card>
               </div>
 
               {/* 4 Health Metrics Cards */}

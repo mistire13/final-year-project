@@ -10,8 +10,8 @@ const logger = require('../../config/logger');
 
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
-    const result = await authService.login(email, password);
+    const { email, password, daycare_id } = req.body;
+    const result = await authService.login(email, password, { daycare_id });
 
     // Set HttpOnly cookie (NFR-SEC-07) — Secure flag added in production
     res.cookie('token', result.token, {
@@ -23,6 +23,31 @@ const login = async (req, res, next) => {
 
     res.json({
       message: 'Login successful',
+      token: result.token,
+      user: result.user,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const switchDaycare = async (req, res, next) => {
+  try {
+    const { daycare_id, password } = req.body;
+    const result = await authService.switchDaycare(req.user.id, daycare_id, {
+      password,
+      authWorkspaces: req.authWorkspaces || {},
+    });
+
+    res.cookie('token', result.token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'Strict',
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+
+    res.json({
+      message: 'Daycare workspace switched',
       token: result.token,
       user: result.user,
     });
@@ -50,7 +75,7 @@ const logout = async (req, res, next) => {
 
 const me = async (req, res, next) => {
   try {
-    const user = await authService.getCurrentUser(req.user.id);
+    const user = await authService.getCurrentUser(req.user.id, req.authWorkspaces || {});
     res.json({ user });
   } catch (err) {
     next(err);
@@ -114,5 +139,5 @@ const updateLanguage = async (req, res, next) => {
   }
 };
 
-module.exports = { login, register, logout, me, forgotPassword, resetPassword, changePassword, updateLanguage };
+module.exports = { login, switchDaycare, register, logout, me, forgotPassword, resetPassword, changePassword, updateLanguage };
 

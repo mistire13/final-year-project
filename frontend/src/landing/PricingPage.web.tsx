@@ -59,7 +59,7 @@ export default function PricingPage({ onChoose, checkout, selectedTerms, onBackT
   const contentSection = useRef<HTMLElement>(null);
   const inCheckout = checkout != null;
   const selected = offers.find(offer => offer.code === selectedCode);
-  const stage = inCheckout ? (checkoutStage === "payment" ? 2 : 3) : selected ? 1 : 0;
+  const stage = inCheckout ? (checkoutStage === "application" ? 2 : 3) : selected ? 1 : 0;
   const focusStage = inCheckout ? `${stage}:${checkoutStage}` : String(stage);
   const previousStage = useRef(focusStage);
 
@@ -114,7 +114,7 @@ export default function PricingPage({ onChoose, checkout, selectedTerms, onBackT
 
       <div className="pricing-journey">
         <ol className="pricing-progress" aria-label="Registration progress">
-          {[dict.pricing.stepChoose, dict.pricing.stepPeriod, dict.pricing.stepPayment, dict.pricing.stepApplication].map((step, index) => <li key={step} className={index === stage ? "current" : index < stage ? "complete" : ""} aria-current={index === stage ? "step" : undefined}>
+          {[dict.pricing.stepChoose, dict.pricing.stepPeriod, dict.pricing.stepApplication, dict.pricing.stepPayment].map((step, index) => <li key={step} className={index === stage ? "current" : index < stage ? "complete" : ""} aria-current={index === stage ? "step" : undefined}>
             <span className="pricing-progress-number">{index < stage ? <Icon name="check" size={15} /> : `0${index + 1}`}</span><span>{step}</span>
           </li>)}
         </ol>

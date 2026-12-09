@@ -703,11 +703,6 @@ export function Caregivers(ctx: PageContext) {
             render: (r) => (
               <div>
                 <strong style={{ fontSize: "13px", color: "var(--navy)" }}>{r.title || dict.portal.topbar.caregiverRole}</strong>
-                {r.shift && (
-                  <div style={{ fontSize: "11px", color: "#6B7280", marginTop: "2px", display: "flex", alignItems: "center", gap: 4 }}>
-                    <Icon name="clock" size={12} /> {r.shift}
-                  </div>
-                )}
               </div>
             ),
           },

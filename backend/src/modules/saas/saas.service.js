@@ -43,6 +43,10 @@ const registerDaycare = async (data) => {
   const schema = Joi.object({
     daycareName: Joi.string().trim().min(2).max(200).optional(),
     daycare_name: Joi.string().trim().min(2).max(200).optional(),
+    businessName: Joi.string().trim().min(2).max(200).allow('', null).optional(),
+    business_name: Joi.string().trim().min(2).max(200).allow('', null).optional(),
+    tinNumber: Joi.string().trim().max(40).allow('', null).optional(),
+    tin_number: Joi.string().trim().max(40).allow('', null).optional(),
     contactEmail: Joi.string().trim().email({ tlds: { allow: false } }).max(255).optional(),
     contact_email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).optional(),
     contactPhone: Joi.string().trim().max(50).allow('').optional(),
@@ -52,6 +56,14 @@ const registerDaycare = async (data) => {
     city_subcity: Joi.string().trim().max(500).allow('').optional(),
     licenseNumber: Joi.string().trim().max(100).allow('').optional(),
     license_number: Joi.string().trim().max(100).allow('').optional(),
+    licenseDocumentUrl: Joi.string().max(3200000).allow(null, '').optional(),
+    license_document_url: Joi.string().max(3200000).allow(null, '').optional(),
+    plannedCapacity: Joi.number().integer().min(1).max(2000).allow(null).optional(),
+    planned_capacity: Joi.number().integer().min(1).max(2000).allow(null).optional(),
+    operatingHours: Joi.string().trim().max(120).allow(null, '').optional(),
+    operating_hours: Joi.string().trim().max(120).allow(null, '').optional(),
+    centerDescription: Joi.string().trim().max(1500).allow(null, '').optional(),
+    center_description: Joi.string().trim().max(1500).allow(null, '').optional(),
     adminName: Joi.string().trim().min(2).max(200).optional(),
     admin_name: Joi.string().trim().min(2).max(200).optional(),
     adminEmail: Joi.string().trim().email({ tlds: { allow: false } }).max(255).optional(),
@@ -73,10 +85,28 @@ const registerDaycare = async (data) => {
   if (checked.error) throw Object.assign(new Error(checked.error.details[0].message), { statusCode: 422 });
 
   const daycareName = checked.value.daycareName || checked.value.daycare_name;
+  const businessName = (checked.value.businessName || checked.value.business_name || '').trim() || (daycareName ? daycareName.trim() : null);
   const contactEmail = checked.value.contactEmail || checked.value.contact_email;
   const contactPhone = checked.value.contactPhone || checked.value.contact_phone || 'N/A';
   const address = checked.value.address || checked.value.citySubcity || checked.value.city_subcity || 'Addis Ababa';
-  const licenseNumber = checked.value.licenseNumber || checked.value.license_number || 'N/A';
+  const rawTin = (checked.value.tinNumber || checked.value.tin_number || '').trim();
+  const rawLicense = (checked.value.licenseNumber || checked.value.license_number || rawTin || '').trim();
+  const tinNumber = rawTin || rawLicense;
+  const licenseNumber = rawLicense;
+  const licenseDocumentUrl = (checked.value.licenseDocumentUrl ?? checked.value.license_document_url ?? null) || null;
+  if (licenseDocumentUrl) {
+    if (!/^data:(?:image\/(?:png|jpeg|jpg|webp)|application\/pdf);base64,[A-Za-z0-9+/=\s]+$/i.test(licenseDocumentUrl)) {
+      throw Object.assign(new Error('Business license document must be a valid PDF or PNG/JPEG/WebP image.'), { statusCode: 422, status: 422 });
+    }
+    const approxBytes = Math.ceil((licenseDocumentUrl.split(',')[1] || '').replace(/\s+/g, '').length * 0.75);
+    if (approxBytes > 2 * 1024 * 1024) {
+      throw Object.assign(new Error('Business license document must be 2 MB or smaller.'), { statusCode: 422, status: 422 });
+    }
+  }
+  const rawCapacity = checked.value.plannedCapacity ?? checked.value.planned_capacity ?? null;
+  const plannedCapacity = rawCapacity !== null && rawCapacity !== undefined ? Number(rawCapacity) : null;
+  const operatingHours = (checked.value.operatingHours ?? checked.value.operating_hours ?? '').trim() || null;
+  const centerDescription = (checked.value.centerDescription ?? checked.value.center_description ?? '').trim() || null;
   const adminName = checked.value.adminName || checked.value.admin_name;
   const adminEmail = checked.value.adminEmail || checked.value.admin_email;
   const adminPhone = checked.value.adminPhone || checked.value.admin_phone || contactPhone || 'N/A';
@@ -87,6 +117,12 @@ const registerDaycare = async (data) => {
   }
   if (!contactEmail || !contactEmail.trim()) {
     throw Object.assign(new Error('Contact email is required.'), { statusCode: 422, status: 422 });
+  }
+  if (!licenseNumber || licenseNumber.length < 2 || /^(n\/a|na|none|-+)$/i.test(licenseNumber)) {
+    throw Object.assign(new Error('A valid TIN or business registration number is required.'), { statusCode: 422, status: 422 });
+  }
+  if (rawTin && !/^[A-Za-z0-9-]{5,30}$/.test(rawTin)) {
+    throw Object.assign(new Error('Please enter a valid TIN number (5 to 30 digits or characters).'), { statusCode: 422, status: 422 });
   }
   if (!adminName || !adminName.trim()) {
     throw Object.assign(new Error('Administrator name is required.'), { statusCode: 422, status: 422 });
@@ -120,6 +156,7 @@ const registerDaycare = async (data) => {
 
   const client = await db.connect();
   let app;
+  let autoApproved = null;
   try {
     await client.query('BEGIN');
     const intent = (await client.query('SELECT * FROM subscription_payment_intents WHERE id=$1 FOR UPDATE', [checked.value.payment_intent_id])).rows[0];
@@ -130,8 +167,23 @@ const registerDaycare = async (data) => {
     if (intent.email.toLowerCase() !== normalizedAdminEmail) {
       throw Object.assign(new Error('Administrator email must match the payment session email.'), { statusCode: 422 });
     }
-    if (intent.status !== 'verified' || intent.application_id || intent.daycare_id) {
-      throw Object.assign(new Error('A verified, unused payment is required to submit this application.'), { statusCode: 409 });
+    const failedAttempts = Number((await client.query(
+      "SELECT COUNT(*)::int AS n FROM subscription_payment_attempts WHERE intent_id=$1 AND outcome='needs_review'",
+      [intent.id]
+    )).rows[0]?.n || 0);
+    if (plannedCapacity !== null && intent.terms?.max_children && plannedCapacity > Number(intent.terms.max_children)) {
+      throw Object.assign(new Error(`Planned capacity (${plannedCapacity}) exceeds the selected package limit of ${intent.terms.max_children} children.`), { statusCode: 422 });
+    }
+    const isPlanAVerified = intent.status === 'verified';
+    const isPlanBFallback = intent.status === 'verification_pending' && Boolean(intent.payment_reference) && failedAttempts >= 3;
+    if (intent.status === 'verification_pending' && Boolean(intent.payment_reference) && failedAttempts < 3 && !intent.application_id && !intent.daycare_id) {
+      throw Object.assign(
+        new Error(`Automatic payment verification allows ${3 - failedAttempts} more attempt(s) before switching to manual Super Admin review.`),
+        { statusCode: 409, code: 'VERIFICATION_RETRY_AVAILABLE', failed_attempts: failedAttempts, max_auto_attempts: 3 }
+      );
+    }
+    if ((!isPlanAVerified && !isPlanBFallback) || intent.application_id || intent.daycare_id) {
+      throw Object.assign(new Error('Submit payment proof first. Verified payments activate automatically; after 3 failed verification attempts, your application is routed for manual review.'), { statusCode: 409 });
     }
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`application-email:${normalizedAdminEmail}`]);
     const duplicate = await client.query(`SELECT 1 FROM users WHERE lower(email)=$1 UNION ALL
@@ -140,16 +192,24 @@ const registerDaycare = async (data) => {
     const requestedPlan = intent.terms.code;
     const insertRes = await client.query(
       `INSERT INTO daycare_applications (
-      daycare_name, city_subcity, contact_email, contact_phone, license_number,
+      daycare_name, business_name, tin_number, city_subcity, address, contact_email, contact_phone, license_number,
+      license_document_url, planned_capacity, operating_hours, center_description,
       admin_name, admin_email, admin_phone, password_hash, requested_plan, status
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'pending')
     RETURNING *`,
       [
         daycareName.trim(),
+        businessName,
+        tinNumber,
+        address.trim().slice(0, 200),
         address.trim(),
         normalizedContactEmail,
         contactPhone.trim(),
-        licenseNumber.trim(),
+        licenseNumber,
+        licenseDocumentUrl,
+        plannedCapacity,
+        operatingHours,
+        centerDescription,
         adminName.trim(),
         normalizedAdminEmail,
         adminPhone.trim(),
@@ -158,16 +218,42 @@ const registerDaycare = async (data) => {
       ]
     );
     app = insertRes.rows[0];
-    await client.query("UPDATE subscription_payment_intents SET application_id=$2,status='consumed',updated_at=NOW(),version=version+1 WHERE id=$1", [intent.id, app.id]);
+    await client.query(
+      'UPDATE subscription_payment_intents SET application_id=$2, updated_at=NOW(), version=version+1 WHERE id=$1',
+      [intent.id, app.id]
+    );
+
+    if (isPlanAVerified) {
+      autoApproved = await provisionDaycareFromApplicationLocked(client, {
+        app,
+        payment: { ...intent, application_id: app.id },
+        actorId: null,
+        reason: 'Paid daycare application auto-approved upon verified payment',
+      });
+    }
+
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
   } finally { client.release(); }
-  logger.info(`New daycare application staged: "${app.daycare_name}" (Application ID: ${app.id})`);
+
+  if (autoApproved) {
+    logger.info(`New daycare auto-approved upon verified payment: "${app.daycare_name}" (Daycare ID: ${autoApproved.daycare.id}, Application ID: ${app.id})`);
+    return {
+      message: 'Payment verified and daycare workspace activated! You can sign in immediately.',
+      auto_approved: true,
+      application: autoApproved.application,
+      daycare: autoApproved.daycare,
+      admin: autoApproved.admin,
+    };
+  }
+
+  logger.info(`New daycare application staged for Plan B manual payment review: "${app.daycare_name}" (Application ID: ${app.id})`);
 
   return {
-    message: 'Registration submitted successfully. Awaiting Super Admin review and approval.',
+    message: 'Registration submitted for Super Admin review because automatic payment verification did not complete.',
+    auto_approved: false,
     application: {
       id: app.id,
       daycare_name: app.daycare_name,
@@ -185,6 +271,34 @@ const registerDaycare = async (data) => {
   };
 };
 
+const CONFIRMED_PAYMENT_SQL = `
+  i.status IN ('verified', 'consumed')
+  AND NOT EXISTS (
+    SELECT 1 FROM daycare_applications a
+    WHERE a.id = i.application_id AND a.status = 'rejected'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM subscription_payment_resolutions r
+    WHERE r.intent_id = i.id AND r.outcome = 'refund_recorded'
+  )
+`;
+
+const DAYCARE_PRICE_SQL = `
+  CASE
+    WHEN (d.subscription_terms->>'price') ~ '^[0-9]+(\\.[0-9]+)?$'
+      THEN (d.subscription_terms->>'price')::numeric
+    ELSE 0
+  END
+`;
+
+const DAYCARE_MRR_SQL = `
+  CASE
+    WHEN d.billing_cycle = 'annual' THEN (${DAYCARE_PRICE_SQL}) / 12.0
+    WHEN d.billing_cycle = 'six_month' THEN (${DAYCARE_PRICE_SQL}) / 6.0
+    ELSE (${DAYCARE_PRICE_SQL})
+  END
+`;
+
 /**
  * Super Admin: Platform-wide summary KPIs.
  */
@@ -201,6 +315,10 @@ const getPlatformStats = async () => {
     premiumCount,
     activeSubscriptionsCount,
     overdueSubscriptionsCount,
+    expiringSoonCount,
+    pendingReviewPayments,
+    revenueSummary,
+    mrrSummary,
   ] = await Promise.all([
     db.query("SELECT COUNT(*)::int AS count FROM daycares d WHERE to_jsonb(d)->>'deleted_at' IS NULL"),
     db.query("SELECT (SELECT COUNT(*)::int FROM daycares WHERE status = 'pending') + (SELECT COUNT(*)::int FROM daycare_applications WHERE status = 'pending') AS count"),
@@ -213,6 +331,26 @@ const getPlatformStats = async () => {
     db.query("SELECT COUNT(*)::int AS count FROM daycares WHERE subscription_plan = 'premium' AND status = 'active'"),
     db.query("SELECT COUNT(*)::int AS count FROM daycares WHERE status = 'active' AND subscription_status = 'active' AND (subscription_ends_at IS NULL OR subscription_ends_at > NOW())"),
     db.query("SELECT COUNT(*)::int AS count FROM daycares WHERE status = 'active' AND subscription_status = 'active' AND subscription_ends_at IS NOT NULL AND subscription_ends_at <= NOW()"),
+    db.query("SELECT COUNT(*)::int AS count FROM daycares d WHERE to_jsonb(d)->>'deleted_at' IS NULL AND d.status = 'active' AND d.subscription_status = 'active' AND d.subscription_ends_at IS NOT NULL AND d.subscription_ends_at > NOW() AND d.subscription_ends_at <= NOW() + INTERVAL '5 days'"),
+    db.query("SELECT COUNT(*)::int AS count, COALESCE(SUM(amount), 0)::float8 AS total_etb FROM subscription_payment_intents WHERE status = 'verification_pending'"),
+    db.query(`
+      SELECT
+        COALESCE(SUM(i.amount), 0)::float8 AS total_confirmed_etb,
+        COALESCE(SUM(i.amount) FILTER (
+          WHERE DATE_TRUNC('month', COALESCE(i.updated_at, i.created_at) AT TIME ZONE 'Africa/Addis_Ababa')
+              = DATE_TRUNC('month', NOW() AT TIME ZONE 'Africa/Addis_Ababa')
+        ), 0)::float8 AS this_month_etb
+      FROM subscription_payment_intents i
+      WHERE ${CONFIRMED_PAYMENT_SQL}
+    `),
+    db.query(`
+      SELECT COALESCE(ROUND(SUM(${DAYCARE_MRR_SQL})::numeric, 2), 0)::float8 AS active_mrr_etb
+      FROM daycares d
+      WHERE to_jsonb(d)->>'deleted_at' IS NULL
+        AND d.status = 'active'
+        AND d.subscription_status = 'active'
+        AND (d.subscription_ends_at IS NULL OR d.subscription_ends_at > NOW())
+    `),
   ]);
 
   return {
@@ -225,11 +363,248 @@ const getPlatformStats = async () => {
     active_trials: trialCount.rows[0].count,
     active_subscriptions: activeSubscriptionsCount.rows[0].count,
     overdue_subscriptions: overdueSubscriptionsCount.rows[0].count,
+    expiring_soon_subscriptions: expiringSoonCount.rows[0].count,
+    pending_payment_reviews: pendingReviewPayments.rows[0].count,
+    pending_payment_amount_etb: pendingReviewPayments.rows[0].total_etb,
+    confirmed_revenue_etb: revenueSummary.rows[0].total_confirmed_etb,
+    this_month_revenue_etb: revenueSummary.rows[0].this_month_etb,
+    active_mrr_etb: mrrSummary.rows[0].active_mrr_etb,
     plans: {
       trial: trialCount.rows[0].count,
       standard: standardCount.rows[0].count,
       premium: premiumCount.rows[0].count,
     },
+  };
+};
+
+/**
+ * Super Admin: Platform SaaS subscription revenue analytics, trends, and ledger.
+ * Strictly isolated to platform subscriptions (FR-SUB-07).
+ */
+const getPlatformRevenue = async ({ limit = 50, offset = 0 } = {}) => {
+  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
+  const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+
+  const [
+    summaryRes,
+    pendingRes,
+    refundedRes,
+    mrrRes,
+    byPackageRes,
+    byCycleRes,
+    byProviderRes,
+    trendRes,
+    txCountRes,
+    txRes,
+    atRiskRes,
+  ] = await Promise.all([
+    db.query(`
+      SELECT
+        COUNT(*)::int AS confirmed_count,
+        COALESCE(SUM(i.amount), 0)::float8 AS total_confirmed_etb,
+        COUNT(*) FILTER (
+          WHERE DATE_TRUNC('month', COALESCE(i.updated_at, i.created_at) AT TIME ZONE 'Africa/Addis_Ababa')
+              = DATE_TRUNC('month', NOW() AT TIME ZONE 'Africa/Addis_Ababa')
+        )::int AS this_month_count,
+        COALESCE(SUM(i.amount) FILTER (
+          WHERE DATE_TRUNC('month', COALESCE(i.updated_at, i.created_at) AT TIME ZONE 'Africa/Addis_Ababa')
+              = DATE_TRUNC('month', NOW() AT TIME ZONE 'Africa/Addis_Ababa')
+        ), 0)::float8 AS this_month_etb,
+        COALESCE(SUM(i.amount) FILTER (
+          WHERE DATE_TRUNC('month', COALESCE(i.updated_at, i.created_at) AT TIME ZONE 'Africa/Addis_Ababa')
+              = DATE_TRUNC('month', (NOW() AT TIME ZONE 'Africa/Addis_Ababa') - INTERVAL '1 month')
+        ), 0)::float8 AS last_month_etb
+      FROM subscription_payment_intents i
+      WHERE ${CONFIRMED_PAYMENT_SQL}
+    `),
+    db.query(`
+      SELECT COUNT(*)::int AS count, COALESCE(SUM(amount), 0)::float8 AS total_etb
+      FROM subscription_payment_intents
+      WHERE status = 'verification_pending'
+    `),
+    db.query(`
+      SELECT COUNT(*)::int AS count, COALESCE(SUM(i.amount), 0)::float8 AS total_etb
+      FROM subscription_payment_intents i
+      JOIN subscription_payment_resolutions r ON r.intent_id = i.id
+      WHERE r.outcome = 'refund_recorded'
+    `),
+    db.query(`
+      SELECT
+        COUNT(*)::int AS active_paying_centers,
+        COALESCE(ROUND(SUM(${DAYCARE_MRR_SQL})::numeric, 2), 0)::float8 AS active_mrr_etb
+      FROM daycares d
+      WHERE to_jsonb(d)->>'deleted_at' IS NULL
+        AND d.status = 'active'
+        AND d.subscription_status = 'active'
+        AND (d.subscription_ends_at IS NULL OR d.subscription_ends_at > NOW())
+    `),
+    db.query(`
+      WITH paid AS (
+        SELECT
+          COALESCE(NULLIF(i.terms->>'code', ''), 'standard') AS code,
+          i.amount
+        FROM subscription_payment_intents i
+        WHERE ${CONFIRMED_PAYMENT_SQL}
+      ),
+      active_mrr AS (
+        SELECT
+          COALESCE(NULLIF(d.subscription_plan, ''), 'standard') AS code,
+          COUNT(*)::int AS active_centers,
+          COALESCE(ROUND(SUM(${DAYCARE_MRR_SQL})::numeric, 2), 0)::float8 AS mrr_etb
+        FROM daycares d
+        WHERE to_jsonb(d)->>'deleted_at' IS NULL
+          AND d.status = 'active'
+          AND d.subscription_status = 'active'
+          AND (d.subscription_ends_at IS NULL OR d.subscription_ends_at > NOW())
+        GROUP BY 1
+      )
+      SELECT
+        pkg.code,
+        COALESCE(COUNT(p.amount), 0)::int AS payments_count,
+        COALESCE(SUM(p.amount), 0)::float8 AS total_etb,
+        COALESCE(m.active_centers, 0)::int AS active_centers,
+        COALESCE(m.mrr_etb, 0)::float8 AS mrr_etb
+      FROM (VALUES ('standard'), ('premium')) AS pkg(code)
+      LEFT JOIN paid p ON p.code = pkg.code
+      LEFT JOIN active_mrr m ON m.code = pkg.code
+      GROUP BY pkg.code, m.active_centers, m.mrr_etb
+      ORDER BY pkg.code ASC
+    `),
+    db.query(`
+      SELECT
+        COALESCE(NULLIF(i.terms->>'billing_cycle', ''), 'monthly') AS billing_cycle,
+        COUNT(*)::int AS payments_count,
+        COALESCE(SUM(i.amount), 0)::float8 AS total_etb
+      FROM subscription_payment_intents i
+      WHERE ${CONFIRMED_PAYMENT_SQL}
+      GROUP BY 1
+      ORDER BY total_etb DESC
+    `),
+    db.query(`
+      SELECT
+        COALESCE(NULLIF(i.provider, ''), 'manual') AS provider,
+        COUNT(*)::int AS payments_count,
+        COALESCE(SUM(i.amount), 0)::float8 AS total_etb
+      FROM subscription_payment_intents i
+      WHERE ${CONFIRMED_PAYMENT_SQL}
+      GROUP BY 1
+      ORDER BY total_etb DESC
+    `),
+    db.query(`
+      WITH months AS (
+        SELECT GENERATE_SERIES(
+          DATE_TRUNC('month', (NOW() AT TIME ZONE 'Africa/Addis_Ababa')) - INTERVAL '5 months',
+          DATE_TRUNC('month', (NOW() AT TIME ZONE 'Africa/Addis_Ababa')),
+          INTERVAL '1 month'
+        ) AS month_start
+      ),
+      confirmed AS (
+        SELECT
+          DATE_TRUNC('month', COALESCE(i.updated_at, i.created_at) AT TIME ZONE 'Africa/Addis_Ababa') AS month_start,
+          i.amount
+        FROM subscription_payment_intents i
+        WHERE ${CONFIRMED_PAYMENT_SQL}
+      )
+      SELECT
+        TO_CHAR(m.month_start, 'YYYY-MM') AS month,
+        TO_CHAR(m.month_start, 'Mon YYYY') AS label,
+        COUNT(c.amount)::int AS payments_count,
+        COALESCE(SUM(c.amount), 0)::float8 AS total_etb
+      FROM months m
+      LEFT JOIN confirmed c ON c.month_start = m.month_start
+      GROUP BY m.month_start
+      ORDER BY m.month_start ASC
+    `),
+    db.query(`SELECT COUNT(*)::int AS total FROM subscription_payment_intents i WHERE ${CONFIRMED_PAYMENT_SQL}`),
+    db.query(`
+      SELECT
+        i.id,
+        i.email,
+        i.daycare_id,
+        COALESCE(d.name, app.daycare_name, i.email) AS daycare_name,
+        COALESCE(NULLIF(i.terms->>'code', ''), d.subscription_plan, 'standard') AS package_code,
+        COALESCE(NULLIF(i.terms->>'name', ''), CASE WHEN i.terms->>'code' = 'premium' THEN 'Plus' ELSE 'Standard' END) AS package_name,
+        COALESCE(NULLIF(i.terms->>'billing_cycle', ''), 'monthly') AS billing_cycle,
+        COALESCE(NULLIF(i.provider, ''), 'manual') AS provider,
+        i.payment_reference,
+        i.amount::float8 AS amount,
+        i.currency,
+        i.status,
+        CASE WHEN i.application_id IS NOT NULL AND i.daycare_id IS NULL THEN 'onboarding_pending_approval'
+             WHEN i.application_id IS NOT NULL THEN 'onboarding'
+             WHEN i.subscription_change_id IS NOT NULL THEN 'plan_change'
+             ELSE 'renewal' END AS payment_kind,
+        COALESCE(i.updated_at, i.created_at) AS confirmed_at,
+        i.created_at
+      FROM subscription_payment_intents i
+      LEFT JOIN daycares d ON d.id = i.daycare_id
+      LEFT JOIN daycare_applications app ON app.id = i.application_id
+      WHERE ${CONFIRMED_PAYMENT_SQL}
+      ORDER BY COALESCE(i.updated_at, i.created_at) DESC, i.id DESC
+      LIMIT $1 OFFSET $2
+    `, [safeLimit, safeOffset]),
+    db.query(`
+      SELECT
+        d.id,
+        d.name,
+        d.contact_email,
+        d.subscription_plan,
+        d.billing_cycle,
+        d.subscription_status,
+        d.subscription_ends_at,
+        (${DAYCARE_PRICE_SQL})::float8 AS renewal_price_etb,
+        ROUND((${DAYCARE_MRR_SQL})::numeric, 2)::float8 AS mrr_etb,
+        CASE
+          WHEN d.subscription_ends_at <= NOW() THEN 'overdue'
+          ELSE 'expiring_soon'
+        END AS risk_status,
+        CEIL(EXTRACT(EPOCH FROM (d.subscription_ends_at - NOW())) / 86400.0)::int AS days_remaining
+      FROM daycares d
+      WHERE to_jsonb(d)->>'deleted_at' IS NULL
+        AND d.status = 'active'
+        AND d.subscription_status IN ('active', 'expired')
+        AND d.subscription_ends_at IS NOT NULL
+        AND d.subscription_ends_at <= NOW() + INTERVAL '5 days'
+      ORDER BY d.subscription_ends_at ASC
+    `),
+  ]);
+
+  const summaryRow = summaryRes.rows[0];
+  const mrrRow = mrrRes.rows[0];
+  const pendingRow = pendingRes.rows[0];
+  const refundedRow = refundedRes.rows[0];
+  const atRiskRows = atRiskRes.rows;
+
+  const overdueRows = atRiskRows.filter((r) => r.risk_status === 'overdue');
+  const expiringRows = atRiskRows.filter((r) => r.risk_status === 'expiring_soon');
+
+  return {
+    currency: 'ETB',
+    summary: {
+      total_confirmed_etb: summaryRow.total_confirmed_etb,
+      confirmed_count: summaryRow.confirmed_count,
+      this_month_etb: summaryRow.this_month_etb,
+      this_month_count: summaryRow.this_month_count,
+      last_month_etb: summaryRow.last_month_etb,
+      pending_verification_etb: pendingRow.total_etb,
+      pending_verification_count: pendingRow.count,
+      refunded_etb: refundedRow.total_etb,
+      refunded_count: refundedRow.count,
+      active_mrr_etb: mrrRow.active_mrr_etb,
+      active_arr_etb: Number((mrrRow.active_mrr_etb * 12).toFixed(2)),
+      active_paying_centers: mrrRow.active_paying_centers,
+      overdue_count: overdueRows.length,
+      overdue_renewal_etb: Number(overdueRows.reduce((s, r) => s + (r.renewal_price_etb || 0), 0).toFixed(2)),
+      expiring_soon_count: expiringRows.length,
+      expiring_soon_renewal_etb: Number(expiringRows.reduce((s, r) => s + (r.renewal_price_etb || 0), 0).toFixed(2)),
+    },
+    by_package: byPackageRes.rows,
+    by_cycle: byCycleRes.rows,
+    by_provider: byProviderRes.rows,
+    monthly_trend: trendRes.rows,
+    transactions: txRes.rows,
+    transactions_total: txCountRes.rows[0].total,
+    at_risk_daycares: atRiskRows,
   };
 };
 
@@ -241,11 +616,17 @@ const listDaycares = async ({ status, search } = {}) => {
     SELECT 
       d.id,
       d.name,
+      d.business_name,
+      d.tin_number,
       d.slug,
       d.contact_email,
       d.contact_phone,
       d.address,
       d.license_number,
+      d.license_document_url,
+      d.planned_capacity,
+      d.operating_hours,
+      d.center_description,
       d.status,
       d.subscription_plan,
       d.requested_plan,
@@ -298,11 +679,17 @@ const listDaycares = async ({ status, search } = {}) => {
       SELECT 
         id,
         daycare_name AS name,
+        business_name,
+        tin_number,
         LOWER(REGEXP_REPLACE(daycare_name, '[^a-zA-Z0-9]+', '-', 'g')) AS slug,
         contact_email,
         contact_phone,
-        city_subcity AS address,
+        COALESCE(address, city_subcity) AS address,
         license_number,
+        license_document_url,
+        planned_capacity,
+        operating_hours,
+        center_description,
         status,
         requested_plan AS subscription_plan,
         requested_plan,
@@ -320,7 +707,14 @@ const listDaycares = async ({ status, search } = {}) => {
         0 AS children_count,
         0 AS active_children_count,
         0 AS staff_count,
-        true AS is_application
+        true AS is_application,
+        (SELECT i.payment_reference FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_reference,
+        (SELECT i.status FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_status,
+        (SELECT i.provider FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_provider,
+        (SELECT i.verification FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_verification,
+        (SELECT i.amount::float8 FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_amount,
+        (SELECT i.currency FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_currency,
+        (SELECT i.recipient FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_recipient
       FROM daycare_applications
       WHERE status = 'pending'
     `;
@@ -344,13 +738,20 @@ const listDaycares = async ({ status, search } = {}) => {
  */
 const listApplications = async ({ status = 'all', search } = {}) => {
   let sql = `
-    SELECT id, daycare_name, city_subcity, contact_email, contact_phone,
-           license_number, admin_name, admin_email, admin_phone,
+    SELECT id, daycare_name, business_name, tin_number, COALESCE(address, city_subcity) AS city_subcity, contact_email, contact_phone,
+           license_number, license_document_url, planned_capacity, operating_hours, center_description,
+           admin_name, admin_email, admin_phone,
            requested_plan, status, rejection_reason, created_daycare_id,
            reviewed_by, reviewed_at, created_at, updated_at,
+           (SELECT COUNT(*)::int FROM subscription_payment_attempts a JOIN subscription_payment_intents i ON i.id=a.intent_id WHERE i.application_id=daycare_applications.id AND a.outcome='needs_review') AS failed_payment_attempts,
            (SELECT i.terms FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS subscription_terms,
            (SELECT i.payment_reference FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_reference,
-           (SELECT i.status FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_status
+           (SELECT i.status FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_status,
+           (SELECT i.provider FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_provider,
+           (SELECT i.verification FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_verification,
+           (SELECT i.amount::float8 FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_amount,
+           (SELECT i.currency FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_currency,
+           (SELECT i.recipient FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_recipient
     FROM daycare_applications
   `;
   const params = [];
@@ -381,13 +782,20 @@ const listApplications = async ({ status = 'all', search } = {}) => {
  */
 const getApplicationById = async (id) => {
   const { rows } = await db.query(
-    `SELECT id, daycare_name, city_subcity, contact_email, contact_phone,
-            license_number, admin_name, admin_email, admin_phone,
+    `SELECT id, daycare_name, business_name, tin_number, COALESCE(address, city_subcity) AS city_subcity, contact_email, contact_phone,
+            license_number, license_document_url, planned_capacity, operating_hours, center_description,
+            admin_name, admin_email, admin_phone,
             requested_plan, status, rejection_reason, created_daycare_id,
             reviewed_by, reviewed_at, created_at, updated_at,
+            (SELECT COUNT(*)::int FROM subscription_payment_attempts a JOIN subscription_payment_intents i ON i.id=a.intent_id WHERE i.application_id=daycare_applications.id AND a.outcome='needs_review') AS failed_payment_attempts,
             (SELECT i.terms FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS subscription_terms,
             (SELECT i.payment_reference FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_reference,
-            (SELECT i.status FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_status
+            (SELECT i.status FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_status,
+            (SELECT i.provider FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_provider,
+            (SELECT i.verification FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_verification,
+            (SELECT i.amount::float8 FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_amount,
+            (SELECT i.currency FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_currency,
+            (SELECT i.recipient FROM subscription_payment_intents i WHERE i.application_id=daycare_applications.id) AS payment_recipient
      FROM daycare_applications WHERE id = $1`,
     [id]
   );
@@ -401,7 +809,128 @@ const getApplicationById = async (id) => {
  * Super Admin: Approve staged application atomically.
  * Creates records in 'daycares' and 'users' only upon approval!
  */
-const approveApplication = async (id, _options = {}, actorId) => {
+async function provisionDaycareFromApplicationLocked(client, { app, payment, actorId, reason }) {
+  const terms = { ...(payment.terms || {}) };
+  const { catalogFeatures, FEATURE_POLICY_VERSION } = require('./package-features');
+  if (
+    !['standard', 'premium'].includes(terms.code) ||
+    !Number.isInteger(terms.max_children) ||
+    terms.max_children < 1 ||
+    !['monthly', 'six_month', 'annual'].includes(terms.billing_cycle) ||
+    !(Number(terms.price) > 0)
+  ) {
+    throw Object.assign(new Error('Confirmed payment terms are incomplete or invalid for activation.'), { statusCode: 409 });
+  }
+  if (!terms.features) {
+    terms.features = catalogFeatures(terms.code);
+    terms.feature_policy_version = FEATURE_POLICY_VERSION;
+  }
+  const started = new Date();
+  const ends = addBillingPeriod(started, terms.billing_cycle);
+
+  const existingUser = await client.query('SELECT id FROM users WHERE LOWER(email) = $1', [app.admin_email.toLowerCase()]);
+  if (existingUser.rows.length > 0) {
+    throw Object.assign(new Error('An account with this administrator email is already registered.'), { statusCode: 409, status: 409 });
+  }
+
+  const baseSlug = slugify(app.daycare_name) || 'daycare';
+  let slug = baseSlug;
+  const existingSlug = await client.query('SELECT id FROM daycares WHERE slug = $1', [slug]);
+  if (existingSlug.rows.length > 0) {
+    slug = `${baseSlug}-${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+
+  const daycareRes = await client.query(
+    `INSERT INTO daycares (
+      name, business_name, tin_number, slug, contact_email, contact_phone, address, license_number,
+      license_document_url, planned_capacity, operating_hours, center_description,
+      status, subscription_plan, requested_plan, subscription_status, trial_ends_at, billing_cycle,
+      subscription_terms, max_children, subscription_ends_at, subscription_started_at, version
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'active', $13, $13, 'active', NULL, $14, $15, $16, $17, $18, 1)
+    RETURNING *`,
+    [
+      app.daycare_name,
+      app.business_name || app.daycare_name,
+      app.tin_number || app.license_number,
+      slug,
+      app.contact_email,
+      app.contact_phone,
+      app.address || app.city_subcity,
+      app.license_number,
+      app.license_document_url || null,
+      app.planned_capacity || null,
+      app.operating_hours || null,
+      app.center_description || null,
+      terms.code,
+      terms.billing_cycle,
+      JSON.stringify(terms),
+      terms.max_children,
+      ends,
+      started,
+    ]
+  );
+  const newDaycare = daycareRes.rows[0];
+  await client.query(
+    "UPDATE subscription_payment_intents SET daycare_id=$2, status='consumed', updated_at=NOW(), version=version+1 WHERE id=$1",
+    [payment.id, newDaycare.id]
+  );
+
+  const userRes = await client.query(
+    `INSERT INTO users (
+      name, email, password_hash, phone, role_id, status, daycare_id, profile_complete
+    ) VALUES ($1, $2, $3, $4, 1, 'active', $5, true)
+    RETURNING id, name, email, role_id, status, daycare_id`,
+    [
+      app.admin_name,
+      app.admin_email.toLowerCase(),
+      app.password_hash,
+      app.admin_phone,
+      newDaycare.id,
+    ]
+  );
+  const newAdmin = userRes.rows[0];
+
+  const updatedAppRes = await client.query(
+    `UPDATE daycare_applications
+     SET status = 'approved',
+         created_daycare_id = $1,
+         reviewed_by = $2,
+         reviewed_at = NOW(),
+         updated_at = NOW()
+     WHERE id = $3
+     RETURNING *`,
+    [newDaycare.id, actorId || null, app.id]
+  );
+
+  const auditActor = actorId || newAdmin.id;
+  await client.query(
+    `INSERT INTO subscription_events (daycare_id, actor_id, action, reason, details, request_key)
+     VALUES ($1, $2, 'subscription_started', $3, $4, $5)`,
+    [newDaycare.id, auditActor, reason, JSON.stringify({
+      terms, payment_intent_id: payment.id,
+      payment_reference: payment.payment_reference, provider: payment.provider, amount: payment.amount,
+      currency: payment.currency, started_at: started, ends_at: ends, auto_approved: !actorId,
+    }), `app-approval-${app.id}`]
+  );
+
+  await client.query(
+    `INSERT INTO audit_logs (actor_id, action, target_table, target_id, daycare_id, metadata)
+     VALUES ($1, 'DAYCARE_APPLICATION_APPROVED', 'daycares', $2, $2, $3)`,
+    [auditActor, newDaycare.id, JSON.stringify({ application_id: app.id, auto_approved: !actorId })]
+  );
+
+  return {
+    daycare: newDaycare,
+    admin: newAdmin,
+    application: updatedAppRes.rows[0],
+  };
+}
+
+/**
+ * Super Admin: Approve staged application atomically (used for Plan B fallback review).
+ * Creates records in 'daycares' and 'users' upon payment confirmation & approval.
+ */
+const approveApplication = async (id, options = {}, actorId) => {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
@@ -421,122 +950,61 @@ const approveApplication = async (id, _options = {}, actorId) => {
     }
 
     const payment = (await client.query(`SELECT * FROM subscription_payment_intents
-      WHERE application_id=$1 AND status='consumed' FOR UPDATE`, [id])).rows[0];
+      WHERE application_id=$1 FOR UPDATE`, [id])).rows[0];
     if (!payment || !payment.terms || !payment.payment_reference || payment.daycare_id) {
+      throw Object.assign(new Error('A confirmed or pending-verification payment linked to this application is required before approval.'), { statusCode: 409 });
+    }
+
+    if (payment.status === 'verification_pending') {
+      const checked = Joi.object({
+        reason: Joi.string().trim().min(12).max(1000).required(),
+        verified_reference: Joi.string().trim().min(4).max(2048).required(),
+        evidence_reference: Joi.string().trim().min(4).max(200).required(),
+        amount_and_receiver_confirmed: Joi.boolean().valid(true).required(),
+      }).validate(options || {}, { allowUnknown: true, stripUnknown: false });
+      if (checked.error) {
+        throw Object.assign(new Error(checked.error.details[0].message), { statusCode: 422, status: 422 });
+      }
+      const { claimReferences } = require('./subscription-payments.service');
+      await claimReferences(client, payment, [payment.payment_reference, checked.value.verified_reference], 'manual_review');
+      await client.query(
+        'UPDATE subscription_payment_intents SET review_reason=$2, reviewed_by=$3, updated_at=NOW() WHERE id=$1',
+        [payment.id, checked.value.reason, actorId || null]
+      );
+      await client.query(
+        `INSERT INTO audit_logs(actor_id, action, target_table, metadata)
+         VALUES($1, 'SUBSCRIPTION_PAYMENT_REVIEWED', 'subscription_payment_intents', $2)`,
+        [actorId, JSON.stringify({
+          intent_id: payment.id,
+          decision: 'approve',
+          reason: checked.value.reason,
+          provider: payment.provider,
+          payment_reference: payment.payment_reference,
+          verified_reference: checked.value.verified_reference,
+          evidence_reference: checked.value.evidence_reference,
+          amount_and_receiver_confirmed: checked.value.amount_and_receiver_confirmed,
+          via_application_id: id,
+        })]
+      );
+    } else if (!['verified', 'consumed'].includes(payment.status)) {
       throw Object.assign(new Error('A confirmed payment linked to this application is required before approval.'), { statusCode: 409 });
     }
-    const terms = payment.terms;
-    const { catalogFeatures, FEATURE_POLICY_VERSION } = require('./package-features');
-    if (
-      !['standard', 'premium'].includes(terms.code) ||
-      !Number.isInteger(terms.max_children) ||
-      terms.max_children < 1 ||
-      !['monthly', 'six_month', 'annual'].includes(terms.billing_cycle) ||
-      !(Number(terms.price) > 0)
-    ) {
-      throw Object.assign(new Error('Confirmed payment terms are incomplete or invalid for activation.'), { statusCode: 409 });
-    }
-    if (!terms.features) {
-      terms.features = catalogFeatures(terms.code);
-      terms.feature_policy_version = FEATURE_POLICY_VERSION;
-    }
-    const started = new Date();
-    const ends = addBillingPeriod(started, terms.billing_cycle);
 
-    // Check if user email was registered in the meantime
-    const existingUser = await client.query('SELECT id FROM users WHERE LOWER(email) = $1', [app.admin_email.toLowerCase()]);
-    if (existingUser.rows.length > 0) {
-      throw Object.assign(new Error('An account with this administrator email is already registered.'), { statusCode: 409, status: 409 });
-    }
-
-    // Generate unique slug
-    let baseSlug = slugify(app.daycare_name) || 'daycare';
-    let slug = baseSlug;
-    const existingSlug = await client.query('SELECT id FROM daycares WHERE slug = $1', [slug]);
-    if (existingSlug.rows.length > 0) {
-      slug = `${baseSlug}-${Math.floor(1000 + Math.random() * 9000)}`;
-    }
-
-    // 1. Insert into daycares as active licensed center
-    const daycareRes = await client.query(
-      `INSERT INTO daycares (
-        name, slug, contact_email, contact_phone, address, license_number,
-        status, subscription_plan, requested_plan, subscription_status, trial_ends_at, billing_cycle,
-        subscription_terms, max_children, subscription_ends_at, subscription_started_at, version
-      ) VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $7, 'active', NULL, $8, $9, $10, $11, $12, 1)
-      RETURNING *`,
-      [
-        app.daycare_name,
-        slug,
-        app.contact_email,
-        app.contact_phone,
-        app.city_subcity,
-        app.license_number,
-        terms.code,
-        terms.billing_cycle,
-        JSON.stringify(terms),
-        terms.max_children,
-        ends,
-        started,
-      ]
-    );
-    const newDaycare = daycareRes.rows[0];
-    await client.query('UPDATE subscription_payment_intents SET daycare_id=$2,updated_at=NOW(),version=version+1 WHERE id=$1', [payment.id, newDaycare.id]);
-
-    // 2. Insert into users (Admin account, active)
-    const userRes = await client.query(
-      `INSERT INTO users (
-        name, email, password_hash, phone, role_id, status, daycare_id, profile_complete
-      ) VALUES ($1, $2, $3, $4, 1, 'active', $5, true)
-      RETURNING id, name, email, role_id, status, daycare_id`,
-      [
-        app.admin_name,
-        app.admin_email.toLowerCase(),
-        app.password_hash,
-        app.admin_phone,
-        newDaycare.id,
-      ]
-    );
-    const newAdmin = userRes.rows[0];
-
-    // 3. Update application status
-    const updatedAppRes = await client.query(
-      `UPDATE daycare_applications
-       SET status = 'approved',
-           created_daycare_id = $1,
-           reviewed_by = $2,
-           reviewed_at = NOW(),
-           updated_at = NOW()
-       WHERE id = $3
-       RETURNING *`,
-      [newDaycare.id, actorId || null, id]
-    );
-
-    // 4. Record audit log & subscription event
-    await client.query(
-      `INSERT INTO subscription_events (daycare_id, actor_id, action, reason, details, request_key)
-       VALUES ($1, $2, 'subscription_started', 'Paid daycare application approved', $3, $4)`,
-      [newDaycare.id, actorId || newAdmin.id, JSON.stringify({
-        terms, payment_intent_id: payment.id,
-        payment_reference: payment.payment_reference, provider: payment.provider, amount: payment.amount,
-        currency: payment.currency, started_at: started, ends_at: ends
-      }), `app-approval-${id}`]
-    );
-
-    await client.query(
-      `INSERT INTO audit_logs (actor_id, action, target_table, target_id, daycare_id, metadata)
-       VALUES ($1, 'DAYCARE_APPLICATION_APPROVED', 'daycares', $2, $2, $3)`,
-      [actorId || newAdmin.id, newDaycare.id, JSON.stringify({ application_id: id })]
-    );
+    const provisioned = await provisionDaycareFromApplicationLocked(client, {
+      app,
+      payment,
+      actorId,
+      reason: 'Paid daycare application approved',
+    });
 
     await client.query('COMMIT');
-    logger.info(`Daycare application ${id} approved by ${actorId}. Created daycare ${newDaycare.id} and admin ${newAdmin.id}`);
+    logger.info(`Daycare application ${id} approved by ${actorId}. Created daycare ${provisioned.daycare.id} and admin ${provisioned.admin.id}`);
 
     return {
       message: 'Daycare application approved and activated successfully.',
-      daycare: newDaycare,
-      admin: newAdmin,
-      application: updatedAppRes.rows[0],
+      daycare: provisioned.daycare,
+      admin: provisioned.admin,
+      application: provisioned.application,
     };
   } catch (err) {
     await client.query('ROLLBACK');
@@ -555,32 +1023,56 @@ const rejectApplication = async (id, reason, actorId) => {
     throw Object.assign(new Error('Provide a review reason of at least 5 characters.'), { statusCode: 422, status: 422 });
   }
 
-  const { rows } = await db.query(
-    `UPDATE daycare_applications
-     SET status = 'rejected',
-         rejection_reason = $1,
-         reviewed_by = $2,
-         reviewed_at = NOW(),
-         updated_at = NOW()
-     WHERE id = $3 AND status = 'pending'
-     RETURNING *`,
-    [note, actorId || null, id]
-  );
-
-  if (!rows[0]) {
-    throw Object.assign(new Error('This application is no longer pending review.'), { statusCode: 409, status: 409 });
-  }
-
-  if (actorId) {
-    await db.query(
-      `INSERT INTO audit_logs (actor_id, action, target_table, target_id, metadata)
-       VALUES ($1, 'DAYCARE_APPLICATION_REJECTED', 'daycares', $2, $3)`,
-      [actorId, id, JSON.stringify({ reason: note })]
+  const client = await db.connect();
+  let rejectedApp;
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `UPDATE daycare_applications
+       SET status = 'rejected',
+           rejection_reason = $1,
+           reviewed_by = $2,
+           reviewed_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $3 AND status = 'pending'
+       RETURNING *`,
+      [note, actorId || null, id]
     );
+
+    if (!rows[0]) {
+      throw Object.assign(new Error('This application is no longer pending review.'), { statusCode: 409, status: 409 });
+    }
+    rejectedApp = rows[0];
+
+    await client.query(
+      `UPDATE subscription_payment_intents
+       SET status = 'rejected',
+           review_reason = $2,
+           reviewed_by = $3,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE application_id = $1 AND status = 'verification_pending'`,
+      [id, note, actorId || null]
+    );
+
+    if (actorId) {
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, target_table, target_id, metadata)
+         VALUES ($1, 'DAYCARE_APPLICATION_REJECTED', 'daycares', $2, $3)`,
+        [actorId, id, JSON.stringify({ reason: note })]
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
 
   logger.info(`Daycare application ${id} rejected by ${actorId}`);
-  return rows[0];
+  return rejectedApp;
 };
 
 /**
@@ -640,11 +1132,11 @@ const getDaycareById = async (id) => {
  * Super Admin: Approve pending daycare and activate 30-day trial countdown.
  * Automatically delegates to staged applications if id matches an application.
  */
-const approveDaycare = async (id, { trialDays, plan } = {}, actorId) => {
+const approveDaycare = async (id, body = {}, actorId) => {
   // 1. Check if id is an application in daycare_applications
   const appCheck = await db.query('SELECT id, status FROM daycare_applications WHERE id = $1', [id]);
   if (appCheck.rows.length > 0 && appCheck.rows[0].status === 'pending') {
-    const result = await approveApplication(id, { trialDays, plan }, actorId);
+    const result = await approveApplication(id, body, actorId);
     return result.daycare;
   }
 
@@ -999,49 +1491,159 @@ const exportDaycareData = async (daycareId) => {
 };
 
 /**
- * Cancel daycare subscription with offboarding audit event.
+ * Cancel daycare subscription with strict pre-check & offboarding audit event.
  */
-const cancelDaycareSubscription = async (daycareId, actorId, reason = 'Cancelled by daycare administrator') => {
-  const row = (await db.query('SELECT * FROM daycares WHERE id = $1', [daycareId])).rows[0];
-  if (!row) {
-    const err = new Error('Daycare not found');
-    err.statusCode = 404;
-    throw err;
+const cancelDaycareSubscription = async (daycareId, actorId, reason = '', options = {}) => {
+  const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+  if (cleanReason.length < 12) {
+    throw Object.assign(new Error('Please enter a reason of at least 12 characters.'), { statusCode: 422 });
   }
-  if (row.subscription_status === 'cancelled') {
-    const err = new Error('Subscription is already cancelled');
-    err.statusCode = 409;
+  const client = await db.connect();
+  let updated;
+  try {
+    await client.query('BEGIN');
+    const row = (await client.query('SELECT * FROM daycares WHERE id = $1 FOR UPDATE', [daycareId])).rows[0];
+    if (!row || row.deleted_at) {
+      throw Object.assign(new Error('Daycare not found'), { statusCode: 404 });
+    }
+    if (options.version !== undefined && options.version !== null && row.version !== Number(options.version)) {
+      throw Object.assign(new Error('Subscription changed in another view. Refresh before saving.'), { statusCode: 409 });
+    }
+    if (row.subscription_status === 'cancelled') {
+      throw Object.assign(new Error('Subscription is already cancelled'), { statusCode: 409 });
+    }
+    const openChange = (await client.query(
+      "SELECT 1 FROM subscription_package_changes WHERE daycare_id=$1 AND status IN ('awaiting_payment','paid','blocked') LIMIT 1 FOR SHARE",
+      [daycareId]
+    )).rows[0];
+    if (openChange) {
+      throw Object.assign(new Error('Resolve or cancel your scheduled package change before cancelling renewal.'), { statusCode: 409 });
+    }
+    const conflictingPayment = (await client.query(
+      "SELECT 1 FROM subscription_payment_intents WHERE daycare_id=$1 AND status IN ('pending','verification_pending') LIMIT 1",
+      [daycareId]
+    )).rows[0];
+    if (conflictingPayment) {
+      throw Object.assign(new Error('Complete, cancel, or resolve your active renewal payment session before cancelling.'), { statusCode: 409 });
+    }
+
+    updated = (await client.query(
+      `UPDATE daycares SET subscription_status = 'cancelled', updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [daycareId]
+    )).rows[0];
+
+    const requestKey = (typeof options.request_key === 'string' && options.request_key.trim())
+      ? options.request_key.trim().slice(0, 100)
+      : `cancel_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    await client.query(
+      `INSERT INTO subscription_events (daycare_id, actor_id, action, reason, details, request_key)
+       VALUES ($1, $2, 'cancel', $3, $4, $5)`,
+      [
+        daycareId,
+        actorId,
+        cleanReason,
+        JSON.stringify({
+          cancelled_by: 'daycare_admin',
+          at: new Date(),
+          before: { plan: row.subscription_plan, status: row.subscription_status, subscription_ends_at: row.subscription_ends_at },
+          after: { plan: updated.subscription_plan, status: updated.subscription_status, subscription_ends_at: updated.subscription_ends_at },
+        }),
+        requestKey,
+      ]
+    );
+    await client.query(
+      `INSERT INTO audit_logs (actor_id, action, target_table, target_id, daycare_id, metadata)
+       VALUES ($1, 'SUBSCRIPTION_CANCEL', 'daycares', $2, $2, $3)`,
+      [actorId, daycareId, JSON.stringify({ reason: cleanReason, cancelled_at: new Date() })]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
     throw err;
+  } finally {
+    client.release();
   }
-
-  const updated = (await db.query(
-    `UPDATE daycares SET subscription_status = 'cancelled', updated_at = NOW() WHERE id = $1 RETURNING *`,
-    [daycareId]
-  )).rows[0];
-
-  const requestKey = `cancel_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  await db.query(
-    `INSERT INTO subscription_events (daycare_id, actor_id, action, reason, details, request_key)
-     VALUES ($1, $2, 'cancel', $3, $4, $5)`,
-    [daycareId, actorId, reason, JSON.stringify({ cancelled_by: 'daycare_admin', at: new Date() }), requestKey]
-  );
-
-  await db.query(
-    `INSERT INTO audit_logs (actor_id, action, target_table, target_id, daycare_id, metadata)
-     VALUES ($1, 'SUBSCRIPTION_CANCEL', 'daycares', $2, $2, $3)`,
-    [actorId, daycareId, JSON.stringify({ reason, cancelled_at: new Date() })]
-  );
 
   return {
     success: true,
     daycare: updated,
-    message: 'Subscription successfully cancelled. Your access remains active until the end of your current paid period.'
+    message: 'Subscription successfully cancelled. Your access remains active until the end of your current paid period.',
+  };
+};
+
+/**
+ * Resume a cancelled daycare subscription while still within its active paid period.
+ */
+const resumeDaycareSubscription = async (daycareId, actorId, reason = '', options = {}) => {
+  const cleanReason = typeof reason === 'string' && reason.trim().length >= 12
+    ? reason.trim()
+    : 'Resumed auto-renewal by daycare administrator';
+  const client = await db.connect();
+  let updated;
+  try {
+    await client.query('BEGIN');
+    const row = (await client.query('SELECT * FROM daycares WHERE id = $1 FOR UPDATE', [daycareId])).rows[0];
+    if (!row || row.deleted_at) {
+      throw Object.assign(new Error('Daycare not found'), { statusCode: 404 });
+    }
+    if (options.version !== undefined && options.version !== null && row.version !== Number(options.version)) {
+      throw Object.assign(new Error('Subscription changed in another view. Refresh before saving.'), { statusCode: 409 });
+    }
+    if (row.subscription_status !== 'cancelled') {
+      throw Object.assign(new Error('Only a cancelled subscription can be resumed.'), { statusCode: 409 });
+    }
+    if (!row.subscription_ends_at || Date.parse(row.subscription_ends_at) <= Date.now()) {
+      throw Object.assign(new Error('Cannot resume an expired subscription. Renew to restore access.'), { statusCode: 409 });
+    }
+
+    updated = (await client.query(
+      `UPDATE daycares SET subscription_status = 'active', updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [daycareId]
+    )).rows[0];
+
+    const requestKey = (typeof options.request_key === 'string' && options.request_key.trim())
+      ? options.request_key.trim().slice(0, 100)
+      : `resume_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    await client.query(
+      `INSERT INTO subscription_events (daycare_id, actor_id, action, reason, details, request_key)
+       VALUES ($1, $2, 'resume', $3, $4, $5)`,
+      [
+        daycareId,
+        actorId,
+        cleanReason,
+        JSON.stringify({
+          resumed_by: 'daycare_admin',
+          at: new Date(),
+          before: { plan: row.subscription_plan, status: row.subscription_status, subscription_ends_at: row.subscription_ends_at },
+          after: { plan: updated.subscription_plan, status: updated.subscription_status, subscription_ends_at: updated.subscription_ends_at },
+        }),
+        requestKey,
+      ]
+    );
+    await client.query(
+      `INSERT INTO audit_logs (actor_id, action, target_table, target_id, daycare_id, metadata)
+       VALUES ($1, 'SUBSCRIPTION_RESUME', 'daycares', $2, $2, $3)`,
+      [actorId, daycareId, JSON.stringify({ reason: cleanReason, resumed_at: new Date() })]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return {
+    success: true,
+    daycare: updated,
+    message: 'Subscription resumed. Renewal and package changes are unlocked again.',
   };
 };
 
 module.exports = {
   registerDaycare,
   getPlatformStats,
+  getPlatformRevenue,
   listDaycares,
   getDaycareById,
   approveDaycare,
@@ -1063,4 +1665,5 @@ module.exports = {
   getSystemHealth,
   exportDaycareData,
   cancelDaycareSubscription,
+  resumeDaycareSubscription,
 };

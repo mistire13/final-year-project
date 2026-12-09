@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from "react";
-import { View, Switch, Linking, Platform } from "react-native";
+import { View, Switch, Linking, Platform, Pressable, TextInput } from "react-native";
 import { PencilSimple } from "phosphor-react-native/src/icons/PencilSimple";
 import { UsersThree } from "phosphor-react-native/src/icons/UsersThree";
 import { Receipt } from "phosphor-react-native/src/icons/Receipt";
@@ -39,7 +39,7 @@ import {
 } from "../../notifications/notificationService";
 
 export function ProfileScreen({ navigation }: any) {
-  const { user, logout, refreshUser } = useAuth();
+  const { user, workspaces, switchDaycare, logout, refreshUser } = useAuth();
   const { dict, locale } = useLanguage();
   const isAm = locale === "am";
   const { preferences, preferencesSaving, togglePreference, persistenceError } = useDesign();
@@ -48,6 +48,10 @@ export function ProfileScreen({ navigation }: any) {
   const [refreshError, setRefreshError] = useState("");
   const [pushStatus, setPushStatus] = useState<NotificationStatus | null>(null);
   const [enablingPush, setEnablingPush] = useState(false);
+  const [switchBusyId, setSwitchBusyId] = useState<number | null>(null);
+  const [promptDaycareId, setPromptDaycareId] = useState<number | null>(null);
+  const [switchPassword, setSwitchPassword] = useState("");
+  const [switchError, setSwitchError] = useState("");
 
   const loadPushStatus = useCallback(async () => {
     if (Platform.OS === "web") return;
@@ -141,6 +145,124 @@ export function ProfileScreen({ navigation }: any) {
             />
           </View>
         </Card>
+      )}
+
+      {workspaces.length > 1 && (
+        <>
+          <Section title={isAm ? "ዴይኬር ቀይር" : "Switch Daycare"} />
+          <Card>
+            <Text size={13} color="#747B87" style={{ marginBottom: 10 }}>
+              {isAm
+                ? "እያንዳንዱ ዴይኬር የተለየ እና የተጠበቀ መረጃ አለው። ከታች በመንካት መቀየር ይችላሉ።"
+                : "Each daycare stays completely isolated. Tap a daycare below to view its children, messages, and store."}
+            </Text>
+            <View style={{ gap: 8 }}>
+              {workspaces.map((ws) => {
+                const active = ws.current || ws.daycare_id === user?.daycare_id;
+                return (
+                  <Pressable
+                    key={ws.daycare_id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    disabled={switchBusyId !== null}
+                    onPress={async () => {
+                      if (active || switchBusyId !== null) return;
+                      setSwitchBusyId(ws.daycare_id);
+                      setSwitchError("");
+                      try {
+                        const res = await switchDaycare(ws.daycare_id);
+                        if (res.passwordRequired) {
+                          setPromptDaycareId(ws.daycare_id);
+                        } else if (!res.success && res.error) {
+                          setSwitchError(res.error);
+                        }
+                      } finally {
+                        setSwitchBusyId(null);
+                      }
+                    }}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: active ? "#10263D" : "#E5E0D5",
+                      backgroundColor: active ? "#10263D" : "#FAF8F3",
+                    }}
+                  >
+                    <Text size={14} weight="semibold" color={active ? "#FFFFFF" : "#10263D"}>
+                      {ws.daycare_name}
+                    </Text>
+                    <Text size={12} weight="bold" color={active ? "#FDE68A" : "#6B7280"}>
+                      {switchBusyId === ws.daycare_id
+                        ? "..."
+                        : active
+                          ? (isAm ? "ንቁ" : "Active")
+                          : (isAm ? "ክፈት →" : "Open →")}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {!!switchError && (
+              <View style={{ marginTop: 10 }}>
+                <Notice tone="error">{switchError}</Notice>
+              </View>
+            )}
+            {promptDaycareId !== null && (
+              <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#EFECE6" }}>
+                <Text size={12} weight="semibold" style={{ marginBottom: 6 }}>
+                  {isAm ? "ለዚህ ዴይኬር የይለፍ ቃልዎን ያስገቡ፦" : "Enter your password for this daycare:"}
+                </Text>
+                <TextInput
+                  secureTextEntry
+                  value={switchPassword}
+                  onChangeText={setSwitchPassword}
+                  placeholder="••••••••"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: "#DCD7CC",
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    backgroundColor: "#FFFFFF",
+                    marginBottom: 8,
+                  }}
+                />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Button
+                    title={isAm ? "አረጋግጥና ቀይር" : "Confirm & Switch"}
+                    disabled={switchBusyId !== null || !switchPassword}
+                    onPress={async () => {
+                      setSwitchBusyId(promptDaycareId);
+                      setSwitchError("");
+                      try {
+                        const res = await switchDaycare(promptDaycareId, switchPassword);
+                        if (res.success) {
+                          setPromptDaycareId(null);
+                          setSwitchPassword("");
+                        } else {
+                          setSwitchError(res.error || (isAm ? "መቀየር አልተቻለም" : "Could not switch daycare"));
+                        }
+                      } finally {
+                        setSwitchBusyId(null);
+                      }
+                    }}
+                    style={{ flex: 1, minHeight: 38 }}
+                  />
+                  <Button
+                    title={isAm ? "ተው" : "Cancel"}
+                    variant="secondary"
+                    onPress={() => { setPromptDaycareId(null); setSwitchPassword(""); setSwitchError(""); }}
+                    style={{ minHeight: 38 }}
+                  />
+                </View>
+              </View>
+            )}
+          </Card>
+        </>
       )}
 
       <Section title={dict.profile.appLanguage} />

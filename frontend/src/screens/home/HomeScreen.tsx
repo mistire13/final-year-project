@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
-import { View, Pressable, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Pressable, ActivityIndicator, TextInput, useWindowDimensions } from "react-native";
 import { ChatCircle } from "phosphor-react-native/src/icons/ChatCircle";
 import { FileText } from "phosphor-react-native/src/icons/FileText";
 import { Robot } from "phosphor-react-native/src/icons/Robot";
@@ -347,9 +347,10 @@ export function HomeScreen({ navigation }: any) {
 
   return (
     <Page refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadDashboardData().finally(() => setRefreshing(false)); }}>
-      <Text size={28} weight="bold" style={{ marginBottom: 16 }}>
+      <Text size={28} weight="bold" style={{ marginBottom: user?.daycare_name ? 6 : 16 }}>
         {locale === "am" ? `ሰላም፣ ${user?.name?.split(" ")[0] || "ወላጅ"}` : `Hello, ${user?.name?.split(" ")[0] || "Parent"}`}
       </Text>
+      <HomeDaycareSwitcher />
 
       {/* Health & Incident Alert Card */}
       {latestHealthNotice && !dismissedHealthNotices.includes(latestHealthNotice.id) && (
@@ -817,5 +818,119 @@ export function HomeScreen({ navigation }: any) {
         </View>
       </Card>
     </Page>
+  );
+}
+
+function HomeDaycareSwitcher() {
+  const { user, workspaces, switchDaycare } = useAuth();
+  const { locale } = useLanguage();
+  const isAm = locale === "am";
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [promptDaycareId, setPromptDaycareId] = useState<number | null>(null);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [switchError, setSwitchError] = useState("");
+
+  if (workspaces.length <= 1) {
+    return user?.daycare_name ? (
+      <Text size={13} color={colors.textSecondary} style={{ marginBottom: 16 }}>
+        {user.daycare_name}
+      </Text>
+    ) : null;
+  }
+
+  const handleSelect = async (daycareId: number, withPassword?: string) => {
+    if (busyId !== null || (daycareId === user?.daycare_id && !withPassword)) return;
+    setBusyId(daycareId);
+    setSwitchError("");
+    try {
+      const res = await switchDaycare(daycareId, withPassword);
+      if (res.success) {
+        setPromptDaycareId(null);
+        setPasswordInput("");
+      } else if (res.passwordRequired) {
+        setPromptDaycareId(daycareId);
+        setSwitchError("");
+      } else {
+        setSwitchError(res.error || (isAm ? "ዴይኬር መቀየር አልተቻለም" : "Could not switch daycare"));
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <View style={{ marginBottom: 16 }}>
+      <Text size={11} weight="semibold" color={colors.textSecondary} style={{ marginBottom: 6 }}>
+        {isAm ? "ንቁ ዴይኬር (ለመቀየር ይንኩ)" : "ACTIVE DAYCARE · TAP TO SWITCH"}
+      </Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {workspaces.map((ws) => {
+          const active = ws.current || ws.daycare_id === user?.daycare_id;
+          return (
+            <Pressable
+              key={ws.daycare_id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              disabled={busyId !== null}
+              onPress={() => void handleSelect(ws.daycare_id)}
+              style={{
+                paddingVertical: 6,
+                paddingHorizontal: 12,
+                borderRadius: 16,
+                backgroundColor: active ? "#10263D" : "#F3EFE4",
+                borderWidth: 1,
+                borderColor: active ? "#10263D" : "#DCD7CC",
+              }}
+            >
+              <Text size={12} weight={active ? "bold" : "medium"} color={active ? "#FFFFFF" : "#374151"}>
+                {busyId === ws.daycare_id ? "..." : ws.daycare_name}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {!!switchError && (
+        <View style={{ marginTop: 8 }}>
+          <Notice tone="error">{switchError}</Notice>
+        </View>
+      )}
+      {promptDaycareId !== null && (
+        <Card style={{ marginTop: 10, padding: 12 }}>
+          <Text size={12} weight="semibold" style={{ marginBottom: 6 }}>
+            {isAm ? "ወደዚህ ዴይኬር ለመግባት የይለፍ ቃልዎን ያረጋግጡ፦" : "Confirm your password for this daycare:"}
+          </Text>
+          <TextInput
+            secureTextEntry
+            value={passwordInput}
+            onChangeText={setPasswordInput}
+            placeholder="••••••••"
+            style={{
+              borderWidth: 1,
+              borderColor: "#DCD7CC",
+              borderRadius: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              backgroundColor: "#FFFFFF",
+              marginBottom: 8,
+            }}
+          />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button
+              title={isAm ? "ቀይር" : "Switch"}
+              disabled={busyId !== null || !passwordInput}
+              onPress={() => void handleSelect(promptDaycareId, passwordInput)}
+              style={{ flex: 1, minHeight: 38 }}
+            />
+            <Button
+              title={isAm ? "ተው" : "Cancel"}
+              variant="secondary"
+              disabled={busyId !== null}
+              onPress={() => { setPromptDaycareId(null); setPasswordInput(""); setSwitchError(""); }}
+              style={{ minHeight: 38 }}
+            />
+          </View>
+        </Card>
+      )}
+    </View>
   );
 }

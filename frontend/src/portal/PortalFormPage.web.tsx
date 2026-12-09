@@ -595,7 +595,6 @@ export default function PortalFormPage({
       field("phone", isAm ? "ስልክ ቁጥር" : "Phone number", "tel", false),
       field("photo_url", isAm ? "የአስተማሪ ፎቶ" : "Caregiver profile photo", "image", false, { wide: true }),
       field("title", isAm ? "የስራ መደብ / ማዕረግ" : "Job title / Designation", "text", false),
-      field("shift", isAm ? "የስራ ሰዓት / ፈረቃ" : "Working hours / Shift", "text", false, { wide: true }),
       field("qualifications", isAm ? "CV፣ ሬዙሜ እና የምስክር ወረቀት (PDF ወይም ፎቶ)" : "CV, Resume & Certification Documents (PDF or Image)", "document", false, { wide: true }),
       field("emergency_contact", isAm ? "የሰራተኛው የአደጋ ጊዜ ተጠሪ" : "Staff emergency contact", "text", false, { wide: true }),
     ];
