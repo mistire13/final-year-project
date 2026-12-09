@@ -1,0 +1,191 @@
+TAP version 13
+# Subtest: Biometric device management: slots, R307S enrollment, and pickup identification
+ok 1 - Biometric device management: slots, R307S enrollment, and pickup identification
+  ---
+  duration_ms: 4080.719
+  ...
+# Subtest: enrollment accepts slot metadata but rejects raw reference data and invalid identifiers
+ok 2 - enrollment accepts slot metadata but rejects raw reference data and invalid identifiers
+  ---
+  duration_ms: 4.9076
+  ...
+# Subtest: scanner lookup is rate limited independently per authenticated staff account
+ok 3 - scanner lookup is rate limited independently per authenticated staff account
+  ---
+  duration_ms: 81.9123
+  ...
+# Subtest: SMTP requires TLS, uses server sender, and rejects unaccepted mail
+ok 4 - SMTP requires TLS, uses server sender, and rejects unaccepted mail
+  ---
+  duration_ms: 1.3135
+  ...
+# Subtest: Email codes, transactional events, recipient authorization, retries and restricted roles
+    # Subtest: Codes are encrypted, unknown accounts are indistinguishable, requests are throttled
+    ok 1 - Codes are encrypted, unknown accounts are indistinguishable, requests are throttled
+      ---
+      duration_ms: 12.3983
+      ...
+    # Subtest: Wrong codes persist attempts, correct reset verifies email, invalidates prior tokens and prevents reuse
+    ok 2 - Wrong codes persist attempts, correct reset verifies email, invalidates prior tokens and prevents reuse
+      ---
+      duration_ms: 672.0656
+      ...
+    # Subtest: Five failed guesses lock a code; expired and changed-account codes cannot be used
+    ok 3 - Five failed guesses lock a code; expired and changed-account codes cannot be used
+      ---
+      duration_ms: 54.204
+      ...
+    # Subtest: Tenant writes enqueue atomically without queue-reading access
+    ok 4 - Tenant writes enqueue atomically without queue-reading access
+      ---
+      duration_ms: 19.4443
+      ...
+    # Subtest: Only verified recipients receive generic notices; reruns do not duplicate accepted mail
+    ok 5 - Only verified recipients receive generic notices; reruns do not duplicate accepted mail
+      ---
+      duration_ms: 16.2639
+      ...
+    # Subtest: Preferences suppress updates; temporary failures retry and relay rejection never becomes accepted
+    ok 6 - Preferences suppress updates; temporary failures retry and relay rejection never becomes accepted
+      ---
+      duration_ms: 23.5134
+      ...
+    # Subtest: Restricted control role verifies codes and resets platform passwords
+    ok 7 - Restricted control role verifies codes and resets platform passwords
+      ---
+      duration_ms: 816.4253
+      ...
+    # Subtest: Child events queue for linked parents and are cancelled if the guardian link is removed
+    ok 8 - Child events queue for linked parents and are cancelled if the guardian link is removed
+      ---
+      duration_ms: 125.3287
+      ...
+    # Subtest: Announcement and urgent alert emails reuse the same audience rules as the app
+    ok 9 - Announcement and urgent alert emails reuse the same audience rules as the app
+      ---
+      duration_ms: 41.6674
+      ...
+    1..9
+ok 5 - Email codes, transactional events, recipient authorization, retries and restricted roles
+  ---
+  duration_ms: 5134.4488
+  ...
+# 20:34:55 [[31merror[39m]: Error: Invalid credentials
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\auth\\auth.service.js:14:56)
+#     at Object.login (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\auth\\auth.service.js:59:11)
+#     at async login (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\auth\\auth.controller.js:14:20)
+# 20:34:55 [[32minfo[39m]: User 3 (caregiver) authenticated
+# 20:34:55 [[31merror[39m]: ValidationError: "identity_confirmed" is required
+# 20:34:55 [[31merror[39m]: Error: No active front-desk assignment for this child and action.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at assertScope (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:34:24)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:81:16
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# 20:34:55 [[31merror[39m]: Error: Child does not belong to your daycare center.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at assertScope (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:29:10)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:81:16
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# 20:34:55 [[31merror[39m]: Error: No active front-desk assignment for this child and action.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at assertScope (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:34:24)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:95:16
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async Object.checkout (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:92:18)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# 20:34:55 [[32minfo[39m]: User 2 (admin) authenticated
+# 20:34:55 [[31merror[39m]: ValidationError: "identity_confirmed" is required
+# 20:34:55 [[31merror[39m]: Error: This guardian already has an active fingerprint. Review that enrollment before using a different slot.
+#     at auditedWrite.guardian_link_id (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\biometric\\biometric.service.js:103:27)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async run (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\utils\\auditedWrite.js:28:22)
+#     at async enroll (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\biometric\\biometric.controller.js:10:20)
+# 20:34:55 [[31merror[39m]: ValidationError: "slot_id" is required
+# 20:34:55 [[31merror[39m]: Error: Fingerprint-only pickup is unavailable until a trusted scanner provider is configured. Complete the manual identity check.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at Object.checkout (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:91:37)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:18:92
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:57
+#     at Layer.handle [as handle_request] (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\layer.js:95:5)
+#     at next (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\route.js:149:13)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\middleware\\validator.js:36:3
+#     at Layer.handle [as handle_request] (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\layer.js:95:5)
+#     at next (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\route.js:149:13)
+#     at middleware (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\middleware\\rbac.js:32:3)
+# 20:34:55 [[31merror[39m]: Error: Fingerprint-only pickup is unavailable until a trusted scanner provider is configured. Complete the manual identity check.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at Object.checkout (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:91:37)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:18:92
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:57
+#     at Layer.handle [as handle_request] (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\layer.js:95:5)
+#     at next (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\route.js:149:13)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\middleware\\validator.js:36:3
+#     at Layer.handle [as handle_request] (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\layer.js:95:5)
+#     at next (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\route.js:149:13)
+#     at middleware (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\middleware\\rbac.js:32:3)
+# 20:34:55 [[31merror[39m]: Error: Fingerprint-only pickup is unavailable until a trusted scanner provider is configured. Complete the manual identity check.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at Object.checkout (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:91:37)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:18:92
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:57
+#     at Layer.handle [as handle_request] (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\layer.js:95:5)
+#     at next (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\route.js:149:13)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\middleware\\validator.js:36:3
+#     at Layer.handle [as handle_request] (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\layer.js:95:5)
+#     at next (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\node_modules\\express\\lib\\router\\route.js:149:13)
+#     at middleware (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\middleware\\rbac.js:32:3)
+# Subtest: Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions
+    # Subtest: Portal HTTP: assigned caregiver can log in and check in without a shift
+    ok 1 - Portal HTTP: assigned caregiver can log in and check in without a shift
+      ---
+      duration_ms: 1819.0561
+      ...
+    # Subtest: B10: Admin assigns front-desk duty, prevents invalid shifts, overlaps, and revokes duty
+    ok 2 - B10: Admin assigns front-desk duty, prevents invalid shifts, overlaps, and revokes duty
+      ---
+      duration_ms: 28.7313
+      ...
+    # Subtest: FR-ATT-06: Attendance state machine prevents invalid and conflicting states
+    ok 3 - FR-ATT-06: Attendance state machine prevents invalid and conflicting states
+      ---
+      duration_ms: 11.7055
+      ...
+    # Subtest: FR-DESK-03: Staff requires active duty or classroom assignment to record attendance/pickup
+    ok 4 - FR-DESK-03: Staff requires active duty or classroom assignment to record attendance/pickup
+      ---
+      duration_ms: 14.9155
+      ...
+    # Subtest: UC-12: Front-desk pickup enforces authorized guardian, active account, and logs audit
+    ok 5 - UC-12: Front-desk pickup enforces authorized guardian, active account, and logs audit
+      ---
+      duration_ms: 19.956
+      ...
+    # Subtest: Admin attendance grid and summary counts isolate by daycare tenant
+    ok 6 - Admin attendance grid and summary counts isolate by daycare tenant
+      ---
+      duration_ms: 4.4779
+      ...
+    # Subtest: Daycare-wide desk shift exposes only its daycare and enforces each capability on reads and writes
+    ok 7 - Daycare-wide desk shift exposes only its daycare and enforces each capability on reads and writes
+      ---
+      duration_ms: 261.8551
+      ...
+    1..7
+ok 6 - Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions
+  ---
+  duration_ms: 5313.7183
+  ...
+1..6
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 17690.7803

@@ -1,0 +1,300 @@
+TAP version 13
+# Subtest: Biometric device management: slots, R307S enrollment, and pickup identification
+ok 1 - Biometric device management: slots, R307S enrollment, and pickup identification
+  ---
+  duration_ms: 3877.2118
+  ...
+# Subtest: phase one legacy authentication closes public bypasses and revokes stale access at migration013
+    # Subtest: fresh JWTs carry bound state and support bearer and cookie requests
+    ok 1 - fresh JWTs carry bound state and support bearer and cookie requests
+      ---
+      duration_ms: 150.8916
+      ...
+    # Subtest: unversioned, wrong-audience and wrong-algorithm tokens are rejected
+    ok 2 - unversioned, wrong-audience and wrong-algorithm tokens are rejected
+      ---
+      duration_ms: 26.0535
+      ...
+    # Subtest: tenant accounts require an active daycare and account before login
+    ok 3 - tenant accounts require an active daycare and account before login
+      ---
+      duration_ms: 54.4614
+      ...
+    # Subtest: public parent signup is denied in HTTP and service without provisioning records
+    ok 4 - public parent signup is denied in HTTP and service without provisioning records
+      ---
+      duration_ms: 23.5188
+      ...
+    # Subtest: daycare suspension revokes existing JWTs permanently through reactivation
+    ok 5 - daycare suspension revokes existing JWTs permanently through reactivation
+      ---
+      duration_ms: 76.8184
+      ...
+    # Subtest: user deactivation revokes existing JWTs permanently through reactivation
+    ok 6 - user deactivation revokes existing JWTs permanently through reactivation
+      ---
+      duration_ms: 90.4238
+      ...
+    # Subtest: sub-millisecond user and daycare revision changes invalidate issued JWTs
+    ok 7 - sub-millisecond user and daycare revision changes invalidate issued JWTs
+      ---
+      duration_ms: 37.9735
+      ...
+    # Subtest: password changes reject wrong current passwords and revoke all previously issued JWTs
+    ok 8 - password changes reject wrong current passwords and revoke all previously issued JWTs
+      ---
+      duration_ms: 1503.0478
+      ...
+    # Subtest: concurrent changes using the same old password have only one winner
+    ok 9 - concurrent changes using the same old password have only one winner
+      ---
+      duration_ms: 387.9021
+      ...
+    # Subtest: previously leaked 64-character reset tokens cannot be redeemed
+    ok 10 - previously leaked 64-character reset tokens cannot be redeemed
+      ---
+      duration_ms: 18.0841
+      ...
+    # Subtest: recovery responses are identical for eligible, unknown and ineligible accounts
+    ok 11 - recovery responses are identical for eligible, unknown and ineligible accounts
+      ---
+      duration_ms: 125.1126
+      ...
+    # Subtest: local inbox encrypts token and recipient while its listing exposes metadata only
+    ok 12 - local inbox encrypts token and recipient while its listing exposes metadata only
+      ---
+      duration_ms: 38.669
+      ...
+    # Subtest: same reset token can succeed only once under concurrent HTTP requests
+    ok 13 - same reset token can succeed only once under concurrent HTTP requests
+      ---
+      duration_ms: 1429.0917
+      ...
+    # Subtest: requesting a replacement reset link invalidates the earlier link
+    ok 14 - requesting a replacement reset link invalidates the earlier link
+      ---
+      duration_ms: 1075.4807
+      ...
+    # Subtest: expired reset links cannot change credentials
+    ok 15 - expired reset links cannot change credentials
+      ---
+      duration_ms: 379.5446
+      ...
+    # Subtest: password changes invalidate all outstanding recovery links
+    ok 16 - password changes invalidate all outstanding recovery links
+      ---
+      duration_ms: 731.7539
+      ...
+    # Subtest: recovery links remain revoked after daycare suspension and reactivation
+    ok 17 - recovery links remain revoked after daycare suspension and reactivation
+      ---
+      duration_ms: 735.9254
+      ...
+    # Subtest: recovery links remain revoked after account deactivation and reactivation
+    ok 18 - recovery links remain revoked after account deactivation and reactivation
+      ---
+      duration_ms: 750.8425
+      ...
+    # Subtest: racing a reset and password change admits only one credential update
+    ok 19 - racing a reset and password change admits only one credential update
+      ---
+      duration_ms: 1051.546
+      ...
+    # Subtest: production recovery is uniformly unavailable without issuing a token
+    ok 20 - production recovery is uniformly unavailable without issuing a token
+      ---
+      duration_ms: 12.4719
+      ...
+    1..20
+ok 2 - phase one legacy authentication closes public bypasses and revokes stale access at migration013
+  ---
+  duration_ms: 10605.6508
+  ...
+# 20:51:27 [[31merror[39m]: Error: Invalid credentials
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\auth\\auth.service.js:14:56)
+#     at Object.login (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\auth\\auth.service.js:59:11)
+#     at async login (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\auth\\auth.controller.js:14:20)
+# 20:51:27 [[32minfo[39m]: User 3 (caregiver) authenticated
+# 20:51:27 [[31merror[39m]: ValidationError: "identity_confirmed" is required. "id_confirmed" is required
+# 20:51:27 [[31merror[39m]: Error: No active front-desk assignment for this child and action.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at assertScope (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:34:24)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:81:16
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# 20:51:27 [[31merror[39m]: Error: Child does not belong to your daycare center.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at assertScope (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:29:10)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:81:16
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# 20:51:27 [[31merror[39m]: Error: No active front-desk assignment for this child and action.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at assertScope (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:34:24)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:93:16
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async Object.checkout (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:90:18)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# 20:51:27 [[32minfo[39m]: User 2 (admin) authenticated
+# 20:51:27 [[31merror[39m]: ValidationError: "identity_confirmed" is required
+# 20:51:27 [[31merror[39m]: Error: This guardian already has an active fingerprint. Review that enrollment before using a different slot.
+#     at auditedWrite.guardian_link_id (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\biometric\\biometric.service.js:103:27)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async run (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\utils\\auditedWrite.js:28:22)
+#     at async enroll (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\biometric\\biometric.controller.js:10:20)
+# 20:51:27 [[31merror[39m]: ValidationError: "slot_id" is required
+# 20:51:27 [[31merror[39m]: Error: A registered guardian photo is required. Use the manual ID check.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:106:53
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async Object.checkout (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:90:18)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# 20:51:27 [[31merror[39m]: Error: A registered guardian photo is required. Use the manual ID check.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:106:53
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async Object.checkout (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:90:18)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# 20:51:27 [[31merror[39m]: Error: A registered guardian photo is required. Use the manual ID check.
+#     at failure (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\policy.js:1:55)
+#     at C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:106:53
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async transaction (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:9:49)
+#     at async Object.checkout (C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.service.js:90:18)
+#     at async C:\\Users\\Mistire\\Desktop\\final year project\\backend\\src\\modules\\portal\\portal.routes.js:7:51
+# Subtest: Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions
+    # Subtest: Portal HTTP: assigned caregiver can log in and check in without a shift
+    ok 1 - Portal HTTP: assigned caregiver can log in and check in without a shift
+      ---
+      duration_ms: 1440.1802
+      ...
+    # Subtest: B10: Admin assigns front-desk duty, prevents invalid shifts, overlaps, and revokes duty
+    ok 2 - B10: Admin assigns front-desk duty, prevents invalid shifts, overlaps, and revokes duty
+      ---
+      duration_ms: 32.6211
+      ...
+    # Subtest: FR-ATT-06: Attendance state machine prevents invalid and conflicting states
+    ok 3 - FR-ATT-06: Attendance state machine prevents invalid and conflicting states
+      ---
+      duration_ms: 12.4715
+      ...
+    # Subtest: FR-DESK-03: Staff requires active duty or classroom assignment to record attendance/pickup
+    ok 4 - FR-DESK-03: Staff requires active duty or classroom assignment to record attendance/pickup
+      ---
+      duration_ms: 15.982
+      ...
+    # Subtest: UC-12: Front-desk pickup enforces authorized guardian, active account, and logs audit
+    ok 5 - UC-12: Front-desk pickup enforces authorized guardian, active account, and logs audit
+      ---
+      duration_ms: 20.6639
+      ...
+    # Subtest: Admin attendance grid and summary counts isolate by daycare tenant
+    ok 6 - Admin attendance grid and summary counts isolate by daycare tenant
+      ---
+      duration_ms: 4.4985
+      ...
+    # Subtest: Daycare-wide desk shift exposes only its daycare and enforces each capability on reads and writes
+    ok 7 - Daycare-wide desk shift exposes only its daycare and enforces each capability on reads and writes
+      ---
+      duration_ms: 321.2582
+      ...
+    1..7
+ok 3 - Phase 4: Attendance, Front-Desk Shifts & Verified Pickup Transitions
+  ---
+  duration_ms: 4470.4551
+  ...
+# Subtest: Phase 5: Daily Reporting, Health Observations & Metrics Reconciliation
+    # Subtest: B11: Caregiver can only create and notify health records for assigned children within own daycare
+    ok 1 - B11: Caregiver can only create and notify health records for assigned children within own daycare
+      ---
+      duration_ms: 105.0203
+      ...
+    # Subtest: B14: Caregiver report completion monitor does not multiply counts across assigned children
+    ok 2 - B14: Caregiver report completion monitor does not multiply counts across assigned children
+      ---
+      duration_ms: 45.9738
+      ...
+    # Subtest: B17: Dashboard presence metrics deduct checked-out children and synchronize with daily dates
+    ok 3 - B17: Dashboard presence metrics deduct checked-out children and synchronize with daily dates
+      ---
+      duration_ms: 197.779
+      ...
+    1..3
+ok 4 - Phase 5: Daily Reporting, Health Observations & Metrics Reconciliation
+  ---
+  duration_ms: 1921.984
+  ...
+# Subtest: Phase 6 — Communication, Announcements, Alerts & Audiences (B12, F07, F13)
+    # Subtest: Daycare message oversight is tenant/admin scoped, audited and preserves recipient receipts
+    ok 1 - Daycare message oversight is tenant/admin scoped, audited and preserves recipient receipts
+      ---
+      duration_ms: 218.7971
+      ...
+    # Subtest: Alternate inbox and meal routes preserve tenant and audience boundaries
+    ok 2 - Alternate inbox and meal routes preserve tenant and audience boundaries
+      ---
+      duration_ms: 90.7638
+      ...
+    # Subtest: Unowned products are rejected and foreign products cannot be listed, searched, purchased or edited
+    ok 3 - Unowned products are rejected and foreign products cannot be listed, searched, purchased or edited
+      ---
+      duration_ms: 42.0802
+      ...
+# 20:51:35 [[32minfo[39m]: User 10 (super_admin) authenticated
+# 20:51:35 [[32minfo[39m]: User 2 (admin) authenticated
+# 20:51:35 [[32minfo[39m]: User 5 (parent) authenticated
+# 20:51:35 [[32minfo[39m]: User 3 (caregiver) authenticated
+    # Subtest: Mounted operational APIs reject the platform owner while governance stays available
+    ok 4 - Mounted operational APIs reject the platform owner while governance stays available
+      ---
+      duration_ms: 1116.9964
+      ...
+    # Subtest: 1. Announcement audience and group isolation
+    ok 5 - 1. Announcement audience and group isolation
+      ---
+      duration_ms: 27.9904
+      ...
+    # Subtest: 2. Meal plans group scoping and optional caller filter protection
+    ok 6 - 2. Meal plans group scoping and optional caller filter protection
+      ---
+      duration_ms: 17.1308
+      ...
+    # Subtest: 3. Direct messages permissions, tenant isolation, and read status
+    ok 7 - 3. Direct messages permissions, tenant isolation, and read status
+      ---
+      duration_ms: 10.1947
+      ...
+    # Subtest: 4. Urgent alerts tenant ownership and audience scoping
+    ok 8 - 4. Urgent alerts tenant ownership and audience scoping
+      ---
+      duration_ms: 11.7803
+      ...
+    # Subtest: 5. Global search respects announcement audience, groups and daycare boundaries
+    ok 9 - 5. Global search respects announcement audience, groups and daycare boundaries
+      ---
+      duration_ms: 7.9273
+      ...
+    # Subtest: 6. Contacts API returns actual daycare staff contacts for parent (F07 fix)
+    ok 10 - 6. Contacts API returns actual daycare staff contacts for parent (F07 fix)
+      ---
+      duration_ms: 4.5524
+      ...
+    1..10
+ok 5 - Phase 6 — Communication, Announcements, Alerts & Audiences (B12, F07, F13)
+  ---
+  duration_ms: 4224.3399
+  ...
+1..5
+# tests 45
+# suites 0
+# pass 45
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 28206.7377

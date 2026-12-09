@@ -1,0 +1,189 @@
+(node:49612) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:21448) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: translateApiError maps 401 credential failures to invalidCredentials instead of session expired
+ok 1 - translateApiError maps 401 credential failures to invalidCredentials instead of session expired
+  ---
+  duration_ms: 0.8881
+  ...
+# Subtest: translateApiError keeps session-expired 401 mapped to unauthorized
+ok 2 - translateApiError keeps session-expired 401 mapped to unauthorized
+  ---
+  duration_ms: 0.1288
+  ...
+# Subtest: apiClient skips bearer token on login, avoids session expiry on credential 401, and caches native SecureStore reads
+ok 3 - apiClient skips bearer token on login, avoids session expiry on credential 401, and caches native SecureStore reads
+  ---
+  duration_ms: 38.2471
+  ...
+# Subtest: validatePasswordChange enforces current password, length, UTF-8 byte limit, difference, and match in en and am
+ok 4 - validatePasswordChange enforces current password, length, UTF-8 byte limit, difference, and match in en and am
+  ---
+  duration_ms: 0.4504
+  ...
+# Subtest: installWakeupRetry retries 503 wakeup errors and GET network drops without retrying unsafe POST network drops
+ok 5 - installWakeupRetry retries 503 wakeup errors and GET network drops without retrying unsafe POST network drops
+  ---
+  duration_ms: 0.71
+  ...
+# Subtest: realtimeUrl converts https/http API URLs cleanly without mutating URL setters
+ok 6 - realtimeUrl converts https/http API URLs cleanly without mutating URL setters
+  ---
+  duration_ms: 37.0286
+  ...
+# Subtest: translateApiError maps 503 wakeup errors cleanly in en and am
+ok 7 - translateApiError maps 503 wakeup errors cleanly in en and am
+  ---
+  duration_ms: 0.3495
+  ...
+# (node:36620) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: clearing a slot sends only that slot and requires its exact acknowledgment
+ok 8 - clearing a slot sends only that slot and requires its exact acknowledgment
+  ---
+  duration_ms: 3.5984
+  ...
+# Subtest: slot suggestions skip database and sensor occupancy without overwriting
+ok 9 - slot suggestions skip database and sensor occupancy without overwriting
+  ---
+  duration_ms: 0.5831
+  ...
+# Subtest: multiple previously authorized ports require an explicit scanner selection
+ok 10 - multiple previously authorized ports require an explicit scanner selection
+  ---
+  duration_ms: 0.3161
+  ...
+# Subtest: serial lines are buffered across chunks and multiple fast responses
+ok 11 - serial lines are buffered across chunks and multiple fast responses
+  ---
+  duration_ms: 0.5039
+  ...
+# Subtest: timed out listeners do not consume the next response
+ok 12 - timed out listeners do not consume the next response
+  ---
+  duration_ms: 5.8093
+  ...
+# Subtest: disconnect immediately rejects a pending scanner operation
+ok 13 - disconnect immediately rejects a pending scanner operation
+  ---
+  duration_ms: 0.5088
+  ...
+# Subtest: failed port cleanup is reported instead of claiming a clean disconnect
+ok 14 - failed port cleanup is reported instead of claiming a clean disconnect
+  ---
+  duration_ms: 0.5185
+  ...
+# Subtest: an immediate scanner response is not lost and enrollment must confirm the correct slot
+ok 15 - an immediate scanner response is not lost and enrollment must confirm the correct slot
+  ---
+  duration_ms: 0.8457
+  ...
+# Subtest: malformed matches fail and connection loss is not reported as ready
+ok 16 - malformed matches fail and connection loss is not reported as ready
+  ---
+  duration_ms: 1.2439
+  ...
+# Subtest: unmatched, cancelled and sensor errors do not become successful scans
+ok 17 - unmatched, cancelled and sensor errors do not become successful scans
+  ---
+  duration_ms: 0.8847
+  ...
+# Subtest: a port is ready only after the sensor responds to STATUS
+ok 18 - a port is ready only after the sensor responds to STATUS
+  ---
+  duration_ms: 1.229
+  ...
+# Subtest: scanner capacity limits enrollment and invalid capacity fails connection
+ok 19 - scanner capacity limits enrollment and invalid capacity fails connection
+  ---
+  duration_ms: 0.578
+  ...
+# Subtest: disconnect releases the read stream before closing so the same port can reconnect
+ok 20 - disconnect releases the read stream before closing so the same port can reconnect
+  ---
+  duration_ms: 21.5547
+  ...
+# (node:43636) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: scanner communication failures are distinguished from fingerprint quality
+ok 21 - scanner communication failures are distinguished from fingerprint quality
+  ---
+  duration_ms: 1.8983
+  ...
+# Subtest: unauthorized pickup requests identify the session rather than the scanner
+ok 22 - unauthorized pickup requests identify the session rather than the scanner
+  ---
+  duration_ms: 0.3366
+  ...
+# Subtest: pickup offers existing-fingerprint recovery only for an unlinked slot
+ok 23 - pickup offers existing-fingerprint recovery only for an unlinked slot
+  ---
+  duration_ms: 0.3941
+  ...
+# (node:14856) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: en and am dictionaries have identical key structure with non-empty translations
+ok 24 - en and am dictionaries have identical key structure with non-empty translations
+  ---
+  duration_ms: 6.0916
+  ...
+# Subtest: Amharic dictionary uses genuine Ethiopic script and system excludes Oromic
+ok 25 - Amharic dictionary uses genuine Ethiopic script and system excludes Oromic
+  ---
+  duration_ms: 1.7351
+  ...
+# Subtest: Menbere font TTF assets and LanguageContext storage isolation exist on disk
+ok 26 - Menbere font TTF assets and LanguageContext storage isolation exist on disk
+  ---
+  duration_ms: 1.3214
+  ...
+# Subtest: i18n helpers localize statuses, ETB currency, dates, and API errors for en and am
+ok 27 - i18n helpers localize statuses, ETB currency, dates, and API errors for en and am
+  ---
+  duration_ms: 126.533
+  ...
+# (node:8924) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: local images are resized and encoded; transparency uses WebP
+ok 28 - local images are resized and encoded; transparency uses WebP
+  ---
+  duration_ms: 3.686
+  ...
+# Subtest: small pictures are not enlarged and narrow images retain nonzero dimensions
+ok 29 - small pictures are not enlarged and narrow images retain nonzero dimensions
+  ---
+  duration_ms: 1.7617
+  ...
+# Subtest: unsupported, empty and oversized files are rejected before decoding
+ok 30 - unsupported, empty and oversized files are rejected before decoding
+  ---
+  duration_ms: 1.516
+  ...
+# Subtest: read, decode, dimensions and canvas failures never return unprocessed content
+ok 31 - read, decode, dimensions and canvas failures never return unprocessed content
+  ---
+  duration_ms: 5.3345
+  ...
+# Subtest: PDF acceptance remains restricted to document fields
+ok 32 - PDF acceptance remains restricted to document fields
+  ---
+  duration_ms: 1.5681
+  ...
+# (node:49884) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: only unpaid pending sessions offer visitor cancellation
+ok 33 - only unpaid pending sessions offer visitor cancellation
+  ---
+  duration_ms: 0.7555
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 676.0292
