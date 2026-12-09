@@ -213,6 +213,14 @@ export default function Portal() {
   const [broadcastDismissed, setBroadcastDismissed] = useState("");
   const loadingRequest = useRef(0);
   const staff = actor?.role === "caregiver";
+  const refreshSubscription = async () => {
+    if (!actor || actor.role !== 'admin' || preview) { setSubscription(null); return; }
+    try {
+      setSubscription(await portalApi.subscription());
+    } catch {
+      setSubscription(null);
+    }
+  };
   useEffect(() => {
     let live = true;
     if (!actor || actor.role !== 'admin' || preview) { setSubscription(null); return; }
@@ -1492,7 +1500,7 @@ export default function Portal() {
           hasShopOrders={visibleData.daycare?.has_shop_orders === true}
         />
     ) : selected === "subscription" ? (
-      <DaycareSubscription onUpdated={() => void refresh(true)} />
+      <DaycareSubscription onUpdated={() => { void refresh(true); void refreshSubscription(); }} />
     ) : ["caregivers", "users"].includes(selected) ? (
       <Caregivers {...ctx} />
     ) : selected === "children" ? (

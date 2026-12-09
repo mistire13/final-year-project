@@ -184,7 +184,7 @@ async function snapshot(date, days, user, staffOnly = false) {
     const users = await queryRows(client, (staffOnly && !isAdmin) ? `SELECT u.id,u.name,u.email,u.status,r.name AS role${extraColsSql} FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=$1 OR u.id=ANY($2::int[])` : `SELECT u.id,u.name,u.email,u.status,r.name AS role,u.created_at${extraColsSql} FROM users u JOIN roles r ON r.id=u.role_id WHERE ($1::integer IS NULL OR u.daycare_id=$1) ORDER BY u.name`, (staffOnly && !isAdmin) ? [actor.id, guardians.map(g => g.user_id)] : [daycareId]);
     const guardianRequests = await queryRows(client, "SELECT * FROM pickup_guardians WHERE child_id=ANY($1::int[]) ORDER BY created_at DESC", [ids]);
     const verifications = await queryRows(client, "SELECT v.id,v.child_id,v.guardian_user_id,v.pickup_guardian_id,COALESCE(p.name,u.name) AS guardian_name,v.verified_by,v.result,v.method,v.verified_at,v.attendance_id FROM guardian_verification_events v LEFT JOIN pickup_guardians p ON p.id=v.pickup_guardian_id LEFT JOIN users u ON u.id=v.guardian_user_id WHERE v.child_id=ANY($1::int[]) AND (v.verified_at AT TIME ZONE 'Africa/Addis_Ababa')::date BETWEEN $2::date-($3::int-1) AND $2::date", [ids, date, days]);
-    const [daycare] = daycareId ? await queryRows(client, "SELECT id, name, slug, contact_email, contact_phone, address, license_number, to_jsonb(daycares)->>'logo_url' AS logo_url, status, subscription_plan, subscription_status, subscription_started_at, subscription_ends_at, trial_ends_at, max_children, version, created_at FROM daycares WHERE id=$1", [daycareId]) : [null];
+    const [daycare] = daycareId ? await queryRows(client, "SELECT id, name, to_jsonb(daycares)->>'business_name' AS business_name, to_jsonb(daycares)->>'tin_number' AS tin_number, (to_jsonb(daycares)->>'planned_capacity')::int AS planned_capacity, to_jsonb(daycares)->>'operating_hours' AS operating_hours, slug, contact_email, contact_phone, address, license_number, to_jsonb(daycares)->>'logo_url' AS logo_url, status, subscription_plan, subscription_status, subscription_started_at, subscription_ends_at, trial_ends_at, max_children, version, created_at FROM daycares WHERE id=$1", [daycareId]) : [null];
     const featureAccess = await getDaycareFeatures(client, daycareId);
     if (daycare) { daycare.features = featureAccess.features; daycare.package_code = featureAccess.package_code; daycare.package_name = featureAccess.package_name; daycare.subscription_active = featureAccess.active; }
     if (daycare && isAdmin) {
@@ -243,6 +243,69 @@ async function snapshot(date, days, user, staffOnly = false) {
     const orderReceiptColumn = hasReceiptRequests
       ? "(SELECT r.status FROM daycare_payment_requests r WHERE r.order_id=o.id AND r.daycare_id=o.daycare_id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS receipt_request_status,"
       : "NULL::text AS receipt_request_status,";
+    const hasChildPayments = Boolean((await queryRows(client, "SELECT to_regclass('public.child_payments') IS NOT NULL AS exists"))[0]?.exists);
+    const hasChildInvoices = Boolean((await queryRows(client, "SELECT to_regclass('public.child_invoices') IS NOT NULL AS exists"))[0]?.exists);
+    const hasShopRefunds = Boolean((await queryRows(client, "SELECT to_regclass('public.shop_order_refunds') IS NOT NULL AS exists"))[0]?.exists);
+
+    let care_collected_etb = 0;
+    let care_month_etb = 0;
+    let care_outstanding_etb = 0;
+    if (hasChildPayments && daycareId) {
+      const [cpRow] = await queryRows(
+        client,
+        `SELECT COALESCE(SUM(amount_paid), 0)::float8 AS total,
+                COALESCE(SUM(amount_paid) FILTER (WHERE date_trunc('month', verified_at AT TIME ZONE 'Africa/Addis_Ababa') = date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Addis_Ababa')), 0)::float8 AS month_total
+         FROM child_payments WHERE daycare_id=$1`,
+        [daycareId]
+      );
+      care_collected_etb = Number(cpRow?.total || 0);
+      care_month_etb = Number(cpRow?.month_total || 0);
+    }
+    if (hasChildInvoices && daycareId) {
+      const [invRow] = await queryRows(
+        client,
+        `SELECT COALESCE(SUM(GREATEST(amount - amount_paid, 0)), 0)::float8 AS outstanding
+         FROM child_invoices WHERE daycare_id=$1 AND status <> 'cancelled'`,
+        [daycareId]
+      );
+      care_outstanding_etb = Number(invRow?.outstanding || 0);
+    }
+    let shop_collected_etb = 0;
+    let shop_month_etb = 0;
+    if (daycareId) {
+      const [shopRow] = await queryRows(
+        client,
+        `SELECT COALESCE(SUM(o.total) FILTER (WHERE o.payment_status='paid' AND o.order_status <> 'cancelled' AND COALESCE(p.method, '') <> 'demo'), 0)::float8 AS total,
+                COALESCE(SUM(o.total) FILTER (WHERE o.payment_status='paid' AND o.order_status <> 'cancelled' AND COALESCE(p.method, '') <> 'demo' AND date_trunc('month', o.created_at AT TIME ZONE 'Africa/Addis_Ababa') = date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Addis_Ababa')), 0)::float8 AS month_total
+         FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE o.daycare_id=$1`,
+        [daycareId]
+      );
+      let refundTotal = 0;
+      let refundMonth = 0;
+      if (hasShopRefunds) {
+        const [refRow] = await queryRows(
+          client,
+          `SELECT COALESCE(SUM(amount), 0)::float8 AS total,
+                  COALESCE(SUM(amount) FILTER (WHERE date_trunc('month', refunded_at AT TIME ZONE 'Africa/Addis_Ababa') = date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Addis_Ababa')), 0)::float8 AS month_total
+           FROM shop_order_refunds WHERE daycare_id=$1`,
+          [daycareId]
+        );
+        refundTotal = Number(refRow?.total || 0);
+        refundMonth = Number(refRow?.month_total || 0);
+      }
+      shop_collected_etb = Math.max(0, Number(shopRow?.total || 0) - refundTotal);
+      shop_month_etb = Math.max(0, Number(shopRow?.month_total || 0) - refundMonth);
+    }
+    const revenue_summary = {
+      care_collected_etb,
+      care_month_etb,
+      care_outstanding_etb,
+      shop_collected_etb,
+      shop_month_etb,
+      total_collected_etb: care_collected_etb + shop_collected_etb,
+      this_month_etb: care_month_etb + shop_month_etb,
+    };
+
     return {
       ...base, daycare, attendance, guardians, guardianRequests, users, verifications,
       reports: await attachReportDetails(await queryRows(client, 'SELECT * FROM daily_reports WHERE ($3::integer IS NULL OR daycare_id=$3) AND report_date BETWEEN $1::date-($2::int-1) AND $1::date', [date, days, daycareId])),
@@ -250,11 +313,12 @@ async function snapshot(date, days, user, staffOnly = false) {
       events: await queryRows(client, 'SELECT * FROM events WHERE ($2::integer IS NULL OR daycare_id=$2) AND event_date >= $1::date-30 ORDER BY event_date', [date, daycareId]),
       announcements: await queryRows(client, 'SELECT * FROM announcements WHERE ($1::integer IS NULL OR daycare_id=$1) ORDER BY created_at DESC LIMIT 100', [daycareId]),
       products: featureAccess.features.shop ? await queryRows(client, 'SELECT * FROM products WHERE ($1::integer IS NULL OR daycare_id=$1) ORDER BY name', [daycareId]) : [],
-      orders: await queryRows(client, `SELECT o.*,p.method AS payment_method,p.gateway_ref AS payment_reference,p.verification_source,p.daycare_payment_request_id,${orderReceiptColumn}COALESCE((SELECT json_agg(json_build_object('id',oi.id,'product_id',oi.product_id,'product_name',pr.name,'quantity',oi.quantity,'unit_price',oi.unit_price) ORDER BY oi.id) FROM order_items oi JOIN products pr ON pr.id=oi.product_id WHERE oi.order_id=o.id),'[]'::json) AS items,(SELECT json_build_object('id',r.id,'amount',r.amount,'refund_reference',r.refund_reference,'original_payment_reference',r.original_payment_reference,'refunded_at',r.refunded_at,'stock_disposition',r.stock_disposition,'reason',r.reason) FROM shop_order_refunds r WHERE r.order_id=o.id AND r.daycare_id=o.daycare_id) AS refund FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE o.daycare_id=$3 AND ((o.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date BETWEEN $1::date-($2::int-1) AND $1::date OR ($4::boolean = TRUE AND o.order_status IN ('placed','confirmed','ready_for_pickup'))) ORDER BY (o.order_status IN ('confirmed','ready_for_pickup','placed')) DESC, o.created_at DESC`, [date, days, daycareId, Boolean(featureAccess.features.shop)]),
+      orders: await queryRows(client, `SELECT o.*,p.method AS payment_method,p.gateway_ref AS payment_reference,p.verification_source,p.daycare_payment_request_id,${orderReceiptColumn}COALESCE((SELECT json_agg(json_build_object('id',oi.id,'product_id',oi.product_id,'product_name',pr.name,'product_image_url',pr.image_url,'quantity',oi.quantity,'unit_price',oi.unit_price) ORDER BY oi.id) FROM order_items oi JOIN products pr ON pr.id=oi.product_id WHERE oi.order_id=o.id),'[]'::json) AS items,(SELECT json_build_object('id',r.id,'amount',r.amount,'refund_reference',r.refund_reference,'original_payment_reference',r.original_payment_reference,'refunded_at',r.refunded_at,'stock_disposition',r.stock_disposition,'reason',r.reason) FROM shop_order_refunds r WHERE r.order_id=o.id AND r.daycare_id=o.daycare_id) AS refund FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE o.daycare_id=$3 AND ((o.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date BETWEEN $1::date-($2::int-1) AND $1::date OR ($4::boolean = TRUE AND o.order_status IN ('placed','confirmed','ready_for_pickup'))) ORDER BY (o.order_status IN ('confirmed','ready_for_pickup','placed')) DESC, o.created_at DESC`, [date, days, daycareId, Boolean(featureAccess.features.shop)]),
       audit: await queryRows(client, 'SELECT a.*,u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE a.daycare_id=$1 ORDER BY a.created_at DESC LIMIT 200', [daycareId]),
       unread_messages_count,
       shop_attention_count: Number(shopAttentionRow?.count || 0),
       bank_receipts_review_count: Number(receiptReviewRow?.count || 0),
+      revenue_summary,
       messages: await queryRows(client, 'SELECT m.id,m.subject,m.body,m.sender_id,m.recipient_id,m.read_at,m.created_at FROM messages m WHERE ($2::integer IS NULL OR m.daycare_id=$2) AND (sender_id=$1 OR recipient_id=$1) ORDER BY (recipient_id=$1 AND read_at IS NULL) DESC, created_at DESC LIMIT 100', [actor.id, daycareId])
     };
   }).then(async data => staffOnly ? { ...data, announcements: (await require('../communication/communication.service').listAnnouncements({}, user)).data } : data);

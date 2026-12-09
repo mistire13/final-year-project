@@ -120,6 +120,9 @@ export function Overview(ctx: PageContext) {
   const [overviewDays, setOverviewDays] = useState(7);
   const m = metrics(data, date);
   const reportRate = m.total ? Math.round((m.submitted / m.total) * 100) : 0;
+  const rev = data.revenue_summary;
+  const isAm = locale === "am";
+  const showShopRevenue = Boolean(data.daycare?.features?.shop || data.daycare?.has_shop_orders || (rev?.shop_collected_etb ?? 0) > 0);
   return (
     <>
       <div className="p-grid stats">
@@ -163,6 +166,94 @@ export function Overview(ctx: PageContext) {
           ink="#7e9fab"
         />
       </div>
+      {!staff && rev && (
+        <div
+          className="p-grid"
+          style={{
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gap: 16,
+            marginBottom: 24,
+          }}
+        >
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => go("finances")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                go("finances");
+              }
+            }}
+            style={{ cursor: "pointer" }}
+          >
+            <Stat
+              title={isAm ? "ጠቅላላ የተሰበሰበ ገቢ" : "Total Revenue Collected"}
+              value={money(rev.total_collected_etb)}
+              note={
+                isAm
+                  ? `በዚህ ወር፦ ${money(rev.this_month_etb)}`
+                  : `This month: ${money(rev.this_month_etb)}`
+              }
+              icon="award"
+              tint="#eaf6ef"
+              ink="#2d7a58"
+            />
+          </div>
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => go("finances")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                go("finances");
+              }
+            }}
+            style={{ cursor: "pointer" }}
+          >
+            <Stat
+              title={isAm ? "የልጆች ክብካቤ ክፍያ" : "Care Fee Collections"}
+              value={money(rev.care_collected_etb)}
+              note={
+                isAm
+                  ? `ቀሪ ያልተከፈለ፦ ${money(rev.care_outstanding_etb)}`
+                  : `Outstanding: ${money(rev.care_outstanding_etb)}`
+              }
+              icon="file"
+              tint="#f5f8fc"
+              ink="#355f8c"
+            />
+          </div>
+          {showShopRevenue && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => go("orders")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  go("orders");
+                }
+              }}
+              style={{ cursor: "pointer" }}
+            >
+              <Stat
+                title={isAm ? "የሱቅ የተጣራ ሽያጭ" : "Net Shop Revenue"}
+                value={money(rev.shop_collected_etb)}
+                note={
+                  isAm
+                    ? `በዚህ ወር፦ ${money(rev.shop_month_etb)}`
+                    : `This month: ${money(rev.shop_month_etb)}`
+                }
+                icon="store"
+                tint="#faf0df"
+                ink="#b45309"
+              />
+            </div>
+          )}
+        </div>
+      )}
       <div className="p-overview-chart">
         <Card>
           <CenterOverviewChart
@@ -478,7 +569,7 @@ export function Analytics({ data, date }: PageContext) {
   );
   const paid = data.orders.filter(
     (o) =>
-      o.payment_status === "paid" && o.payment_method !== 'demo' && dates.includes(localDay(o.created_at)),
+      o.payment_status === "paid" && o.order_status !== 'cancelled' && o.payment_method !== 'demo' && dates.includes(localDay(o.created_at)),
   );
   const submitted = data.reports.filter(
     (r) => childIds.has(r.child_id) && dates.includes(dayOf(r.report_date)),
@@ -1788,9 +1879,24 @@ export function Monitoring(ctx: PageContext & { page: string }) {
               key: "items",
               title: locale === "am" ? "እቃዎች" : "Items",
               render: (r) =>
-                Array.isArray(r.items) && r.items.length > 0
-                  ? r.items.map((item: any) => `${item.product_name} × ${item.quantity}`).join(", ")
-                  : "—",
+                Array.isArray(r.items) && r.items.length > 0 ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    {r.items.map((item: any, idx: number) => (
+                      <div key={item.id || idx} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        {item.product_image_url ? (
+                          <img
+                            src={item.product_image_url}
+                            alt={item.product_name}
+                            style={{ width: 26, height: 26, borderRadius: 6, objectFit: "cover", border: "1px solid #E5E7EB", flexShrink: 0 }}
+                          />
+                        ) : null}
+                        <span>{item.product_name} × {item.quantity}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  "—"
+                ),
             },
             { key: "note", title: dict.portal.pages.parentNoteCol, render: (r) => r.note || "—" },
             { key: "total", title: dict.portal.pages.totalCol, render: (r) => money(r.total) },
@@ -2011,9 +2117,25 @@ export function DaycareSettings(ctx: PageContext) {
             <p><code>{dc.slug || "ankelba-main"}</code> (#{dc.id || 1})</p>
           </div>
           <div>
-            <small>{dict.portal.pages.licenseLabel}</small>
-            <p>{dc.license_number || dict.portal.pages.pendingVerification}</p>
+            <small>{isAm ? "የተመዘገበ የንግድ ስም" : "Registered Business Name"}</small>
+            <p>{dc.business_name || dc.name}</p>
           </div>
+          <div>
+            <small>{isAm ? "የTIN ቁጥር / ፈቃድ" : "TIN / Registration Number"}</small>
+            <p>{dc.tin_number || dc.license_number || dict.portal.pages.pendingVerification}</p>
+          </div>
+          {dc.operating_hours && (
+            <div>
+              <small>{isAm ? "የስራ ሰዓት" : "Operating Hours"}</small>
+              <p>{dc.operating_hours}</p>
+            </div>
+          )}
+          {dc.planned_capacity && (
+            <div>
+              <small>{isAm ? "የታቀደ የልጆች አቅም" : "Planned Capacity"}</small>
+              <p>{dc.planned_capacity} {dict.desk.childrenWord}</p>
+            </div>
+          )}
           <div>
             <small>{dict.portal.pages.contactEmailLabel}</small>
             <p>{dc.contact_email || "contact@daycare.com"}</p>

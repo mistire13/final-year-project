@@ -22,6 +22,15 @@ export type Dataset = {
   unread_messages_count?: number;
   shop_attention_count?: number;
   bank_receipts_review_count?: number;
+  revenue_summary?: {
+    care_collected_etb: number;
+    care_month_etb: number;
+    care_outstanding_etb: number;
+    shop_collected_etb: number;
+    shop_month_etb: number;
+    total_collected_etb: number;
+    this_month_etb: number;
+  };
 };
 export const emptyDataset = (): Dataset => ({ daycare: null, users: [], children: [], groups: [], duties: [], attendance: [], reports: [], health: [], guardians: [], events: [], announcements: [], products: [], orders: [], audit: [], verifications: [], messages: [], unread_messages_count: 0, shop_attention_count: 0, bank_receipts_review_count: 0 });
 export const today = () =>
