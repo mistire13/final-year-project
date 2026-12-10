@@ -17,6 +17,7 @@ const isTransientDbError = (err) => Boolean(err && (TRANSIENT_CODES.has(err.code
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function waitForDatabase(connection, { maxAttempts = 45, delayMs = 2000 } = {}) {
+  let printedDnsHint = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const client = new Client({ ...connection, connectionTimeoutMillis: 5000 });
     try {
@@ -26,6 +27,13 @@ async function waitForDatabase(connection, { maxAttempts = 45, delayMs = 2000 } 
       return;
     } catch (err) {
       await client.end().catch(() => {});
+      if (!printedDnsHint && (err.code === 'EAI_AGAIN' || err.code === 'ENOTFOUND')) {
+        printedDnsHint = true;
+        try {
+          const dns = require('node:dns');
+          console.warn(`[startup] DNS servers: ${(dns.getServers() || []).join(', ') || 'none'}`);
+        } catch {}
+      }
       if (!isTransientDbError(err) || attempt === maxAttempts) {
         throw err;
       }

@@ -33,7 +33,7 @@ async function verifyRuntimeWithRetry(maxAttempts = 12, delayMs = 2000) {
   }
 }
 verifyRuntimeWithRetry().then(() => {
-  server = app.listen(PORT, async () => {
+  server = app.listen(PORT, '0.0.0.0', async () => {
     try {
       const controlPool = db.control || db;
       const controlConn = databaseConnection('control');
