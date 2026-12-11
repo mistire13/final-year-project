@@ -1649,6 +1649,18 @@ export default function Portal() {
                         {bankReceiptsBadgeText}
                       </span>
                     )}
+                    {key === "subscription" && subscription?.subscription_alert && (
+                      <span
+                        className="p-nav-badge"
+                        aria-label={
+                          subscription.subscription_alert.state === "overdue"
+                            ? (isAm ? "የአባልነት ጊዜው አብቅቷል" : "Subscription past due")
+                            : (isAm ? `አባልነቱ በ${subscription.subscription_alert.days_remaining} ቀን ውስጥ ያበቃል` : `Subscription ends in ${subscription.subscription_alert.days_remaining} day(s)`)
+                        }
+                      >
+                        {subscription.subscription_alert.state === "overdue" ? "!" : `${subscription.subscription_alert.days_remaining}d`}
+                      </span>
+                    )}
                   </a>
                 ))}
               </nav>

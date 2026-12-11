@@ -34,6 +34,8 @@ interface PlatformStats {
   expiring_soon_subscriptions?: number;
   pending_payment_reviews?: number;
   pending_payment_amount_etb?: number;
+  pending_renewal_payment_reviews?: number;
+  pending_renewal_payment_amount_etb?: number;
   confirmed_revenue_etb?: number;
   this_month_revenue_etb?: number;
   active_mrr_etb?: number;
@@ -125,6 +127,10 @@ export default function SuperAdmin() {
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [revenue, setRevenue] = useState<PlatformRevenueData | null>(null);
   const [daycares, setDaycares] = useState<DaycareItem[]>([]);
+  const [applicationsList, setApplicationsList] = useState<any[]>([]);
+  const [applicationTab, setApplicationTab] = useState<"pending" | "approved" | "rejected" | "all">("pending");
+  const [recentSupportMessages, setRecentSupportMessages] = useState<any[]>([]);
+  const [supportRefreshSeq, setSupportRefreshSeq] = useState(0);
   const [users, setUsers] = useState<PlatformUser[]>([]);
   const [userTotal,setUserTotal]=useState(0);
   const [userPage,setUserPage]=useState(0);
@@ -217,8 +223,8 @@ export default function SuperAdmin() {
 
   const openApproveFor = (d: DaycareItem) => {
     setInspectModal({ open: false, daycare: null });
-    setApproveVerifiedRef(d.payment_reference || "");
-    setApproveEvidenceRef("");
+    setApproveVerifiedRef(d.payment_reference || d.payment_verification?.extracted?.reference || "");
+    setApproveEvidenceRef(d.payment_verification?.extracted?.reference || "");
     setApproveReason("");
     setApprovePaymentConfirmed(false);
     setApproveModal({
@@ -264,14 +270,19 @@ export default function SuperAdmin() {
     }
   };
 
+  const lastRefreshTimeRef = useRef(0);
+
   const loadAllPlatformData = async () => {
     setDataLoading(true);
     setDataError("");
+    lastRefreshTimeRef.current = Date.now();
     try {
-      const [s, r, d, a, h, b] = await Promise.all([
+      const [s, r, d, apps, msgs, a, h, b] = await Promise.all([
         portalApi.getSuperAdminStats(),
         portalApi.getSuperAdminRevenue({ limit: 100 }).catch(() => null),
         portalApi.getSuperAdminDaycares(),
+        portalApi.getSuperAdminApplications({ status: "all" }).catch(() => null),
+        portalApi.getSuperAdminSupportMessages({ limit: 8, offset: 0 }).catch(() => null),
         portalApi.getSuperAdminAuditLogs(),
         portalApi.getSuperAdminSystemHealth(),
         portalApi.getBroadcast().catch(() => null),
@@ -279,6 +290,8 @@ export default function SuperAdmin() {
       if (s) setStats(s);
       if (r) setRevenue(r);
       if (d) setDaycares(d);
+      if (Array.isArray(apps)) setApplicationsList(apps);
+      if (Array.isArray(msgs?.items)) setRecentSupportMessages(msgs.items);
       void loadUserDirectory();
       if (a) setAuditLogs(a);
       if (h) setHealth(h);
@@ -287,6 +300,7 @@ export default function SuperAdmin() {
         setBroadcastLevel(["info", "warning", "alert"].includes(b.level) ? b.level : "info");
         setBroadcastActive(Boolean(b.active));
       }
+      setSupportRefreshSeq((seq) => seq + 1);
       setLastRefreshed(new Date());
     } catch (err) {
       setDataError(isAm ? "የመድረኩን መረጃ ማደስ አልተቻለም። የሚታየው መረጃ የቆየ ሊሆን ይችላል። 'አድስ' የሚለውን ይሞክሩ።" : "Platform records could not be refreshed. Displayed records may be out of date. Retry with Refresh.");
@@ -299,6 +313,17 @@ export default function SuperAdmin() {
   useEffect(() => {
     checkSession();
   }, []);
+
+  useEffect(() => {
+    if (user?.role !== "super_admin") return;
+    const onVisible = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible" && Date.now() - lastRefreshTimeRef.current > 15000) {
+        void loadAllPlatformData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [user?.id, user?.role]);
 
   useEffect(() => {
     if (user?.role === "super_admin" && user.preferred_language !== locale) {
@@ -496,6 +521,62 @@ export default function SuperAdmin() {
   });
 
   const pendingDaycares = daycares.filter((d) => d.status === "pending");
+
+  const toApplicationRecord = (app: any): DaycareItem => ({
+    id: app.id,
+    name: app.daycare_name,
+    business_name: app.business_name,
+    tin_number: app.tin_number,
+    slug: String(app.daycare_name || app.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""),
+    contact_email: app.contact_email,
+    contact_phone: app.contact_phone,
+    address: app.city_subcity || app.address || "",
+    city_subcity: app.city_subcity,
+    license_number: app.license_number,
+    license_document_url: app.license_document_url,
+    planned_capacity: app.planned_capacity,
+    operating_hours: app.operating_hours,
+    center_description: app.center_description,
+    status: app.status,
+    subscription_plan: app.requested_plan || "standard",
+    requested_plan: app.requested_plan,
+    trial_ends_at: null,
+    billing_cycle: app.subscription_terms?.billing_cycle || "monthly",
+    subscription_status: app.status,
+    subscription_terms: app.subscription_terms,
+    max_children: app.subscription_terms?.max_children || (app.requested_plan === "premium" ? 150 : 50),
+    created_at: app.created_at,
+    updated_at: app.updated_at,
+    version: 1,
+    admin_name: app.admin_name,
+    admin_email: app.admin_email,
+    admin_phone: app.admin_phone,
+    children_count: 0,
+    active_children_count: 0,
+    staff_count: 0,
+    is_application: true,
+    application_id: app.id,
+    payment_intent_id: app.payment_intent_id,
+    payment_reference: app.payment_reference,
+    payment_status: app.payment_status,
+    payment_provider: app.payment_provider,
+    payment_verification: app.payment_verification,
+    payment_amount: app.payment_amount,
+    payment_currency: app.payment_currency,
+    payment_recipient: app.payment_recipient,
+    failed_payment_attempts: app.failed_payment_attempts,
+    rejection_reason: app.rejection_reason,
+    created_daycare_id: app.created_daycare_id,
+  });
+
+  const displayedApplications: DaycareItem[] =
+    applicationTab === "pending"
+      ? (applicationsList.length > 0
+          ? applicationsList.filter((a) => a.status === "pending").map(toApplicationRecord)
+          : pendingDaycares)
+      : applicationsList
+          .filter((a) => applicationTab === "all" || a.status === applicationTab)
+          .map(toApplicationRecord);
 
   // Filtered Users
   const filteredUsers = users.filter((u) => {
@@ -918,6 +999,7 @@ export default function SuperAdmin() {
               onClick={(e) => {
                 e.preventDefault();
                 clearSubViews();
+                setMessageDaycareFilter(null);
                 setActivePage("messages");
                 setMobileMenuOpen(false);
               }}
@@ -1282,10 +1364,22 @@ export default function SuperAdmin() {
               }}
             />
           )}
-          {activePage === "subscriptions" && <OperatorSubscriptions daycares={daycares} initialId={subscriptionId} onChanged={loadAllPlatformData} />}
+          {activePage === "subscriptions" && (
+            <OperatorSubscriptions
+              daycares={daycares}
+              initialId={subscriptionId}
+              onChanged={loadAllPlatformData}
+              onOpenApplications={() => {
+                clearSubViews();
+                setApplicationTab("pending");
+                setActivePage("applications");
+              }}
+            />
+          )}
           {activePage === "messages" && (
             <SuperAdminMessages
               initialDaycareFilter={messageDaycareFilter}
+              refreshTrigger={supportRefreshSeq}
               onClearDaycareFilter={() => setMessageDaycareFilter(null)}
               onInspectDaycareById={(daycareId) => {
                 const match = daycares.find((x) => !x.is_application && x.id === daycareId);
@@ -1373,8 +1467,8 @@ export default function SuperAdmin() {
                 </div>
               )}
 
-              {/* Alert Banner if Pending Payment Reviews Exist */}
-              {(stats?.pending_payment_reviews ?? 0) > 0 && (
+              {/* Alert Banner if Pending Renewal Payment Reviews Exist */}
+              {(stats?.pending_renewal_payment_reviews ?? 0) > 0 && (
                 <div
                   style={{
                     background: "linear-gradient(90deg, #fffbeb 0%, #fffdf6 100%)",
@@ -1396,16 +1490,16 @@ export default function SuperAdmin() {
                     <div>
                       <strong style={{ fontSize: 16, color: "#92400e", display: "block" }}>
                         {isAm
-                          ? `${stats?.pending_payment_reviews} የአባልነት ክፍያ${(stats?.pending_payment_reviews ?? 0) > 1 ? "ዎች" : ""} (${formatCurrencyETB(stats?.pending_payment_amount_etb ?? 0, locale)}) ማረጋገጫ ይጠብቃሉ`
-                          : `${stats?.pending_payment_reviews} Subscription Payment${(stats?.pending_payment_reviews ?? 0) > 1 ? "s" : ""} (${formatCurrencyETB(stats?.pending_payment_amount_etb ?? 0, locale)}) Awaiting Verification`}
+                          ? `${stats?.pending_renewal_payment_reviews} የእድሳት ክፍያ${(stats?.pending_renewal_payment_reviews ?? 0) > 1 ? "ዎች" : ""} (${formatCurrencyETB(stats?.pending_renewal_payment_amount_etb ?? 0, locale)}) ማረጋገጫ ይጠብቃሉ`
+                          : `${stats?.pending_renewal_payment_reviews} Renewal Payment${(stats?.pending_renewal_payment_reviews ?? 0) > 1 ? "s" : ""} (${formatCurrencyETB(stats?.pending_renewal_payment_amount_etb ?? 0, locale)}) Awaiting Verification`}
                       </strong>
                       <span style={{ fontSize: 14, color: "#78350f" }}>
-                        {isAm ? "የቀረቡ የባንክ ደረሰኞችን አረጋግጠው ወደ ገቢው ይጨምሩ።" : "Review submitted bank proofs so verified payments apply cleanly to platform revenue."}
+                        {isAm ? "የቀረቡ የእድሳት ክፍያ ደረሰኞችን በክፍያ ታሪክ ገጽ ላይ ያረጋግጡ።" : "Inspect submitted renewal proofs in Payment History so verified renewals apply cleanly."}
                       </span>
                     </div>
                   </div>
                   <Button variant="secondary" onClick={() => setActivePage("subscriptions")}>
-                    {isAm ? "ክፍያዎችን ገምግም →" : "Review Payments →"}
+                    {isAm ? "የክፍያ ታሪክ እይ →" : "Open Payment History →"}
                   </Button>
                 </div>
               )}
@@ -1443,7 +1537,7 @@ export default function SuperAdmin() {
                       </span>
                     </div>
                   </div>
-                  <Button variant="danger" onClick={() => setActivePage("messages")}>
+                  <Button variant="danger" onClick={() => { setMessageDaycareFilter(null); setActivePage("messages"); }}>
                     {isAm ? "መልዕክቶችን ክፈት →" : "Open Support Inbox →"}
                   </Button>
                 </div>
@@ -1608,6 +1702,33 @@ export default function SuperAdmin() {
                   <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የተመዘገቡ አካውንቶች" : "Registered Accounts"}</div>
                   <div style={{ fontSize: 14, color: "#8b5cf6", marginTop: 4 }}>{isAm ? "ሁሉም ሚናዎች" : "All roles, including platform operators"}</div>
                 </div>
+
+                <div
+                  style={{
+                    background: (stats?.open_support_messages ?? 0) > 0 ? "#fef2f2" : "#fff",
+                    borderRadius: 16,
+                    padding: "20px 22px",
+                    border: "1px solid #eeece6",
+                    borderLeft: "4px solid #dc2626",
+                    boxShadow: "0 2px 8px rgba(16, 38, 59, 0.04)",
+                    cursor: "pointer",
+                  }}
+                  onClick={() => { setMessageDaycareFilter(null); setActivePage("messages"); }}
+                  title={isAm ? "የድጋፍ መልዕክቶችን ክፈት" : "Open Support & Contact Inbox"}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6 }}>
+                    <div style={{ fontSize: 32, fontWeight: 800, color: "#dc2626", lineHeight: 1 }}>
+                      {stats?.open_support_messages ?? recentSupportMessages.filter((m) => m.status === "open" || m.status === "in_progress").length}
+                    </div>
+                    <span style={{ color: "#dc2626" }}><Icon name="message" size={22} /></span>
+                  </div>
+                  <div style={{ fontSize: 14, color: "#76818b", fontWeight: 700 }}>{isAm ? "የድጋፍ መልዕክቶች" : "Support Inquiries"}</div>
+                  <div style={{ fontSize: 13.5, color: "#dc2626", marginTop: 4, fontWeight: 600 }}>
+                    {(stats?.unassigned_support_messages ?? 0) > 0
+                      ? (isAm ? `${stats?.unassigned_support_messages} አዲስ ክፍት` : `${stats?.unassigned_support_messages} newly open`)
+                      : (isAm ? "ሁሉንም በሳጥን ውስጥ እይ →" : "Open inbox →")}
+                  </div>
+                </div>
               </div>
 
               {/* Middle Section: Platform Breakdowns */}
@@ -1688,6 +1809,69 @@ export default function SuperAdmin() {
                         {pendingDaycares.length}
                       </strong>
                     </div>
+                  </div>
+                </Card>
+              </div>
+
+              {/* Recent Support Inquiries on Executive Dashboard */}
+              <div style={{ marginBottom: 24 }}>
+                <Card
+                  title={isAm ? "የቅርብ ጊዜ የድጋፍ እና የመገናኛ መልዕክቶች" : "Recent Support & Contact Inquiries"}
+                  action={
+                    <Button variant="ghost" onClick={() => { setMessageDaycareFilter(null); setActivePage("messages"); }}>
+                      {isAm ? "ሁሉንም መልዕክቶች ክፈት →" : "Open Support Inbox →"}
+                    </Button>
+                  }
+                >
+                  <div className="p-table-wrap" style={{ overflowX: "auto", border: "1px solid #eeece6", borderRadius: 12 }}>
+                    <table className="p-table" style={{ width: "100%", minWidth: 720, tableLayout: "auto" }}>
+                      <thead>
+                        <tr>
+                          <th>{isAm ? "መለያ" : "Ref"}</th>
+                          <th>{isAm ? "ላኪ" : "Sender"}</th>
+                          <th>{isAm ? "ጉዳይ እና መልዕክት" : "Topic & Message"}</th>
+                          <th>{isAm ? "ሁኔታ" : "Status"}</th>
+                          <th>{isAm ? "ቀን" : "Submitted"}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {recentSupportMessages.slice(0, 5).map((msg) => (
+                          <tr
+                            key={msg.id}
+                            style={{ cursor: "pointer" }}
+                            onClick={() => { setMessageDaycareFilter(null); setActivePage("messages"); }}
+                          >
+                            <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>#SUP-{msg.id}</td>
+                            <td>
+                              <strong>{msg.sender_name}</strong>
+                              <div style={{ fontSize: 13, color: "var(--muted)" }}>{msg.sender_email}</div>
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 700, color: "#10263b" }}>{msg.subject}</div>
+                              <div style={{ fontSize: 13, color: "var(--muted)", maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {msg.message}
+                              </div>
+                            </td>
+                            <td>
+                              <Badge
+                                value={msg.status.replaceAll("_", " ")}
+                                tone={msg.status === "open" ? "red" : msg.status === "in_progress" ? "gold" : msg.status === "resolved" ? "green" : "neutral"}
+                              />
+                            </td>
+                            <td style={{ fontSize: 13.5, color: "var(--muted)", whiteSpace: "nowrap" }}>
+                              {new Date(msg.created_at).toLocaleDateString(isAm ? "am-ET" : "en")}
+                            </td>
+                          </tr>
+                        ))}
+                        {recentSupportMessages.length === 0 && (
+                          <tr>
+                            <td colSpan={5} style={{ textAlign: "center", padding: 24, color: "var(--muted)" }}>
+                              {isAm ? "ገና ምንም የድጋፍ መልዕክት አልደረሰም።" : "No support or contact inquiries received yet."}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
                 </Card>
               </div>
@@ -1953,28 +2137,47 @@ export default function SuperAdmin() {
           )}
 
           {/* ========================================================================= */}
-          {/* PAGE 3: PENDING APPLICATIONS QUEUE */}
+          {/* PAGE 3: PENDING APPLICATIONS QUEUE (PLAN B ONBOARDING) */}
           {/* ========================================================================= */}
           {activePage === "applications" && (
             <div>
-              <div style={{ marginBottom: 20 }}>
+              <div style={{ marginBottom: 16 }}>
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: "#10263B", margin: "0 0 6px" }}>
-                  {isAm ? "የዴይኬር ማመልከቻዎች (Plan B)" : "Daycare applications (Plan B Review)"}
+                  {isAm ? "የዴይኬር ማመልከቻዎች (Plan B ግምገማ)" : "Daycare Applications (Plan B Review)"}
                 </h2>
                 <p style={{ color: "var(--muted)", fontSize: 14, margin: 0 }}>
                   {isAm
-                    ? "ክፍያቸው በራስ-ሰር የተረጋገጠ ዴይኬሮች ወዲያውኑ ይነቃሉ። የባንክ ማረጋገጫ ያልተሳካላቸው ማመልከቻዎች እዚህ ለእጅ ግምገማ ይታያሉ።"
-                    : "Verified paid registrations activate automatically (Plan A). Only failed or pending payment verifications land here for manual confirmation and activation."}
+                    ? "ክፍያቸው በራስ-ሰር የተረጋገጠ ዴይኬሮች ወዲያውኑ ይነቃሉ (Plan A)። የክፍያ ማረጋገጫ ችግር የገጠማቸው ምዝገባዎች ሁሉ እዚህ እንደ ማመልከቻ ተቀምጠው ዋና አስተዳዳሪው ዝርዝራቸውን አይቶ ያጸድቃቸዋል።"
+                    : "Verified paid registrations activate automatically (Plan A). Registrations with payment verification issues are saved here as applications so you can inspect center details and approve them from this page."}
                 </p>
               </div>
 
-              {pendingDaycares.length === 0 ? (
+              <div className="p-tabs" style={{ marginBottom: 20 }}>
+                <button className={applicationTab === "pending" ? "active" : ""} onClick={() => setApplicationTab("pending")}>
+                  {isAm ? "በግምገማ ላይ (Plan B)" : "Pending Plan B Review"} ({applicationsList.length ? applicationsList.filter((a) => a.status === "pending").length : pendingDaycares.length})
+                </button>
+                <button className={applicationTab === "approved" ? "active" : ""} onClick={() => setApplicationTab("approved")}>
+                  {isAm ? "የጸደቁ" : "Approved"} ({applicationsList.filter((a) => a.status === "approved").length})
+                </button>
+                <button className={applicationTab === "rejected" ? "active" : ""} onClick={() => setApplicationTab("rejected")}>
+                  {isAm ? "ውድቅ የተደረጉ" : "Rejected"} ({applicationsList.filter((a) => a.status === "rejected").length})
+                </button>
+                <button className={applicationTab === "all" ? "active" : ""} onClick={() => setApplicationTab("all")}>
+                  {isAm ? "ሁሉም" : "All"} ({applicationsList.length || pendingDaycares.length})
+                </button>
+              </div>
+
+              {displayedApplications.length === 0 ? (
                 <Card title={isAm ? "የማመልከቻ ወረፋ ሁኔታ" : "Onboarding Queue Status"}>
                   <div style={{ textAlign: "center", padding: "48px 20px" }}>
                     <div style={{ display: "inline-flex", padding: 14, borderRadius: "50%", background: "#eef6f2", color: "#417B61", marginBottom: 12 }}>
                       <Icon name="checkCircle" size={36} />
                     </div>
-                    <h3 style={{ fontSize: 20, marginBottom: 16 }}>{isAm ? "ለግምገማ የቀረበ ማመልከቻ የለም" : "No applications to review"}</h3>
+                    <h3 style={{ fontSize: 20, marginBottom: 16 }}>
+                      {applicationTab === "pending"
+                        ? (isAm ? "ለግምገማ የቀረበ Plan B ማመልከቻ የለም" : "No Plan B applications awaiting review")
+                        : (isAm ? "በዚህ ማጣሪያ ምንም ማመልከቻ አልተገኘም" : "No applications match this status")}
+                    </h3>
                     <Button variant="secondary" onClick={() => setActivePage("daycares")}>
                       {dict.superAdmin.daycareDirectory}
                     </Button>
@@ -1982,8 +2185,17 @@ export default function SuperAdmin() {
                 </Card>
               ) : (
                 <div style={{ display: "grid", gap: 20 }}>
-                  {pendingDaycares.map((d) => (
-                    <Card key={d.id} title={d.name}>
+                  {displayedApplications.map((d) => (
+                    <Card
+                      key={`${d.status}-${d.id}`}
+                      title={d.name}
+                      action={
+                        <Badge
+                          value={d.status === "pending" ? (isAm ? "Plan B ግምገማ" : "Pending Plan B Review") : d.status}
+                          tone={d.status === "pending" ? "gold" : d.status === "approved" ? "green" : "red"}
+                        />
+                      }
+                    >
                       <div
                         style={{
                           display: "grid",
@@ -1998,6 +2210,7 @@ export default function SuperAdmin() {
                           </div>
                           <div style={{ fontSize: 15, fontWeight: 700, color: "#10263B" }}>{d.admin_name}</div>
                           <div style={{ fontSize: 14, color: "var(--muted)" }}>{d.admin_email}</div>
+                          {d.admin_phone && <div style={{ fontSize: 13.5, color: "var(--muted)" }}>{d.admin_phone}</div>}
                         </div>
 
                         <div>
@@ -2059,6 +2272,11 @@ export default function SuperAdmin() {
                           <VeritasReceiptDetails verification={d.payment_verification} status={d.payment_status || undefined} />
                         </div>
                       )}
+                      {d.status === "rejected" && d.rejection_reason && (
+                        <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: "10px 14px", color: "#991b1b", fontSize: 13.5, marginBottom: 16 }}>
+                          <strong>{isAm ? "ውድቅ የተደረገበት ምክንያት፦" : "Rejection reason:"}</strong> {d.rejection_reason}
+                        </div>
+                      )}
 
                       <div
                         style={{
@@ -2067,6 +2285,7 @@ export default function SuperAdmin() {
                           gap: 12,
                           borderTop: "1px solid #eeece6",
                           paddingTop: 16,
+                          flexWrap: "wrap",
                         }}
                       >
                         <Button
@@ -2077,24 +2296,28 @@ export default function SuperAdmin() {
                           {isAm ? "ሙሉ መገለጫ እይ" : "View Full Profile"}
                         </Button>
 
-                        <Button
-                          variant="danger"
-                          onClick={() => setRejectModal({ open: true, daycare: d, reason: "" })}
-                          disabled={actionBusyId === d.id}
-                        >
-                          {isAm ? "ማመልከቻውን ውድቅ አድርግ" : "Reject Application"}
-                        </Button>
+                        {d.status === "pending" && (
+                          <>
+                            <Button
+                              variant="danger"
+                              onClick={() => setRejectModal({ open: true, daycare: d, reason: "" })}
+                              disabled={actionBusyId === d.id}
+                            >
+                              {isAm ? "ማመልከቻውን ውድቅ አድርግ" : "Reject Application"}
+                            </Button>
 
-                        <Button
-                          variant="success"
-                          icon="check"
-                          onClick={() => openApproveFor(d)}
-                          disabled={actionBusyId === d.id}
-                        >
-                          {d.payment_status === "verification_pending"
-                            ? (isAm ? "ክፍያውን ገምግምና አጽድቅ →" : "Verify Payment & Activate →")
-                            : (isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Center Application →")}
-                        </Button>
+                            <Button
+                              variant="success"
+                              icon="check"
+                              onClick={() => openApproveFor(d)}
+                              disabled={actionBusyId === d.id}
+                            >
+                              {d.payment_status === "verification_pending"
+                                ? (isAm ? "ክፍያውን ገምግምና አጽድቅ →" : "Verify Payment & Activate →")
+                                : (isAm ? "ዴይኬሩን አጽድቅ →" : "Approve Daycare Center Application →")}
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </Card>
                   ))}

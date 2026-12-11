@@ -663,21 +663,70 @@ function createPaymentService(pool, options = {}) {
       message: updated?.message || (updated?.status === 'verified' || updated?.status === 'consumed' ? 'Payment verified.' : verificationMessage(updated?.verification)) };
   }
   async function list(query = {}) {
-    const {limit,offset,search} = validate(Joi.object({
+    const {limit,offset,search,status,provider} = validate(Joi.object({
       limit:Joi.number().integer().min(1).max(100).default(25),
       offset:Joi.number().integer().min(0).max(1000000).default(0),
       search:Joi.string().trim().max(150).allow('').default(''),
+      status:Joi.string().valid('all','confirmed','verified','consumed','verification_pending','pending','failed','rejected','cancelled','expired','resolved').default('all'),
+      provider:Joi.string().valid('all','cbe','telebirr','abyssinia').default('all'),
     }),query);
     const pattern = `%${search.replace(/[\\%_]/g,'\\$&')}%`;
-    const filter = `($1='' OR i.email ILIKE $2 ESCAPE '\\' OR COALESCE(i.payment_reference,'') ILIKE $2 ESCAPE '\\' OR i.id::text ILIKE $2 ESCAPE '\\')`;
-    const {rows:[count]} = await pool.query(`SELECT COUNT(*)::int AS total FROM subscription_payment_intents i WHERE ${filter}`,[search,pattern]);
-    const { rows } = await pool.query(`SELECT i.id,i.email,i.terms,i.status,i.amount,i.currency,i.recipient,i.provider,i.payment_reference,
-      i.verification,i.review_reason,i.reviewed_by,i.version,i.created_at,i.updated_at,i.expires_at,i.application_id,i.daycare_id,i.subscription_change_id,i.renewal_period_start,
-      (SELECT a.status FROM daycare_applications a WHERE a.id=i.application_id) AS application_status,
-      (SELECT json_build_object('outcome',r.outcome,'reason',r.reason,'evidence_reference',r.evidence_reference,
-        'recorded_at',r.recorded_at,'actor_id',r.actor_id) FROM subscription_payment_resolutions r WHERE r.intent_id=i.id) AS resolution
-      FROM subscription_payment_intents i WHERE ${filter} ORDER BY i.created_at DESC,i.id DESC LIMIT $3 OFFSET $4`,[search,pattern,limit,offset]);
-    return {items:rows,total:count.total,limit,offset};
+    const params = [search, pattern];
+    const whereParts = [`($1='' OR i.email ILIKE $2 ESCAPE '\\' OR COALESCE(i.payment_reference,'') ILIKE $2 ESCAPE '\\' OR i.id::text ILIKE $2 ESCAPE '\\' OR EXISTS (SELECT 1 FROM daycares d WHERE d.id=i.daycare_id AND d.name ILIKE $2 ESCAPE '\\') OR EXISTS (SELECT 1 FROM daycare_applications a WHERE a.id=i.application_id AND a.daycare_name ILIKE $2 ESCAPE '\\'))`];
+    if (provider !== 'all') {
+      params.push(provider);
+      whereParts.push(`COALESCE(i.provider, i.terms->>'recipient_provider') = $${params.length}`);
+    }
+    const baseFilterSql = whereParts.join(' AND ');
+    const statusParts = [...whereParts];
+    if (status === 'confirmed') statusParts.push(`i.status IN ('verified','consumed')`);
+    else if (status === 'failed') statusParts.push(`(i.status IN ('rejected','cancelled') OR (i.status = 'pending' AND i.expires_at <= NOW()))`);
+    else if (status === 'expired') statusParts.push(`(i.status = 'pending' AND i.expires_at <= NOW())`);
+    else if (status === 'pending') statusParts.push(`(i.status = 'pending' AND i.expires_at > NOW())`);
+    else if (status !== 'all') {
+      params.push(status);
+      statusParts.push(`i.status = $${params.length}`);
+    }
+    const filterSql = statusParts.join(' AND ');
+    const listParams = [...params, limit, offset];
+    const [{rows:[count]}, {rows}, {rows:[summary]}] = await Promise.all([
+      pool.query(`SELECT COUNT(*)::int AS total FROM subscription_payment_intents i WHERE ${filterSql}`, params),
+      pool.query(`SELECT i.id,i.email,i.terms,i.status,
+        CASE WHEN i.status = 'pending' AND i.expires_at <= NOW() THEN 'expired' ELSE i.status END AS effective_status,
+        i.amount,i.currency,i.recipient,i.provider,i.payment_reference,
+        i.verification,i.review_reason,i.reviewed_by,i.version,i.created_at,i.updated_at,i.expires_at,i.application_id,i.daycare_id,i.subscription_change_id,i.renewal_period_start,
+        (SELECT a.status FROM daycare_applications a WHERE a.id=i.application_id) AS application_status,
+        (SELECT a.daycare_name FROM daycare_applications a WHERE a.id=i.application_id) AS application_name,
+        (SELECT d.name FROM daycares d WHERE d.id=i.daycare_id) AS daycare_name,
+        (SELECT COUNT(*)::int FROM subscription_payment_attempts pa WHERE pa.intent_id=i.id AND pa.outcome='needs_review') AS failed_attempts,
+        (SELECT json_build_object('outcome',r.outcome,'reason',r.reason,'evidence_reference',r.evidence_reference,
+          'recorded_at',r.recorded_at,'actor_id',r.actor_id) FROM subscription_payment_resolutions r WHERE r.intent_id=i.id) AS resolution
+        FROM subscription_payment_intents i WHERE ${filterSql} ORDER BY i.created_at DESC,i.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, listParams),
+      pool.query(`SELECT
+        COUNT(*)::int AS all_count,
+        COUNT(*) FILTER (WHERE i.status IN ('verified','consumed'))::int AS confirmed_count,
+        COUNT(*) FILTER (WHERE i.status = 'verification_pending')::int AS verification_pending_count,
+        COUNT(*) FILTER (WHERE i.status = 'pending' AND i.expires_at > NOW())::int AS pending_count,
+        COUNT(*) FILTER (WHERE i.status IN ('rejected','cancelled') OR (i.status = 'pending' AND i.expires_at <= NOW()))::int AS failed_count,
+        COUNT(*) FILTER (WHERE i.status = 'resolved')::int AS resolved_count,
+        COALESCE(SUM(i.amount) FILTER (WHERE i.status IN ('verified','consumed')), 0)::float8 AS confirmed_etb
+        FROM subscription_payment_intents i WHERE ${baseFilterSql}`, params.slice(0, provider !== 'all' ? 3 : 2)),
+    ]);
+    return {
+      items: rows,
+      total: count.total,
+      limit,
+      offset,
+      counts: {
+        all: summary?.all_count ?? 0,
+        confirmed: summary?.confirmed_count ?? 0,
+        verification_pending: summary?.verification_pending_count ?? 0,
+        pending: summary?.pending_count ?? 0,
+        failed: summary?.failed_count ?? 0,
+        resolved: summary?.resolved_count ?? 0,
+        confirmed_etb: summary?.confirmed_etb ?? 0,
+      },
+    };
   }
   async function resolve(id, body, actorId) {
     const input=validate(resolutionSchema,body);

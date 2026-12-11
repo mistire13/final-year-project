@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { operatorApi, portalApi, apiError } from './api';
-import { Button, Card } from './ui.web';
+import { Badge, Button, Card } from './ui.web';
 import { Cycle, PackageOffer, coreFeatures, coreFeaturesAm, dateLabel, offerPrice, plusFeatureLabels, plusFeatureLabelsAm, priceLabel } from './subscriptions';
 import ReceiptReference from './ReceiptReference.web';
 import VeritasReceiptDetails from './VeritasReceiptDetails.web';
@@ -244,18 +244,19 @@ function printDaycareRecords(data: any, preOpenedWindow: Window | null = null) {
   document.body.appendChild(iframe);
 }
 
-export function SubscriptionNotice({ value, onOpen }: { value: any; onOpen: () => void }) {
+export function SubscriptionNotice({ value, onOpen, hideAction = false }: { value: any; onOpen: () => void; hideAction?: boolean }) {
   const { locale } = useLanguage();
   const isAm = locale === 'am';
   const end = value?.subscription_ends_at && new Date(value.subscription_ends_at).getTime();
-  if (!end || !Number.isFinite(end) || end > Date.now() + 5 * 86400000) return null;
+  if (!end || !Number.isFinite(end) || end > Date.now() + 3 * 86400000) return null;
   const expired = end <= Date.now();
   const msRemaining = end - Date.now();
   const daysRemaining = Math.max(0, Math.ceil(msRemaining / (1000 * 60 * 60 * 24)));
+  const daysOverdue = expired ? Math.max(0, Math.floor(Math.abs(msRemaining) / (1000 * 60 * 60 * 24))) : 0;
 
   return (
     <div
-      role="status"
+      role={expired ? "alert" : "status"}
       style={{
         background: expired ? "#fef2f2" : "#fffbeb",
         border: `1.5px solid ${expired ? "#f87171" : "#f59e0b"}`,
@@ -271,26 +272,18 @@ export function SubscriptionNotice({ value, onOpen }: { value: any; onOpen: () =
     >
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-          <span
-            style={{
-              background: expired ? "#ef4444" : "#f59e0b",
-              color: "#fff",
-              fontWeight: 800,
-              fontSize: 11,
-              padding: "2px 8px",
-              borderRadius: 6,
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-            }}
-          >
-            {expired
-              ? (isAm ? 'አባልነቱ አብቅቷል' : 'Subscription Expired')
-              : (isAm ? `አስቸኳይ፦ ${daysRemaining} ቀን ቀርቷል` : `Urgent: ${daysRemaining} Day${daysRemaining === 1 ? '' : 's'} Remaining`)}
-          </span>
+          <Badge
+            tone={expired ? "red" : "gold"}
+            value={
+              expired
+                ? (isAm ? (daysOverdue > 0 ? `ጊዜው አልፏል (${daysOverdue} ቀን)` : 'አባልነቱ አብቅቷል') : (daysOverdue > 0 ? `Overdue (${daysOverdue}d)` : 'Subscription Due'))
+                : (isAm ? `አስቸኳይ፦ ${daysRemaining} ቀን ቀርቷል` : `Alert: ${daysRemaining} Day${daysRemaining === 1 ? '' : 's'} Left`)
+            }
+          />
           <strong style={{ color: expired ? "#991b1b" : "#92400e", fontSize: 15 }}>
             {expired
-              ? (isAm ? 'የአባልነት ጊዜዎ አብቅቷል።' : 'Your subscription period has ended.')
-              : (isAm ? 'አባልነትዎን በቅርቡ ማደስ ያስፈልጋል' : 'Platform renewal required soon')}
+              ? (isAm ? 'የአባልነት ጊዜዎ አብቅቷል — አስቸኳይ እድሳት ያስፈልጋል።' : 'Your subscription is past due — renewal required.')
+              : (isAm ? `አባልነትዎ በ${daysRemaining} ቀን ውስጥ ያበቃል` : `Your subscription ends in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}`)}
           </strong>
         </div>
         <p style={{ margin: 0, fontSize: 13, color: expired ? "#7f1d1d" : "#78350f" }}>
@@ -300,12 +293,14 @@ export function SubscriptionNotice({ value, onOpen }: { value: any; onOpen: () =
                 : 'Renew immediately to restore full daycare administrative features. Essential child check-in and pickup remain operational.')
             : (isAm
                 ? `አሁን ያለዎት የክፍያ ጊዜ ${dateLabel(value.subscription_ends_at, locale)} ላይ ያበቃል። አገልግሎቱ እንዳይቋረጥ እባክዎ የእድሳት ክፍያዎን ያጠናቅቁ።`
-                : `Your current billing period expires on ${dateLabel(value.subscription_ends_at, locale)}. Please complete your renewal payment to prevent service disruption.`)}
+                : `Your current billing period expires on ${dateLabel(value.subscription_ends_at, locale)}. Complete your renewal payment within the remaining window to avoid disruption.`)}
         </p>
       </div>
-      <Button variant="primary" onClick={onOpen}>
-        {expired ? (isAm ? 'አሁኑኑ አድስ' : 'Renew Subscription Now') : (isAm ? 'እድሳትን እይና ክፈል' : 'Review & Pay Renewal')}
-      </Button>
+      {!hideAction && (
+        <Button variant={expired ? "danger" : "primary"} onClick={onOpen}>
+          {expired ? (isAm ? 'አሁኑኑ አድስ' : 'Renew Subscription Now') : (isAm ? 'እድሳትን እይና ክፈል' : 'Review & Pay Renewal')}
+        </Button>
+      )}
     </div>
   );
 }
@@ -498,7 +493,7 @@ export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<v
     } catch (e) { setError(apiError(e)); }
     finally { setBusy(false); }
   };
-  return <div className="journey"><Card title={dict.portal.subCard.title}><p>{dict.portal.subCard.subtitle}</p>{error && <p role="alert" className="j-error">{error}</p>}{notice && <p role="status">{notice}</p>}{value && <><Summary value={value} showPlanBreakdown/><label>{dict.portal.subCard.paymentMethod}<select value={provider} disabled={busy || !!intent || isCancelled} onChange={event=>setProvider(event.target.value)}><option value="">{dict.portal.subCard.chooseMethod}</option>{bankAccounts.map(bank=><option key={bank.provider} value={bank.provider}>{bank.institution}</option>)}</select></label>{!bankAccounts.length&&<p>{isAm ? 'እድሳት ከመጀመርዎ በፊት የመቀበያ ሂሳብ ያዘጋጁ።' : 'Configure a receiving account before starting a renewal.'}</p>}{isCancelled && <p className="j-muted" style={{ marginTop: 4 }}>{isAm ? 'የእድሳት ክፍያ ለመጀመር መጀመሪያ ከታች አባልነትዎን መልሰው ያንቁ።' : 'Resume your subscription below before starting a renewal payment.'}</p>}<Button onClick={create} disabled={busy || !!intent || isCancelled || ['paid','blocked'].includes(value.scheduled_change?.status) || !bankAccounts.some(bank=>bank.provider===provider)}>{value.scheduled_change ? dict.portal.subCard.payScheduled : dict.portal.subCard.startRenewal}</Button></>}</Card>
+  return <div className="journey">{value && <SubscriptionNotice value={value} onOpen={() => {}} hideAction />}<Card title={dict.portal.subCard.title}><p>{dict.portal.subCard.subtitle}</p>{error && <p role="alert" className="j-error">{error}</p>}{notice && <p role="status">{notice}</p>}{value && <><Summary value={value} showPlanBreakdown/><label>{dict.portal.subCard.paymentMethod}<select value={provider} disabled={busy || !!intent || isCancelled} onChange={event=>setProvider(event.target.value)}><option value="">{dict.portal.subCard.chooseMethod}</option>{bankAccounts.map(bank=><option key={bank.provider} value={bank.provider}>{bank.institution}</option>)}</select></label>{!bankAccounts.length&&<p>{isAm ? 'እድሳት ከመጀመርዎ በፊት የመቀበያ ሂሳብ ያዘጋጁ።' : 'Configure a receiving account before starting a renewal.'}</p>}{isCancelled && <p className="j-muted" style={{ marginTop: 4 }}>{isAm ? 'የእድሳት ክፍያ ለመጀመር መጀመሪያ ከታች አባልነትዎን መልሰው ያንቁ።' : 'Resume your subscription below before starting a renewal payment.'}</p>}<Button onClick={create} disabled={busy || !!intent || isCancelled || ['paid','blocked'].includes(value.scheduled_change?.status) || !bankAccounts.some(bank=>bank.provider===provider)}>{value.scheduled_change ? dict.portal.subCard.payScheduled : dict.portal.subCard.startRenewal}</Button></>}</Card>
     {intent && <Card title={dict.portal.subCard.renewalTitle}><p>{isAm ? `${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} ወደ ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'የተዘጋጀው ሂሳብ'} ይክፈሉ። ${intent.terms?.recipient_provider==='cbe'?'ከዚያ የCBE ደረሰኝ ሊንክ ወይም FT ቁጥር ያስገቡ።':'ከዚያ የግብይት መለያ ቁጥርዎን ያስገቡ።'}` : `Pay ${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} to ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'the configured receiving account'}. ${intent.terms?.recipient_provider==='cbe'?'Then paste your CBE receipt link or enter your FT transaction reference.':'Then enter your transaction reference.'}`}</p><p role="status">{dict.portal.subCard.statusLabel}: {translateStatus(String(intent.status), dict)}</p>
       <VeritasReceiptDetails verification={intent.verification} status={intent.status} />
       {['verified','consumed'].includes(intent.status) ? <Button disabled={busy} onClick={apply}>{intent.status === 'consumed' ? (isAm ? 'የተመዘገበውን እድሳት አድስ' : 'Refresh recorded renewal') : (isAm ? 'የተረጋገጠውን እድሳት ተግብር' : 'Apply verified renewal')}</Button> : mayRestart ? <div className="j-panel">
@@ -630,13 +625,36 @@ export function PackageEditor({ offer, onSaved }: { offer: PackageOffer; onSaved
   </form></Card>;
 }
 
-function PaymentReview() {
+type PaymentStatusFilter = 'all' | 'confirmed' | 'verification_pending' | 'pending' | 'failed' | 'resolved';
+
+const PAYMENT_STATUS_TONES: Record<string, string> = {
+  verified: 'green',
+  consumed: 'green',
+  verification_pending: 'gold',
+  pending: 'blue',
+  rejected: 'red',
+  cancelled: 'neutral',
+  expired: 'neutral',
+  resolved: 'neutral',
+};
+
+function PaymentReview({
+  onOpenApplication,
+  onManageDaycareSubscription,
+}: {
+  onOpenApplication?: (applicationId: number) => void;
+  onManageDaycareSubscription?: (daycareId: number) => void;
+}) {
   const { locale, dict } = useLanguage();
   const isAm = locale === 'am';
   const [items, setItems] = useState<any[]>([]), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
+  const [counts, setCounts] = useState({ all: 0, confirmed: 0, verification_pending: 0, pending: 0, failed: 0, resolved: 0, confirmed_etb: 0 });
+  const [statusFilter, setStatusFilter] = useState<PaymentStatusFilter>('all');
+  const [providerFilter, setProviderFilter] = useState<'all' | 'cbe' | 'telebirr' | 'abyssinia'>('all');
   const [reason, setReason] = useState(''), [evidence, setEvidence] = useState(''), [outcome, setOutcome] = useState('refund_recorded');
   const [verifiedReference, setVerifiedReference] = useState(''), [confirmed, setConfirmed] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null), [action, setAction] = useState<'review' | 'resolve' | 'recover' | 'apply'>('review');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null), [action, setAction] = useState<'review' | 'resolve' | 'apply'>('resolve');
   const [search, setSearch] = useState(''), [query, setQuery] = useState(''), [offset, setOffset] = useState(0), [total, setTotal] = useState(0), [loading, setLoading] = useState(true);
   const request = useRef(0);
   const limit = 25;
@@ -644,56 +662,300 @@ function PaymentReview() {
     const current = ++request.current;
     setLoading(true);
     try {
-      const result = await operatorApi.paymentIntents({ search: query, offset, limit });
-      if (current === request.current) { setItems(result.items); setTotal(result.total); setError(''); }
+      const result = await operatorApi.paymentIntents({ search: query, status: statusFilter, provider: providerFilter, offset, limit });
+      if (current === request.current) {
+        setItems(Array.isArray(result.items) ? result.items : []);
+        setTotal(Number(result.total || 0));
+        if (result.counts) setCounts(result.counts);
+        setError('');
+      }
     } catch (e) { if (current === request.current) setError(apiError(e)); }
     finally { if (current === request.current) setLoading(false); }
   };
-  useEffect(() => { void load(); return () => { request.current++; }; }, [query, offset]);
-  const open = (id: string, next: typeof action) => { setSelected(id); setAction(next); setReason(''); setEvidence(''); setVerifiedReference(''); setConfirmed(false); setOutcome('refund_recorded'); };
+  useEffect(() => { void load(); return () => { request.current++; }; }, [query, statusFilter, providerFilter, offset]);
+  const open = (id: string, next: typeof action) => {
+    setExpandedId(id);
+    setSelected(id);
+    setAction(next);
+    setReason('');
+    setEvidence('');
+    setVerifiedReference('');
+    setConfirmed(false);
+    setOutcome('refund_recorded');
+  };
   const perform = async (item: any, decision?: 'approve' | 'reject') => {
     setBusy(true); setError(''); setNotice('');
     try {
       const payload = { version: item.version, reason: reason.trim() };
       const result = action === 'review' ? await operatorApi.reviewPaymentIntent(item.id, decision === 'approve' ? { ...payload, decision, verified_reference: verifiedReference.trim(), evidence_reference: evidence.trim(), amount_and_receiver_confirmed: confirmed } : { ...payload, decision })
         : action === 'resolve' ? await operatorApi.resolvePaymentIntent(item.id, { ...payload, outcome, evidence_reference: evidence.trim() })
-          : action === 'apply' ? await operatorApi.applyPaymentIntent(item.id, { ...payload, acknowledge_restart: confirmed })
-            : await operatorApi.recoverPaymentIntent(item.id, payload);
-      setNotice(result.message || (action === 'resolve' ? (isAm ? 'ውሳኔው ተመዝግቧል። በአንቀልባ በኩል ተመላሽ አልተላከም።' : 'Resolution recorded. No refund was sent by Ankelba.') : action === 'apply' ? (isAm ? 'የተረጋገጠው ክፍያ በአባልነቱ ላይ ተተግብሯል።' : 'Verified payment applied to the subscription.') : (isAm ? 'የክፍያው ግምገማ ተመዝግቧል።' : 'Payment review recorded.')));
+          : await operatorApi.applyPaymentIntent(item.id, { ...payload, acknowledge_restart: confirmed });
+      setNotice(result.message || (action === 'resolve' ? (isAm ? 'ውሳኔው ተመዝግቧል። በአንቀልባ በኩል ተመላሽ አልተላከም።' : 'Resolution recorded. No refund was sent by Ankelba.') : action === 'apply' ? (isAm ? 'የተረጋገጠው ክፍያ በአባልነቱ ላይ ተተግብሯል።' : 'Verified payment applied to the subscription.') : (isAm ? 'የክፍያው ግምገማ ተመዝግቧል።' : 'Renewal payment review recorded.')));
       setSelected(null); setReason(''); await load();
     } catch (e) { setError(apiError(e)); } finally { setBusy(false); }
   };
-  return <Card title={isAm ? 'የክፍያ ግምገማ' : 'Payment review'}>
-    <p>{isAm ? 'ከማጽደቅዎ በፊት ክፍያውንና ተቀባይ ሂሳቡን በራስዎ ያረጋግጡ። የክፍያ ግምገማ የዴይኬር ማመልከቻውን አያጸድቅም።' : 'Independently verify the payment and receiving account before approving. Payment review does not approve the daycare application.'}</p>
-    <form className="j-form j-payment-search" onSubmit={e => { e.preventDefault(); setOffset(0); setQuery(search.trim()); }}><label>{isAm ? 'በኢሜይል፣ በደረሰኝ ቁጥር ወይም በክፍያ መለያ ይፈልጉ' : 'Search by email, reference, or payment ID'}<input value={search} maxLength={150} onChange={e => setSearch(e.target.value)} /></label><Button type="submit" disabled={loading}>{dict.common.search}</Button></form>
-    <Button variant="secondary" disabled={loading} onClick={() => void load()}>{isAm ? 'ክፍያዎችን አድስ' : 'Refresh payments'}</Button>
-    {error && <p role="alert" className="j-error">{error}</p>}{notice && <p role="status">{notice}</p>}{loading ? <p role="status">{isAm ? 'ክፍያዎችን በመጫን ላይ…' : 'Loading payments…'}</p> : !items.length && <p>{isAm ? 'ምንም የክፍያ ሂደት አልተገኘም።' : 'No payment sessions found.'}</p>}
-    {items.map(item => {
-      const canResolve = (item.status === 'verified' && !item.application_id) || (item.status === 'consumed' && item.application_status === 'rejected');
-      const canRecover = !['consumed', 'rejected', 'resolved', 'cancelled'].includes(item.status) && !item.application_id;
-      return <section className="j-panel" key={item.id}>
-        <h3>{item.email} · {translateStatus(item.status, dict)}</h3>
-        <p>{item.terms?.name || item.terms?.code} · {item.amount} {item.currency} · {item.provider || (isAm ? 'መንገድ አልተመረጠም' : 'No provider submitted')}</p>
-        <p>{isAm ? 'መለያ፦' : 'Reference:'} {item.payment_reference || (isAm ? 'አልተሰጠም' : 'Not provided')} · {isAm ? 'ተቀባይ፦' : 'Pay to:'} {item.recipient || (isAm ? 'አልተዘጋጀም' : 'Not configured')}</p>
-        <p>{isAm ? 'ተፈጥሯል' : 'Created'} {dateLabel(item.created_at, locale)}{item.application_id ? ` · ${isAm ? 'ማመልከቻ' : 'Application'} #${item.application_id} (${item.application_status ? translateStatus(item.application_status, dict) : (isAm ? 'ሁኔታው አይታወቅም' : 'status unavailable')})` : ` · ${isAm ? 'ገና ማመልከቻ የለም' : 'No application yet'}`}</p>
-        <VeritasReceiptDetails verification={item.verification} status={item.status} />
-        {item.resolution && <p>{isAm ? 'ውሳኔ፦' : 'Resolution:'} {translateStatus(String(item.resolution.outcome), dict)} · {item.resolution.evidence_reference} · {item.resolution.reason}</p>}
-        {selected !== item.id ? <div className="j-actions">
-          {(item.status === 'verification_pending' || (item.status === 'pending' && !['telebirr', 'cbe', 'abyssinia'].includes(item.terms?.recipient_provider))) && <Button variant="secondary" onClick={() => open(item.id, 'review')}>{isAm ? 'ክፍያውን ገምግም' : 'Review payment'}</Button>}
-          {item.status === 'verified' && item.daycare_id && <Button variant="secondary" onClick={() => open(item.id, 'apply')}>{isAm ? 'የተረጋገጠ እድሳት ተግብር' : 'Apply verified renewal'}</Button>}
-          {canResolve && <Button variant="secondary" onClick={() => open(item.id, 'resolve')}>{isAm ? 'ውሳኔ መዝግብ' : 'Record resolution'}</Button>}
-          {canRecover && <Button variant="secondary" onClick={() => open(item.id, 'recover')}>{isAm ? 'የመመለሻ ሊንክ ላክ' : 'Email recovery link'}</Button>}
-        </div> : <div className="j-form">
-          {action === 'review' && <><p>{isAm ? 'ከማረጋገጥዎ በፊት ግብይቱን፣ ትክክለኛውን መጠንና ተቀባይ ሂሳቡን በራስዎ ያረጋግጡ። ማረጋገጥ ካልቻሉ በጥበቃ ላይ ይተዉት ወይም ውድቅ ያድርጉት።' : 'Independently verify the transaction and its actual amount and receiving account before confirming. If you cannot verify them, leave it pending or reject it.'}</p><label>{isAm ? 'በራስዎ የተረጋገጠ የግብይት መለያ' : 'Independently verified transaction reference'}<input minLength={4} maxLength={150} value={verifiedReference} onChange={e => setVerifiedReference(e.target.value)} /></label><label>{isAm ? 'የማረጋገጫ ወይም የማስረጃ መለያ' : 'Evidence or verification reference'}<input minLength={4} maxLength={200} value={evidence} onChange={e => setEvidence(e.target.value)} /></label><label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> {isAm ? 'ትክክለኛው መጠን እና ተቀባዩ ከዚህ ክፍያ ጋር መመሳሰላቸውን በግል አረጋግጫለሁ።' : 'I independently confirmed the exact amount and receiver match this payment.'}</label></>}
-          {action === 'resolve' && <><p>{isAm ? 'ከአንቀልባ ውጭ የተፈጸመ እርምጃን ይመዝግቡ። ይህ ተመላሽ አይልክም ወይም ክሬዲት አይሰጥም።' : 'Record an action completed or agreed outside Ankelba. This does not send a refund or issue a credit.'}</p><label>{isAm ? 'የውሳኔው ውጤት' : 'Resolution outcome'}<select value={outcome} onChange={e => setOutcome(e.target.value)}><option value="refund_recorded">{isAm ? 'ከውጭ የተመዘገበ ተመላሽ' : 'Refund recorded externally'}</option><option value="credit_recorded">{isAm ? 'ከውጭ የተመዘገበ ክሬዲት' : 'Credit recorded externally'}</option><option value="other_resolved">{isAm ? 'ሌላ ውሳኔ ተመዝግቧል' : 'Other resolution recorded'}</option></select></label><label>{isAm ? 'ማስረጃ ወይም መለያ' : 'Evidence or reference'}<input required minLength={4} maxLength={200} value={evidence} onChange={e => setEvidence(e.target.value)} /></label></>}
-          {action === 'recover' && <p>{isAm ? 'ወደዚህ ክፍያ ኢሜይል የመመለሻ ሊንክ ከመላክዎ በፊት የአመልካቹን ማንነት በራስዎ ያረጋግጡ። የቀድሞው ቶከን ስራ ያቆማል።' : 'Independently confirm the applicant’s identity before sending a recovery link to the email address on this payment. The previous session token will stop working.'}</p>}
-          {action === 'apply' && <><p>{isAm ? 'አባልነቱንና ክፍያውን ካረጋገጡ በኋላ ይህን የተረጋገጠ እድሳት ይተግብሩ። የቀድሞው ጊዜ በጣም ካለፈ ከአሁን ጀምሮ አዲስ ጊዜ ይጀምራል።' : 'Apply this already verified renewal after checking the subscription and payment. When the earlier period is too far overdue, this starts a new paid period from now.'}</p><label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> {isAm ? 'ዴይኬሩ አስፈላጊ ከሆነ በአዲስ የክፍያ መነሻ ቀን ተስማምቷል።' : 'The daycare has agreed to a new billing start date if needed.'}</label></>}
-          <label>{action === 'recover' ? (isAm ? 'የማንነት ማረጋገጫ እና ምክንያት' : 'Identity check and reason') : (isAm ? 'ዝርዝር እና ምክንያት' : 'Details and reason')}<textarea required minLength={12} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
-          <div className="j-actions">{action === 'review' ? <><Button disabled={busy || reason.trim().length < 12 || verifiedReference.trim().length < 4 || evidence.trim().length < 4 || !confirmed} onClick={() => void perform(item, 'approve')}>{isAm ? 'ክፍያውን አረጋግጥ' : 'Confirm payment'}</Button><Button variant="danger" disabled={busy || reason.trim().length < 12} onClick={() => void perform(item, 'reject')}>{isAm ? 'ክፍያውን ውድቅ አድርግ' : 'Reject payment'}</Button></> : <Button disabled={busy || reason.trim().length < 12 || (action === 'resolve' && evidence.trim().length < 4) || (action === 'apply' && !confirmed)} onClick={() => void perform(item)}>{action === 'resolve' ? (isAm ? 'ውሳኔውን መዝግብ' : 'Record external resolution') : action === 'apply' ? (isAm ? 'የተረጋገጠ እድሳት ተግብር' : 'Apply verified renewal') : (isAm ? 'የመመለሻ ሊንክ ላክ' : 'Send recovery link')}</Button>}<Button variant="ghost" disabled={busy} onClick={() => setSelected(null)}>{dict.common.cancel}</Button></div>
-        </div>}
-      </section>;
-    })}
-    {total > 0 && <div className="j-actions"><Button variant="secondary" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>{dict.portal.ui.previous}</Button><span>{isAm ? `ከ${total} ውስጥ ${offset + 1}–${Math.min(offset + limit, total)} እየታየ ነው` : `Showing ${offset + 1}–${Math.min(offset + limit, total)} of ${total}`}</span><Button variant="secondary" disabled={loading || offset + limit >= total} onClick={() => setOffset(offset + limit)}>{dict.portal.ui.next}</Button></div>}
+  const providerLabel = (code?: string | null) =>
+    code === 'telebirr' ? 'Telebirr' : code === 'cbe' ? 'CBE' : code === 'abyssinia' ? 'Bank of Abyssinia' : (isAm ? 'አልተመረጠም' : 'Pending method');
+
+  return <Card
+    title={isAm ? 'የክፍያ ታሪክ እና ሁኔታዎች' : 'Payment History & Statuses'}
+    action={<Button variant="secondary small" icon="refresh" disabled={loading} onClick={() => void load()}>{isAm ? 'አድስ' : 'Refresh'}</Button>}
+  >
+    <p className="j-muted" style={{ marginTop: 0 }}>
+      {isAm
+        ? 'የሁሉንም የምዝገባ እና የእድሳት ክፍያዎች ሙሉ ታሪክ፣ የባንክ ማረጋገጫ ውጤቶች እና ሁኔታዎች እዚህ ይከታተሉ። የአዲስ ዴይኬር Plan B ምዝገባዎች የሚጸድቁት በማመልከቻዎች ገጽ ላይ ነው።'
+        : 'Audit subscription payment histories, bank verification outcomes, and statuses. Plan B daycare onboarding registrations are reviewed and approved on the Applications page.'}
+    </p>
+
+    <div className="p-chart-summary-line" style={{ marginBottom: 16 }}>
+      <span><strong>{counts.all}</strong> {isAm ? 'ጠቅላላ ክፍያዎች' : 'total sessions'}</span>
+      <span>·</span>
+      <span><strong>{counts.confirmed}</strong> {isAm ? 'የተረጋገጡ' : 'verified / applied'} ({formatCurrencyETB(counts.confirmed_etb || 0, locale)})</span>
+      <span>·</span>
+      <span><strong>{counts.verification_pending}</strong> {isAm ? 'ግምገማ የሚጠብቁ' : 'pending review'}</span>
+      <span>·</span>
+      <span><strong>{counts.failed}</strong> {isAm ? 'ያልተሳኩ / ጊዜ ያለፈባቸው' : 'failed / expired'}</span>
+    </div>
+
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+      <div className="p-tabs" style={{ marginBottom: 0 }}>
+        {([
+          ['all', isAm ? 'ሁሉም' : 'All', counts.all],
+          ['confirmed', isAm ? 'የተረጋገጡ' : 'Verified & Applied', counts.confirmed],
+          ['verification_pending', isAm ? 'በግምገማ ላይ' : 'Pending Review', counts.verification_pending],
+          ['pending', isAm ? 'ደረሰኝ የሚጠብቁ' : 'Awaiting Proof', counts.pending],
+          ['failed', isAm ? 'ያልተሳኩ / የቆሙ' : 'Failed / Expired', counts.failed],
+          ['resolved', isAm ? 'ውሳኔ የተሰጣቸው' : 'Resolved', counts.resolved],
+        ] as [PaymentStatusFilter, string, number][]).map(([key, labelText, cnt]) => (
+          <button
+            key={key}
+            type="button"
+            className={statusFilter === key ? 'active' : ''}
+            onClick={() => { setOffset(0); setStatusFilter(key); }}
+          >
+            {labelText} ({cnt})
+          </button>
+        ))}
+      </div>
+
+      <form
+        style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+        onSubmit={e => { e.preventDefault(); setOffset(0); setQuery(search.trim()); }}
+      >
+        <select
+          aria-label={isAm ? 'በባንክ አጣራ' : 'Filter by provider'}
+          value={providerFilter}
+          onChange={e => { setOffset(0); setProviderFilter(e.target.value as any); }}
+          style={{ padding: '8px 12px', borderRadius: 10, border: '1.5px solid #dcd8cc', fontSize: 13.5, background: '#fff', fontFamily: 'inherit' }}
+        >
+          <option value="all">{isAm ? 'ሁሉም ባንኮች' : 'All Providers'}</option>
+          <option value="cbe">CBE</option>
+          <option value="telebirr">Telebirr</option>
+          <option value="abyssinia">Bank of Abyssinia</option>
+        </select>
+        <input
+          value={search}
+          maxLength={150}
+          placeholder={isAm ? 'ኢሜይል፣ ዴይኬር ወይም መለያ ቁጥር…' : 'Search email, daycare, or reference…'}
+          onChange={e => setSearch(e.target.value)}
+          style={{ padding: '8px 12px', borderRadius: 10, border: '1.5px solid #dcd8cc', fontSize: 13.5, minWidth: 220, background: '#fff', fontFamily: 'inherit' }}
+        />
+        <Button type="submit" variant="secondary small" disabled={loading}>{dict.common.search}</Button>
+      </form>
+    </div>
+
+    {error && <p role="alert" className="j-error">{error}</p>}
+    {notice && <p role="status" className="p-notice">{notice}</p>}
+
+    {loading ? (
+      <p role="status">{isAm ? 'የክፍያ ታሪክን በመጫን ላይ…' : 'Loading payment history…'}</p>
+    ) : !items.length ? (
+      <div style={{ textAlign: 'center', padding: '36px 16px', border: '1px dashed #dcd8cc', borderRadius: 12 }}>
+        <p style={{ margin: 0, fontWeight: 700, color: '#10263b' }}>{isAm ? 'በዚህ ማጣሪያ ምንም የክፍያ ታሪክ አልተገኘም።' : 'No payment records match this filter.'}</p>
+      </div>
+    ) : (
+      <div className="p-table-wrap" style={{ overflowX: 'auto', border: '1px solid #eeece6', borderRadius: 12 }}>
+        <table className="p-table" style={{ width: '100%', minWidth: 880, tableLayout: 'auto' }}>
+          <thead>
+            <tr>
+              <th>{isAm ? 'ቀን' : 'Date'}</th>
+              <th>{isAm ? 'መለያ / ዴይኬር' : 'Account / Center'}</th>
+              <th>{isAm ? 'እቅድ እና ጊዜ' : 'Plan & Cycle'}</th>
+              <th>{isAm ? 'መጠን' : 'Amount'}</th>
+              <th>{isAm ? 'ዘዴ እና የደረሰኝ ቁጥር' : 'Method & Reference'}</th>
+              <th>{isAm ? 'መዳረሻ' : 'Target'}</th>
+              <th>{isAm ? 'ሁኔታ' : 'Status'}</th>
+              <th style={{ textAlign: 'right' }}>{isAm ? 'ዝርዝር' : 'Details'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(item => {
+              const effStatus = item.effective_status || item.status;
+              const tone = PAYMENT_STATUS_TONES[effStatus] || 'neutral';
+              const isExpanded = expandedId === item.id;
+              const canResolve = (item.status === 'verified' && !item.application_id) || (item.status === 'consumed' && item.application_status === 'rejected');
+              const isRenewalPendingReview = Boolean(item.daycare_id) && (item.status === 'verification_pending' || (item.status === 'pending' && !['telebirr', 'cbe', 'abyssinia'].includes(item.terms?.recipient_provider)));
+              return (
+                <React.Fragment key={item.id}>
+                  <tr>
+                    <td style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                      {dateLabel(item.created_at, locale)}
+                    </td>
+                    <td>
+                      <strong style={{ display: 'block', color: '#10263b', fontSize: 13.5 }}>{item.daycare_name || item.application_name || item.email}</strong>
+                      <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{item.email}</span>
+                    </td>
+                    <td style={{ fontSize: 13.5 }}>
+                      <strong style={{ textTransform: 'capitalize' }}>{item.terms?.name || item.terms?.code || '—'}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        {String(item.terms?.billing_cycle || '').replaceAll('_', ' ') || '—'}
+                      </div>
+                    </td>
+                    <td style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      {formatCurrencyETB(Number(item.amount || 0), locale)}
+                    </td>
+                    <td style={{ fontSize: 13 }}>
+                      <div>{providerLabel(item.provider || item.terms?.recipient_provider)}</div>
+                      <code style={{ fontSize: 12, color: '#334155', wordBreak: 'break-all' }}>
+                        {item.payment_reference || (isAm ? 'አልተሰጠም' : 'Not provided')}
+                      </code>
+                    </td>
+                    <td style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                      {item.daycare_id
+                        ? (isAm ? `እድሳት · ዴይኬር #${item.daycare_id}` : `Renewal · Center #${item.daycare_id}`)
+                        : item.application_id
+                          ? (isAm ? `ማመልከቻ #${item.application_id} (${translateStatus(item.application_status || 'pending', dict)})` : `Application #${item.application_id} (${translateStatus(item.application_status || 'pending', dict)})`)
+                          : (isAm ? 'የምዝገባ ሂደት' : 'Checkout session')}
+                    </td>
+                    <td>
+                      <Badge value={translateStatus(effStatus, dict)} tone={tone} />
+                      {Number(item.failed_attempts || 0) > 0 && effStatus === 'verification_pending' && (
+                        <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 2 }}>
+                          {isAm ? `${item.failed_attempts}/3 ሙከራ` : `${item.failed_attempts}/3 attempts`}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <Button
+                        variant="secondary small"
+                        onClick={() => {
+                          if (isExpanded) { setExpandedId(null); setSelected(null); }
+                          else { setExpandedId(item.id); setSelected(null); }
+                        }}
+                      >
+                        {isExpanded ? (isAm ? 'ዝጋ' : 'Hide') : (isAm ? 'ዝርዝር እይ' : 'Inspect')}
+                      </Button>
+                    </td>
+                  </tr>
+                  {isExpanded && (
+                    <tr>
+                      <td colSpan={8} style={{ background: '#fbfaf5', padding: '16px 20px' }}>
+                        <div style={{ display: 'grid', gap: 12 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, fontSize: 13, color: '#475569' }}>
+                            <span><strong>{isAm ? 'የክፍያ መለያ፦' : 'Session ID:'}</strong> <code>{item.id}</code></span>
+                            <span><strong>{isAm ? 'ተቀባይ ሂሳብ፦' : 'Recipient:'}</strong> {item.recipient || '—'}</span>
+                            <span><strong>{isAm ? 'ማብቂያ ጊዜ፦' : 'Expires:'}</strong> {item.expires_at ? dateLabel(item.expires_at, locale) : '—'}</span>
+                          </div>
+
+                          <VeritasReceiptDetails verification={item.verification} status={item.status} />
+
+                          {item.review_reason && (
+                            <p style={{ margin: 0, fontSize: 13 }}><strong>{isAm ? 'የግምገማ ማስታወሻ፦' : 'Review note:'}</strong> {item.review_reason}</p>
+                          )}
+                          {item.resolution && (
+                            <p style={{ margin: 0, fontSize: 13 }}>
+                              <strong>{isAm ? 'ውሳኔ፦' : 'External resolution:'}</strong> {translateStatus(String(item.resolution.outcome), dict)} · {item.resolution.evidence_reference} · {item.resolution.reason}
+                            </p>
+                          )}
+
+                          {selected !== item.id ? (
+                            <div className="j-actions" style={{ marginTop: 4 }}>
+                              {!item.daycare_id && item.application_id && onOpenApplication && (
+                                <Button variant="primary small" onClick={() => onOpenApplication(item.application_id)}>
+                                  {isAm ? 'በማመልከቻዎች ገጽ ላይ እይ →' : 'Review on Applications Page →'}
+                                </Button>
+                              )}
+                              {item.daycare_id && onManageDaycareSubscription && (
+                                <Button variant="secondary small" onClick={() => onManageDaycareSubscription(item.daycare_id)}>
+                                  {isAm ? 'የዴይኬር አባልነትን ክፈት' : 'Open Center Subscription'}
+                                </Button>
+                              )}
+                              {isRenewalPendingReview && (
+                                <Button variant="secondary small" onClick={() => open(item.id, 'review')}>
+                                  {isAm ? 'የእድሳት ክፍያውን ገምግም' : 'Review renewal payment'}
+                                </Button>
+                              )}
+                              {item.status === 'verified' && item.daycare_id && (
+                                <Button variant="secondary small" onClick={() => open(item.id, 'apply')}>
+                                  {isAm ? 'የተረጋገጠ እድሳት ተግብር' : 'Apply verified renewal'}
+                                </Button>
+                              )}
+                              {canResolve && (
+                                <Button variant="secondary small" onClick={() => open(item.id, 'resolve')}>
+                                  {isAm ? 'ውሳኔ መዝግብ' : 'Record external resolution'}
+                                </Button>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="j-form" style={{ background: '#fff', border: '1px solid #dcd8cc', borderRadius: 10, padding: 14 }}>
+                              {action === 'review' && (
+                                <>
+                                  <p style={{ margin: 0 }}>{isAm ? 'ከማረጋገጥዎ በፊት የእድሳት ግብይቱን፣ ትክክለኛውን መጠንና ተቀባይ ሂሳቡን በራስዎ ያረጋግጡ።' : 'Independently verify the renewal transaction amount and receiving account before confirming.'}</p>
+                                  <label>{isAm ? 'በራስዎ የተረጋገጠ የግብይት መለያ' : 'Independently verified transaction reference'}<input minLength={4} maxLength={150} value={verifiedReference} onChange={e => setVerifiedReference(e.target.value)} /></label>
+                                  <label>{isAm ? 'የማረጋገጫ ወይም የማስረጃ መለያ' : 'Evidence or verification reference'}<input minLength={4} maxLength={200} value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
+                                  <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> {isAm ? 'ትክክለኛው መጠን እና ተቀባዩ ከዚህ ክፍያ ጋር መመሳሰላቸውን በግል አረጋግጫለሁ።' : 'I independently confirmed the exact amount and receiver match this payment.'}</label>
+                                </>
+                              )}
+                              {action === 'resolve' && (
+                                <>
+                                  <p style={{ margin: 0 }}>{isAm ? 'ከአንቀልባ ውጭ የተፈጸመ እርምጃን ይመዝግቡ። ይህ ተመላሽ አይልክም ወይም ክሬዲት አይሰጥም።' : 'Record an action completed or agreed outside Ankelba. This does not send a refund or issue a credit.'}</p>
+                                  <label>{isAm ? 'የውሳኔው ውጤት' : 'Resolution outcome'}<select value={outcome} onChange={e => setOutcome(e.target.value)}><option value="refund_recorded">{isAm ? 'ከውጭ የተመዘገበ ተመላሽ' : 'Refund recorded externally'}</option><option value="credit_recorded">{isAm ? 'ከውጭ የተመዘገበ ክሬዲት' : 'Credit recorded externally'}</option><option value="other_resolved">{isAm ? 'ሌላ ውሳኔ ተመዝግቧል' : 'Other resolution recorded'}</option></select></label>
+                                  <label>{isAm ? 'ማስረጃ ወይም መለያ' : 'Evidence or reference'}<input required minLength={4} maxLength={200} value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
+                                </>
+                              )}
+                              {action === 'apply' && (
+                                <>
+                                  <p style={{ margin: 0 }}>{isAm ? 'አባልነቱንና ክፍያውን ካረጋገጡ በኋላ ይህን የተረጋገጠ እድሳት ይተግብሩ።' : 'Apply this already verified renewal after checking the subscription and payment.'}</p>
+                                  <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> {isAm ? 'ዴይኬሩ አስፈላጊ ከሆነ በአዲስ የክፍያ መነሻ ቀን ተስማምቷል።' : 'The daycare has agreed to a new billing start date if needed.'}</label>
+                                </>
+                              )}
+                              <label>{isAm ? 'ዝርዝር እና ምክንያት' : 'Details and reason'}<textarea required minLength={12} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
+                              <div className="j-actions">
+                                {action === 'review' ? (
+                                  <>
+                                    <Button disabled={busy || reason.trim().length < 12 || verifiedReference.trim().length < 4 || evidence.trim().length < 4 || !confirmed} onClick={() => void perform(item, 'approve')}>{isAm ? 'ክፍያውን አረጋግጥ' : 'Confirm payment'}</Button>
+                                    <Button variant="danger" disabled={busy || reason.trim().length < 12} onClick={() => void perform(item, 'reject')}>{isAm ? 'ክፍያውን ውድቅ አድርግ' : 'Reject payment'}</Button>
+                                  </>
+                                ) : (
+                                  <Button disabled={busy || reason.trim().length < 12 || (action === 'resolve' && evidence.trim().length < 4) || (action === 'apply' && !confirmed)} onClick={() => void perform(item)}>
+                                    {action === 'resolve' ? (isAm ? 'ውሳኔውን መዝግብ' : 'Record external resolution') : (isAm ? 'የተረጋገጠ እድሳት ተግብር' : 'Apply verified renewal')}
+                                  </Button>
+                                )}
+                                <Button variant="ghost" disabled={busy} onClick={() => setSelected(null)}>{dict.common.cancel}</Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    {total > 0 && (
+      <div className="j-actions" style={{ marginTop: 14, justifyContent: 'space-between', alignItems: 'center' }}>
+        <span className="j-muted">{isAm ? `ከ${total} ውስጥ ${offset + 1}–${Math.min(offset + limit, total)} እየታየ ነው` : `Showing ${offset + 1}–${Math.min(offset + limit, total)} of ${total}`}</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Button variant="secondary small" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>{dict.portal.ui.previous}</Button>
+          <Button variant="secondary small" disabled={loading || offset + limit >= total} onClick={() => setOffset(offset + limit)}>{dict.portal.ui.next}</Button>
+        </div>
+      </div>
+    )}
   </Card>;
 }
 
@@ -795,7 +1057,7 @@ function ManageSubscription({ value, offers, onSaved, onRefreshOffers }: { value
   </form>;
 }
 
-export function OperatorSubscriptions({ daycares, initialId, onChanged }: { daycares: any[]; initialId?: number; onChanged: () => Promise<void> }) {
+export function OperatorSubscriptions({ daycares, initialId, onChanged, onOpenApplications }: { daycares: any[]; initialId?: number; onChanged: () => Promise<void>; onOpenApplications?: () => void }) {
   const { locale } = useLanguage();
   const isAm = locale === 'am';
   const [tab, setTab] = useState<'payments' | 'packages' | 'subscriptions' | 'settings'>(initialId ? 'subscriptions' : 'payments'), [offers, setOffers] = useState<PackageOffer[]>([]), [id, setId] = useState(initialId || 0), [value, setValue] = useState<any>(null), [error, setError] = useState('');
@@ -810,7 +1072,7 @@ export function OperatorSubscriptions({ daycares, initialId, onChanged }: { dayc
   useEffect(() => { void loadOffers().catch(e => setError(apiError(e))); }, []);
   useEffect(() => { let live = true; setValue(null); if (id) operatorApi.subscription(id).then(result => { if (live) setValue(result); }).catch(e => { if (live) setError(apiError(e)); }); return () => { live = false; }; }, [id]);
   const refreshSubscription = async (requestedId: number) => { const current = await operatorApi.subscription(requestedId); if (selectedId.current === requestedId) setValue(current); await onChanged(); };
-  return <div className="journey"><div className="j-actions"><Button variant={tab === 'payments' ? 'primary' : 'secondary'} onClick={() => setTab('payments')}>{isAm ? 'የክፍያ ግምገማ' : 'Payment review'}</Button><Button variant={tab === 'packages' ? 'primary' : 'secondary'} onClick={() => setTab('packages')}>{isAm ? 'የእቅዶች ዝርዝር' : 'Package catalog'}</Button><Button variant={tab === 'subscriptions' ? 'primary' : 'secondary'} onClick={() => setTab('subscriptions')}>{isAm ? 'አባልነቶች' : 'Subscriptions'}</Button><Button variant={tab === 'settings' ? 'primary' : 'secondary'} onClick={() => setTab('settings')}>{isAm ? 'መቀበያ ሂሳቦች' : 'Receiving accounts'}</Button></div>{error && <p role="alert" className="j-error">{error}</p>}
-    {tab === 'payments' ? <PaymentReview /> : tab === 'packages' ? <div className="j-grid">{offers.map(offer => <PackageEditor key={offer.code} offer={offer} onSaved={loadOffers} />)}</div> : tab === 'settings' ? <PaymentSettings /> : <Card title={isAm ? 'የዴይኬሮች አባልነት' : 'Daycare subscriptions'}><label>{isAm ? 'ዴይኬር ይምረጡ' : 'Choose a daycare'}<select value={id} onChange={e => setId(Number(e.target.value))}><option value={0}>{isAm ? 'ዴይኬር ይምረጡ' : 'Select daycare'}</option>{daycares.filter(d => ['active', 'suspended'].includes(d.status)).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>{value && <><Summary value={value} /><ManageSubscription key={value.id} value={value} offers={offers} onSaved={() => refreshSubscription(value.id)} onRefreshOffers={loadOffers} /><History rows={value.history} /></>}</Card>}
+  return <div className="journey"><div className="j-actions"><Button variant={tab === 'payments' ? 'primary' : 'secondary'} onClick={() => setTab('payments')}>{isAm ? 'የክፍያ ታሪክ እና ሁኔታዎች' : 'Payment history'}</Button><Button variant={tab === 'packages' ? 'primary' : 'secondary'} onClick={() => setTab('packages')}>{isAm ? 'የእቅዶች ዝርዝር' : 'Package catalog'}</Button><Button variant={tab === 'subscriptions' ? 'primary' : 'secondary'} onClick={() => setTab('subscriptions')}>{isAm ? 'አባልነቶች' : 'Subscriptions'}</Button><Button variant={tab === 'settings' ? 'primary' : 'secondary'} onClick={() => setTab('settings')}>{isAm ? 'መቀበያ ሂሳቦች' : 'Receiving accounts'}</Button></div>{error && <p role="alert" className="j-error">{error}</p>}
+    {tab === 'payments' ? <PaymentReview onOpenApplication={() => onOpenApplications?.()} onManageDaycareSubscription={(daycareId) => { setId(daycareId); setTab('subscriptions'); }} /> : tab === 'packages' ? <div className="j-grid">{offers.map(offer => <PackageEditor key={offer.code} offer={offer} onSaved={loadOffers} />)}</div> : tab === 'settings' ? <PaymentSettings /> : <Card title={isAm ? 'የዴይኬሮች አባልነት' : 'Daycare subscriptions'}><label>{isAm ? 'ዴይኬር ይምረጡ' : 'Choose a daycare'}<select value={id} onChange={e => setId(Number(e.target.value))}><option value={0}>{isAm ? 'ዴይኬር ይምረጡ' : 'Select daycare'}</option>{daycares.filter(d => ['active', 'suspended'].includes(d.status)).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>{value && <><Summary value={value} /><ManageSubscription key={value.id} value={value} offers={offers} onSaved={() => refreshSubscription(value.id)} onRefreshOffers={loadOffers} /><History rows={value.history} /></>}</Card>}
   </div>;
 }

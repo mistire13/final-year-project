@@ -129,6 +129,9 @@ const MESSAGES = {
       subscriptionExpirySubject: "Urgent: Your Ankelba subscription expires in 3 days",
       subscriptionExpiryText:
         "Urgent notice: Your Ankelba subscription for {{daycareName}} ends on {{date}}. Sign in to review your subscription and complete your renewal to avoid service disruption: {{url}}",
+      subscriptionOverdueSubject: "Action Required: Your Ankelba subscription is due for renewal",
+      subscriptionOverdueText:
+        "Alert: Your Ankelba subscription for {{daycareName}} ended on {{date}} and is now past due. Plus tools are paused while essential attendance and pickup remain active. Sign in now to renew: {{url}}",
       subscriptionPaymentResumeSubject: "Resume your Ankelba subscription payment",
       subscriptionPaymentResumeText:
         "Use this link to resume your payment session: {{url}}\n\nIf you did not request this, contact Ankelba support. Do not share the link.",
@@ -251,6 +254,9 @@ const MESSAGES = {
       subscriptionExpirySubject: "አስቸኳይ፦ የአንቀልባ የደንበኝነት ጊዜዎ በ3 ቀናት ውስጥ ያበቃል",
       subscriptionExpiryText:
         "አስቸኳይ ማሳሰቢያ፦ ለ\"{{daycareName}}\" የተመዘገበው የአንቀልባ የደንበኝነት ጊዜ በ{{date}} ያበቃል። አገልግሎቱ እንዳይቋረጥ እባክዎ ገብተው የደንበኝነት እድሳትዎን ያጠናቅቁ፦ {{url}}",
+      subscriptionOverdueSubject: "ማሳሰቢያ፦ የአንቀልባ የደንበኝነት ጊዜዎ አብቅቷል (እድሳት ያስፈልጋል)",
+      subscriptionOverdueText:
+        "አስቸኳይ ማሳሰቢያ፦ ለ\"{{daycareName}}\" የተመዘገበው የአንቀልባ የደንበኝነት ጊዜ በ{{date}} አብቅቷል። የPlus አገልግሎቶች እስኪታደስ ቆመዋል (የልጆች መግቢያና መውጫ አሁንም ይሰራል)። ለማደስ አሁን ይግቡ፦ {{url}}",
       subscriptionPaymentResumeSubject: "የአንቀልባ የደንበኝነት ክፍያዎን ይቀጥሉ",
       subscriptionPaymentResumeText:
         "የክፍያ ሂደትዎን ለመቀጠል ይህን ማስፈንጠሪያ ይጠቀሙ፦ {{url}}\n\nይህን ካልጠየቁ የአንቀልባ ድጋፍን ያነጋግሩ። ይህን ማስፈንጠሪያ ለሌላ ሰው አያጋሩ።",

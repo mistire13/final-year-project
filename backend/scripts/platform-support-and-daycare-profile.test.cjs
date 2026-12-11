@@ -205,6 +205,23 @@ test('daycare full profile details and platform support messages enforce runtime
 
       const statsAfter = await saas.getPlatformStats();
       assert.equal(statsAfter.open_support_messages, 1);
+
+      // 6. Verify subscriptionAlertOf thresholds (4d -> null, 2d -> expiring_3_days, -1d -> overdue)
+      const { subscriptionAlertOf } = require('../src/modules/saas/package-features');
+      const now = Date.parse('2026-12-11T10:00:00Z');
+      assert.equal(subscriptionAlertOf({ status: 'active', subscription_status: 'active', subscription_ends_at: '2026-12-15T10:00:00Z' }, now), null);
+      const warnAlert = subscriptionAlertOf({ status: 'active', subscription_status: 'active', subscription_ends_at: '2026-12-13T10:00:00Z', subscription_plan: 'premium' }, now);
+      assert.equal(warnAlert?.state, 'expiring_3_days');
+      assert.equal(warnAlert?.days_remaining, 2);
+      const dueAlert = subscriptionAlertOf({ status: 'active', subscription_status: 'active', subscription_ends_at: '2026-12-10T10:00:00Z', subscription_plan: 'standard' }, now);
+      assert.equal(dueAlert?.state, 'overdue');
+      assert.equal(dueAlert?.days_overdue, 1);
+
+      // 7. Verify Payment History list filtering & summary counts
+      const historyAll = await payments.list({ status: 'all', provider: 'cbe' });
+      assert.ok(historyAll.total >= 1);
+      assert.ok(historyAll.counts.confirmed >= 1);
+      assert.equal(historyAll.items[0].daycare_name, 'Selam Sprouts Center');
     } finally {
       if (oldDb) require.cache[dbPath] = oldDb;
       else delete require.cache[dbPath];

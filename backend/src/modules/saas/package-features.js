@@ -107,6 +107,40 @@ function requirePackageFeature(key, pool = require('../../config/db')) {
   };
 }
 
+const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+
+function subscriptionAlertOf(row, now = Date.now()) {
+  if (!row || row.deleted_at || row.status !== 'active' || !row.subscription_ends_at) return null;
+  const endMs = Date.parse(row.subscription_ends_at);
+  if (!Number.isFinite(endMs)) return null;
+  const diffMs = endMs - now;
+  const subStatus = row.subscription_status || 'active';
+  if (!['active', 'cancelled'].includes(subStatus)) return null;
+  if (diffMs <= 0) {
+    return {
+      state: 'overdue',
+      severity: 'critical',
+      days_remaining: 0,
+      days_overdue: Math.max(0, Math.floor(Math.abs(diffMs) / 86400000)),
+      expires_at: row.subscription_ends_at,
+      subscription_status: subStatus,
+      package_code: row.subscription_plan || 'standard',
+    };
+  }
+  if (diffMs <= THREE_DAYS_MS) {
+    return {
+      state: 'expiring_3_days',
+      severity: 'warning',
+      days_remaining: Math.max(1, Math.ceil(diffMs / 86400000)),
+      days_overdue: 0,
+      expires_at: row.subscription_ends_at,
+      subscription_status: subStatus,
+      package_code: row.subscription_plan || 'standard',
+    };
+  }
+  return null;
+}
+
 module.exports = {
   FEATURE_POLICY_VERSION,
   FEATURE_KEYS,
@@ -118,4 +152,5 @@ module.exports = {
   getDaycareFeatures,
   requireFeature,
   requirePackageFeature,
+  subscriptionAlertOf,
 };

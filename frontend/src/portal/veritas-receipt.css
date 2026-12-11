@@ -6,7 +6,40 @@
 }
 
 .veritas-details-stack.is-compact {
-  margin: 0 0 18px;
+  margin: 0;
+}
+
+.veritas-details-stack.is-compact .veritas-extracted-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+}
+
+.veritas-details-stack.is-compact .veritas-extracted-card dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.veritas-details-stack.is-compact .veritas-extracted-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding-bottom: 6px;
+}
+
+.veritas-details-stack.is-compact .veritas-extracted-row dt {
+  font-size: 0.76rem;
+}
+
+.veritas-details-stack.is-compact .veritas-extracted-row dd {
+  text-align: left;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 520px) {
+  .veritas-details-stack.is-compact .veritas-extracted-card dl {
+    grid-template-columns: 1fr;
+  }
 }
 
 .veritas-reasons-box {

@@ -2,7 +2,7 @@
 const Joi = require('joi');
 const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
-const {catalogFeatures,FEATURE_POLICY_VERSION,sameFeatureTerms,getDaycareFeatures}=require('./package-features');
+const {catalogFeatures,FEATURE_POLICY_VERSION,sameFeatureTerms,getDaycareFeatures,subscriptionAlertOf}=require('./package-features');
 const changes=require('./subscription-changes');
 const fail = (message, statusCode = 422) => Object.assign(new Error(message), { statusCode });
 const validate = (schema, body) => {
@@ -133,7 +133,7 @@ function createSubscriptions(pool,options={}) {
     } catch {
       activeChildren = 0;
     }
-    return {...row,...await getDaycareFeatures(pool,id),active_children_count:activeChildren,scheduled_change:scheduled,renewal_restart_eligible:!!eligible,effective_status:row.status==='pending'?'awaiting_review':stateOf(row),history,
+    return {...row,...await getDaycareFeatures(pool,id),active_children_count:activeChildren,scheduled_change:scheduled,renewal_restart_eligible:!!eligible,effective_status:row.status==='pending'?'awaiting_review':stateOf(row),subscription_alert:subscriptionAlertOf(row),history,
       expiry_policy:'After expiry, care and pickup remain available while other operations are read-only until renewal.',
       payment_method:'Pay each period and submit a reference for verification; no automatic charges'};
   }

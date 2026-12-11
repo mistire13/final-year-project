@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { apiError, portalApi } from '../portal/api';
 import ReceiptReference from '../portal/ReceiptReference.web';
 import { Cycle, PackageOffer, priceLabel } from '../portal/subscriptions';
@@ -174,6 +175,24 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
     }
   }, [session?.status]);
 
+  useEffect(() => {
+    if (!(showCelebration && (session?.status === 'verified' || session?.status === 'approved')) || typeof document === 'undefined') {
+      return;
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && session) {
+        onPaid(session);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showCelebration, session, onPaid]);
+
   const save = (value: PaymentSession) => {
     setSession(value);
     try { window.sessionStorage.setItem(storageKey, JSON.stringify(value)); } catch { }
@@ -255,11 +274,8 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
       const maxAttempts = Number(updated.max_auto_attempts || 3);
       const failedCount = Number(updated.failed_attempts || 0);
       setNotice(result.message || (updated.status === 'verified' ? co.paymentVerifiedMsg : co.paymentPendingMsg));
-      if (updated.status === 'verified') {
+      if (updated.status === 'verified' || updated.status === 'approved') {
         setShowCelebration(true);
-        if (verify) {
-          onPaid(updated);
-        }
       } else if (verify && updated.status === 'verification_pending' && failedCount >= maxAttempts && onManualReviewReady) {
         onManualReviewReady(updated);
       }
@@ -373,38 +389,45 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
     <ContactAdminModal open={!!contactContext} context={contactContext || undefined} onClose={() => setContactContext(null)} />
   </div>;
 
+  const celebrationModal = showCelebration && verified ? (
+    <div className="payment-celebration-backdrop" role="dialog" aria-modal="true" aria-labelledby="celebration-modal-title">
+      <div className="payment-celebration-dialog">
+        <div className="celebration-header">
+          <div className="celebration-icon-wrapper">
+            <div className="celebration-pulse-ring" />
+            <LottieVerified size={68} />
+          </div>
+          <h2 id="celebration-modal-title">{co.paymentReceivedTitle}</h2>
+          <p className="celebration-amount">{formattedPrice}</p>
+          {session?.payment_reference && (
+            <div className="celebration-ref-badge">
+              <span>{co.referenceLabel}</span> <code>{session.payment_reference}</code>
+            </div>
+          )}
+        </div>
+        <div className="celebration-body">
+          <p className="celebration-text">
+            {co.paymentConfirmedBody}
+          </p>
+          <VeritasReceiptDetails verification={session?.verification} status={session?.status} compact />
+        </div>
+        <div className="celebration-footer">
+          <button
+            type="button"
+            className="saas-btn saas-btn-primary celebration-cta"
+            onClick={() => onPaid(session!)}
+            autoFocus
+          >
+            {co.continueToApp}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <div className="journey">
-      {/* Celebration Modal on Successful Verification */}
-      {showCelebration && verified && (
-        <div className="payment-celebration-backdrop" role="dialog" aria-modal="true">
-          <div className="payment-celebration-dialog">
-            <div className="celebration-icon-wrapper">
-              <div className="celebration-pulse-ring" />
-              <LottieVerified size={100} />
-            </div>
-            <h2>{co.paymentReceivedTitle}</h2>
-            <p className="celebration-amount">{formattedPrice}</p>
-            <p className="celebration-text">
-              {co.paymentConfirmedBody}
-            </p>
-            {session?.payment_reference && (
-              <div className="celebration-ref-badge">
-                <span>{co.referenceLabel}</span> <code>{session.payment_reference}</code>
-              </div>
-            )}
-            <VeritasReceiptDetails verification={session?.verification} status={session?.status} compact />
-            <button
-              type="button"
-              className="saas-btn saas-btn-primary celebration-cta"
-              onClick={() => onPaid(session!)}
-              autoFocus
-            >
-              {co.continueToApp}
-            </button>
-          </div>
-        </div>
-      )}
+      {celebrationModal && (typeof document !== 'undefined' ? createPortal(celebrationModal, document.body) : celebrationModal)}
 
       {!session ? (
         <>

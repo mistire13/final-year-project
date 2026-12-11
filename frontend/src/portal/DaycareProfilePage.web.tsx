@@ -24,7 +24,7 @@ export interface DaycareProfileRecord {
   operating_hours?: string | null;
   center_description?: string | null;
   failed_payment_attempts?: number;
-  status: "pending" | "active" | "suspended" | "rejected";
+  status: "pending" | "approved" | "active" | "suspended" | "rejected";
   subscription_plan: "trial" | "standard" | "premium";
   subscription_terms?: any;
   subscription_started_at?: string | null;
@@ -49,6 +49,7 @@ export interface DaycareProfileRecord {
   parent_count?: number;
   is_application?: boolean;
   application_id?: number | null;
+  created_daycare_id?: number | null;
   payment_intent_id?: string | null;
   payment_status?: string | null;
   payment_reference?: string | null;

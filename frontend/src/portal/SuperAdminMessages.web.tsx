@@ -58,6 +58,7 @@ const STATUS_TONES: Record<string, string> = {
 
 export default function SuperAdminMessages({
   initialDaycareFilter,
+  refreshTrigger = 0,
   onClearDaycareFilter,
   onInspectDaycareById,
   onInspectApplicationById,
@@ -65,6 +66,7 @@ export default function SuperAdminMessages({
   onChanged,
 }: {
   initialDaycareFilter?: { id: number; name: string } | null;
+  refreshTrigger?: number;
   onClearDaycareFilter?: () => void;
   onInspectDaycareById?: (daycareId: number) => void;
   onInspectApplicationById?: (applicationId: number) => void;
@@ -122,7 +124,7 @@ export default function SuperAdminMessages({
       clearTimeout(timer);
       requestSeq.current++;
     };
-  }, [statusFilter, categoryFilter, search, initialDaycareFilter?.id]);
+  }, [statusFilter, categoryFilter, search, initialDaycareFilter?.id, refreshTrigger]);
 
   const startEdit = (item: SupportMessageItem) => {
     setEditingId(item.id);
@@ -391,7 +393,7 @@ export default function SuperAdminMessages({
                     )}
                     {item.payment_intent_id && onOpenSubscriptions && (
                       <Button variant="quiet small" onClick={onOpenSubscriptions}>
-                        {isAm ? "የክፍያ ዝርዝር ክፈት" : "Open Payment Review"}
+                        {isAm ? "የክፍያ ታሪክ ክፈት" : "Open Payment History"}
                       </Button>
                     )}
                     {!isEditing && (

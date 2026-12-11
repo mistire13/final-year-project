@@ -3,24 +3,35 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {createReminderWorker,fromEnvironment} = require('../src/modules/saas/subscription-reminders');
 
-test('reminders are queued once per period and sent to the current admin', async () => {
+test('reminders are queued once per period (3-day warning + overdue alert) and sent to the current admin', async () => {
   const sql = [];
   let claims=0;
   const pool = {async query(query, params) {
     sql.push({query, params});
-    if (query.startsWith('UPDATE subscription_reminders r SET')) return {rows:claims++ ? [] : [{id:4,daycare_id:5,user_id:6,period_end:'2026-11-10T09:00:00Z',attempts:1}]};
-    if (query.startsWith('SELECT u.email')) return {rows:[{email:'admin@example.test',name:'Test daycare'}]};
+    if (query.startsWith('UPDATE subscription_reminders r SET')) {
+      const idx = claims++;
+      if (idx === 0) return {rows:[{id:4,daycare_id:5,user_id:6,period_end:'2026-11-10T09:00:00Z',attempts:1,alert_kind:'three_day_warning'}]};
+      if (idx === 1) return {rows:[{id:5,daycare_id:5,user_id:6,period_end:'2026-11-10T09:00:00Z',attempts:1,alert_kind:'overdue_due'}]};
+      return {rows:[]};
+    }
+    if (query.startsWith('SELECT u.email')) {
+      const id = params?.[0];
+      return {rows:[{email:'admin@example.test',name:'Test daycare',alert_kind: id === 5 ? 'overdue_due' : 'three_day_warning'}]};
+    }
     return {rows:[]};
   }};
   const messages=[];
   const worker=createReminderWorker({pool,from:'platform@example.test',portalUrl:'https://example.test',transporter:{async sendMail(message){messages.push(message);}}});
-  assert.equal(await worker.run(),1);
+  assert.equal(await worker.run(),2);
   assert.match(sql[0].query,/ON CONFLICT/);
-  assert.match(sql[0].query,/status='cancelled'/);
-  assert.match(sql[1].query,/SKIP LOCKED/);
-  assert.match(sql[1].query,/LIMIT 1/);
+  assert.match(sql[0].query,/three_day_warning/);
+  assert.match(sql[1].query,/overdue_due/);
+  assert.ok(sql.some(item=>/SKIP LOCKED/.test(item.query) && /LIMIT 1/.test(item.query)));
   assert.equal(messages[0].to,'admin@example.test');
+  assert.match(messages[0].subject,/3 days/);
   assert.match(messages[0].text,/10 November 2026/);
+  assert.match(messages[1].subject,/due for renewal/);
+  assert.match(messages[1].text,/past due/);
   assert.ok(sql.some(item=>item.query.includes("status='sent'")));
 });
 

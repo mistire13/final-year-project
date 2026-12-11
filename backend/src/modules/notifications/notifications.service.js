@@ -6,6 +6,7 @@
  */
 const db = require('../../config/db');
 const { listAlerts, listAnnouncements } = require('../communication/communication.service');
+const { subscriptionAlertOf } = require('../saas/package-features');
 
 const getNotifications = async (user) => {
   if (!user?.daycare_id || !['admin', 'caregiver', 'parent'].includes(user.role)) {
@@ -52,6 +53,7 @@ const getNotifications = async (user) => {
   let unpaidOrdersCount = 0;
   let unreadPickups = [];
   let billingNotices = [];
+  let subscriptionAlert = null;
 
   // 3. Role-specific items
   if (userRole === 'admin' || userRole === 'caregiver') {
@@ -65,6 +67,17 @@ const getNotifications = async (user) => {
       [user.daycare_id, userRole, userId]
     );
     unnotifiedHealthCount = healthRows[0]?.count || 0;
+  }
+
+  if (userRole === 'admin') {
+    const controlPool = db.control || db;
+    const { rows: daycareRows } = await controlPool.query(
+      `SELECT id, status, subscription_plan, subscription_status, subscription_ends_at, to_jsonb(d)->>'deleted_at' AS deleted_at
+       FROM daycares d
+       WHERE id = $1`,
+      [user.daycare_id]
+    );
+    subscriptionAlert = subscriptionAlertOf(daycareRows[0]);
   }
 
   if (userRole === 'parent') {
@@ -129,10 +142,12 @@ const getNotifications = async (user) => {
     unnotifiedHealthCount +
     unpaidOrdersCount +
     unreadPickups.length +
-    billingNotices.filter(b => b.is_due_today || b.is_overdue).length;
+    billingNotices.filter(b => b.is_due_today || b.is_overdue).length +
+    (subscriptionAlert ? 1 : 0);
 
   return {
     total_badges: totalBadges,
+    subscription_alert: subscriptionAlert,
     unread_messages: {
       count: unreadMessagesCount,
       recent: recentMessages,
