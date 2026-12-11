@@ -1,5 +1,10 @@
 'use strict';
-require('dns').setDefaultResultOrder?.('ipv4first');
+const dns = require('node:dns');
+const dnsPromises = dns.promises;
+dns.setDefaultResultOrder?.('ipv4first');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { Client } = require('pg');
@@ -16,23 +21,86 @@ const TRANSIENT_CODES = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'ETIM
 const isTransientDbError = (err) => Boolean(err && (TRANSIENT_CODES.has(err.code) || /EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(String(err.message || ''))));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitForDatabase(connection, { maxAttempts = 45, delayMs = 2000 } = {}) {
+async function resolveIpv4Fallback(host) {
+  if (!host || net.isIP(host)) return { ip: null, detail: `isIP=${net.isIP(host)}` };
+  let lookup4;
+  let resolve4;
+  try {
+    const res = await dnsPromises.lookup(host, { family: 4 });
+    lookup4 = res?.address || 'empty';
+  } catch (e) {
+    lookup4 = `err:${e.code || e.message}`;
+  }
+  try {
+    const addrs = await dnsPromises.resolve4(host);
+    resolve4 = Array.isArray(addrs) && addrs.length ? addrs[0] : 'empty';
+  } catch (e) {
+    resolve4 = `err:${e.code || e.message}`;
+  }
+  const ip = net.isIPv4(lookup4) ? lookup4 : (net.isIPv4(resolve4) ? resolve4 : null);
+  return { ip, detail: `lookup4=${lookup4} resolve4=${resolve4}` };
+}
+
+function logDnsDiagnostics(host, detail) {
+  let resolv = '';
+  try {
+    resolv = fs.readFileSync('/etc/resolv.conf', 'utf8').replace(/\s+/g, ' ').trim();
+  } catch {}
+  const ifaces = Object.entries(os.networkInterfaces() || {})
+    .map(([name, list]) => `${name}:${(list || []).filter(a => a.family === 'IPv4').map(a => a.address).join(',')}`)
+    .filter(Boolean)
+    .join(' ');
+  console.warn(`[startup] DNS diag: host=${host} dns=${(dns.getServers() || []).join(',') || 'none'} ${detail} resolv="${resolv}" ifaces="${ifaces}"`);
+}
+
+function applyResolvedHost(hostname, ip) {
+  if (process.env.DB_HOST === hostname) process.env.DB_HOST = ip;
+  if (process.env.DATABASE_URL) {
+    const url = new URL(process.env.DATABASE_URL);
+    if (url.hostname === hostname) {
+      url.hostname = ip;
+      process.env.DATABASE_URL = url.toString();
+    }
+  }
+}
+
+async function tryConnectSelectOne(connection) {
+  const client = new Client({ ...connection, connectionTimeoutMillis: 5000 });
+  try {
+    await client.connect();
+    await client.query('SELECT 1');
+    await client.end().catch(() => {});
+  } catch (err) {
+    await client.end().catch(() => {});
+    throw err;
+  }
+}
+
+async function waitForDatabase(connection, { maxAttempts = 25, delayMs = 2000 } = {}) {
   let printedDnsHint = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const client = new Client({ ...connection, connectionTimeoutMillis: 5000 });
     try {
-      await client.connect();
-      await client.query('SELECT 1');
-      await client.end().catch(() => {});
+      await tryConnectSelectOne(connection);
       return;
     } catch (err) {
-      await client.end().catch(() => {});
-      if (!printedDnsHint && (err.code === 'EAI_AGAIN' || err.code === 'ENOTFOUND')) {
-        printedDnsHint = true;
-        try {
-          const dns = require('node:dns');
-          console.warn(`[startup] DNS servers: ${(dns.getServers() || []).join(', ') || 'none'}`);
-        } catch {}
+      const isDnsErr = err.code === 'EAI_AGAIN' || err.code === 'ENOTFOUND';
+      if (isDnsErr) {
+        const fallback = await resolveIpv4Fallback(connection.host);
+        let connect4 = '';
+        if (fallback.ip && !connection.ssl?.rejectUnauthorized) {
+          try {
+            await tryConnectSelectOne({ ...connection, host: fallback.ip });
+            applyResolvedHost(connection.host, fallback.ip);
+            console.warn(`[startup] Resolved ${connection.host} to IPv4 ${fallback.ip} via ${fallback.detail}.`);
+            return;
+          } catch (e) {
+            connect4 = ` connect4=err:${e.code || e.message}`;
+          }
+        }
+        if (!printedDnsHint) {
+          printedDnsHint = true;
+          logDnsDiagnostics(connection.host, `${fallback.detail}${connect4}`);
+        }
       }
       if (!isTransientDbError(err) || attempt === maxAttempts) {
         throw err;
