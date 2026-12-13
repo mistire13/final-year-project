@@ -151,9 +151,8 @@ export default function LandingPage() {
               type="button"
               className="btn-pill btn-pill-primary"
               onClick={() => openPricing()}
-              style={{ padding: "0.85rem 1.75rem", fontSize: "1rem" }}
             >
-              {dict.landing.startTrialCta} <Icon name="arrow" size={18} />
+              {dict.landing.startTrialCta} <Icon name="arrow" size={17} />
             </motion.button>
             <motion.button
               whileHover={reduce ? undefined : { y: -1 }}
@@ -163,7 +162,6 @@ export default function LandingPage() {
               onClick={() => {
                 document.getElementById("a-day-together")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
               }}
-              style={{ padding: "0.85rem 1.5rem" }}
             >
               {dict.landing.viewPricingCta}
             </motion.button>

@@ -1111,15 +1111,6 @@ export default function SuperAdmin() {
           </div>
 
           <Button
-            variant="secondary small"
-            icon="home"
-            onClick={() => navigateTo("/admin")}
-            style={{ width: "100%", marginBottom: 8, justifyContent: "center" }}
-          >
-            {dict.superAdmin.switchPortal}
-          </Button>
-
-          <Button
             variant="ghost small"
             icon="logout"
             className="p-signout-btn"

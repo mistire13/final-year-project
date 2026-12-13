@@ -20,4 +20,10 @@
   .app-screen-frame img { border-radius: 23px; }
   .app-screen figcaption { margin-top: 16px; font-size: 11px; }
 }
+@media (min-width: 901px) {
+  .app-showcase { width: min(100%, 760px); }
+  .app-screen-track { gap: 20px; padding: 8px 20px 28px; }
+  .screen-reports, .screen-messages { padding-top: 34px; }
+  .app-screen figcaption { margin-top: 14px; font-size: 11px; }
+}
 @media (prefers-reduced-motion: reduce) { .app-screen-frame { transition: none; } .app-screen-frame:hover { transform: none; } .app-screen-track { scroll-behavior: auto; } }

@@ -55,4 +55,10 @@
   .footer-bottom { flex-direction: column; align-items: flex-start; gap: 14px; margin-inline: 24px; padding: 24px 0; }
   .footer-bottom > div { justify-content: space-between; gap: 20px; width: 100%; }
 }
+@media (min-width: 901px) {
+  .footer-wordmark { max-width: 1120px; padding-top: 36px; }
+  .footer-wordmark > span { font-size: clamp(64px, 14vw, 200px); }
+  .footer-main { max-width: 1120px; padding: 52px 32px 44px; gap: 36px; }
+  .footer-bottom { max-width: 1060px; padding: 20px 32px; }
+}
 @media (prefers-reduced-motion: reduce) { .ankelba-site-footer * { transition: none !important; } }

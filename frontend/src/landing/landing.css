@@ -1255,3 +1255,59 @@
 .registration-progress { color: var(--ankelba-muted); font-size: 13px; margin: 20px 0 0; }
 .registration-backdrop .dialog-close:disabled { cursor: wait; opacity: .45; transform: none; }
 .registration-backdrop button:disabled { cursor: wait; }
+
+/* Comfortable ~88% desktop visual density at 100% PC zoom without breaking sticky positioning */
+@media (min-width: 901px) {
+  .centered-home-experiment .ankelba-home-nav {
+    margin: 14px auto 0;
+    max-width: 1160px;
+    width: calc(100% - 48px);
+    padding: 9px 18px;
+    gap: 14px;
+  }
+  .centered-home-experiment .ankelba-home-menu { gap: 20px; }
+  .centered-home-experiment .ankelba-home-menu a { font-size: 0.88rem; }
+  .centered-home-experiment .ankelba-home-nav-actions .btn-pill { padding: 8px 13px; font-size: 11px; }
+  .centered-home-experiment .ankelba-home-hero {
+    margin-top: -64px;
+    padding: 108px 32px 50px;
+    gap: 22px;
+  }
+  .centered-home-experiment .hero-content { max-width: 700px; }
+  .centered-home-experiment .hero-title {
+    font-size: clamp(34px, 3.6vw, 52px);
+    line-height: 1.14;
+    margin-bottom: 14px;
+  }
+  .centered-home-experiment .hero-subtitle {
+    max-width: 530px;
+    margin: 0 auto 18px;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .centered-home-experiment .hero-cta-group { margin-bottom: 8px; gap: 12px; }
+  .centered-home-experiment .hero-cta-group .btn-pill {
+    padding: 0.72rem 1.45rem;
+    font-size: 0.92rem;
+  }
+  .centered-home-experiment .ankelba-home-why {
+    padding: 64px 32px;
+    margin-top: 40px;
+  }
+  .centered-home-experiment .section-head {
+    max-width: 600px;
+    margin-bottom: 28px;
+  }
+  .centered-home-experiment .section-title { font-size: clamp(24px, 2.5vw, 34px); }
+  .centered-home-experiment .care-comparison { max-width: 980px; }
+  .centered-home-experiment .care-comparison th,
+  .centered-home-experiment .care-comparison td { padding: 18px 22px; }
+  .centered-home-experiment .care-comparison thead th { padding-block: 22px; }
+  .centered-home-experiment .care-comparison thead strong { font-size: 18px; }
+  .centered-home-experiment .ankelba-home-faq {
+    max-width: 1060px;
+    padding: 64px 40px;
+    gap: 56px;
+    margin-bottom: 40px;
+  }
+}

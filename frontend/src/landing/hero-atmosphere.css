@@ -90,6 +90,20 @@
 @keyframes hero-spark-turn { 0%,100% { transform: scale(.85) rotate(-12deg); } 50% { transform: scale(1.15) rotate(12deg); } }
 @keyframes hero-ball-roll { 0%,100% { transform: rotate(-18deg); } 50% { transform: rotate(26deg); } }
 
+@media (min-width: 901px) {
+  .hero-sky-sun { width: 122px; left: 4%; top: 8%; }
+  .cloud-near-left { width: 215px; }
+  .cloud-near-right { width: 225px; }
+  .hero-sky-kite { width: 84px; height: 150px; right: 3%; }
+  .hero-sky-rainbow { width: 120px; left: 1.5%; }
+  .hero-sky-balloon { width: 74px; height: 140px; left: 3%; }
+  .hero-sky-blocks { width: 94px; height: 106px; }
+  .hero-sky-plane { width: 132px; height: 76px; left: 9%; }
+  .hero-sky-ball { width: 78px; height: 88px; left: 8%; }
+  .hero-sky-crayons { width: 80px; height: 100px; right: 6%; }
+  .hero-sky-flower { width: 64px; height: 96px; }
+}
+
 @media (min-width: 1700px) {
   .cloud-near-left { left: 3%; }
   .cloud-near-right { right: 4%; }

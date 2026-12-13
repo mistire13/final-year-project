@@ -97,6 +97,28 @@
 .centered-home-experiment .faq-list details[open] { border-bottom-color: var(--ankelba-navy); }
 .centered-home-experiment .ankelba-home-cta-banner { border: 0; border-radius: 48px 48px 18px 18px; box-shadow: 0 28px 65px -25px rgba(45,122,88,.25); }
 
+@media (min-width: 901px) {
+  .experience-explorer, .experience-roadmap { padding: 64px 32px; }
+  .experience-heading { max-width: 1020px; margin-bottom: 28px; gap: 36px; }
+  .experience-heading h2, .audience-carousel-heading h2, .photo-story-copy h2 { font-size: clamp(26px, 2.7vw, 38px); }
+  .explorer-stage { max-width: 1040px; grid-template-columns: 205px minmax(0, 1fr); border-radius: 30px; }
+  .explorer-navigation { padding: 24px 14px; border-radius: 29px 0 0 29px; gap: 8px; }
+  .explorer-navigation button { padding: 13px 10px; min-height: 52px; font-size: 11.5px; }
+  .explorer-panel { border-radius: 0 29px 29px 0; }
+  .explorer-content { min-height: 500px; padding: 32px; grid-template-columns: minmax(0, 1fr) 195px; gap: 28px; }
+  .explorer-copy h3 { font-size: clamp(24px, 2.3vw, 31px); margin-bottom: 14px; }
+  .roadmap-route, .roadmap-detail { max-width: 980px; }
+  .roadmap-stops button { padding: 28px 8px 18px; }
+  .roadmap-node { width: 58px; height: 58px; }
+  .roadmap-detail-inner { min-height: 190px; gap: 36px; padding: 28px 32px; }
+  .experience-photo-story { max-width: 1040px; gap: 56px; padding: 68px 32px; }
+  .photo-story-image img { height: 340px; }
+  .experience-audiences { max-width: 1040px; margin: 0 auto 56px; padding: 40px 44px 28px; border-radius: 32px; }
+  .audience-carousel-slide { min-height: 330px; gap: 52px; }
+  .audience-slide-copy h3 { font-size: clamp(24px, 2.5vw, 34px); margin-bottom: 16px; }
+  .audience-slide-photo img { height: 295px; }
+}
+
 @media (max-width: 1100px) {
   .explorer-stage { grid-template-columns: 190px minmax(0,1fr); }
   .explorer-content { padding: 28px; grid-template-columns: minmax(0,1fr) 180px; gap: 24px; }
