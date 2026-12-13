@@ -1187,7 +1187,7 @@ export default function SuperAdmin() {
                 <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14 }}>{dict.portal.pages.licenseLabel}: <strong>{approveModal.daycare.license_number || (isAm ? "መደበኛ ምዝገባ" : "Standard Registration")}</strong> · {dict.portal.pages.physicalAddressLabel}: <strong>{approveModal.daycare.address || (isAm ? "አዲስ አበባ" : "Addis Ababa")}</strong></p>
                 <p style={{ margin: 0, color: "#166534", fontSize: 14, fontWeight: 600 }}>
                   {approveModal.daycare.payment_status === "verification_pending"
-                    ? (isAm ? "Plan B ግምገማ፦ ራስ-ሰር የባንክ ማረጋገጫ ስላልተጠናቀቀ ከማጽደቅዎ በፊት ክፍያውንና ተቀባይ ሂሳቡን በግል ያረጋግጡ።" : "Plan B review: Automatic verification did not finish. Independently confirm the payment reference, amount, and receiving account before activating.")
+                    ? (isAm ? "የእጅ ግምገማ፦ ራስ-ሰር የባንክ ማረጋገጫ ስላልተጠናቀቀ ከማጽደቅዎ በፊት ክፍያውንና ተቀባይ ሂሳቡን በግል ያረጋግጡ።" : "Manual review: Automatic verification did not finish. Independently confirm the payment reference, amount, and receiving account before activating.")
                     : (isAm ? "ማጽደቅ የዴይኬሩን የስራ ቦታ ይከፍታል እንዲሁም የተከፈለበትን ጊዜ ያስጀምራል። የተረጋገጠ ክፍያ ያስፈልጋል።" : "Approval activates the daycare workspace and starts the paid period. A confirmed payment is required.")}
                 </p>
               </div>
@@ -1448,7 +1448,7 @@ export default function SuperAdmin() {
                           : `Action Required: ${pendingDaycares.length} Daycare Application${pendingDaycares.length > 1 ? "s" : ""} Awaiting Review`}
                       </strong>
                       <span style={{ fontSize: 14, color: "#6e4510" }}>
-                        {isAm ? "ራስ-ሰር የክፍያ ማረጋገጫ ያልተጠናቀቀላቸው ማመልከቻዎች የእጅ ማረጋገጫ ይጠብቃሉ (Plan B)።" : "Applications whose automatic payment verification did not complete await manual fallback confirmation (Plan B)."}
+                        {isAm ? "ራስ-ሰር የክፍያ ማረጋገጫ ያልተጠናቀቀላቸው ማመልከቻዎች የእጅ ማረጋገጫ ይጠብቃሉ።" : "Applications whose automatic payment verification did not complete await manual review and confirmation."}
                       </span>
                     </div>
                   </div>
@@ -2128,24 +2128,24 @@ export default function SuperAdmin() {
           )}
 
           {/* ========================================================================= */}
-          {/* PAGE 3: PENDING APPLICATIONS QUEUE (PLAN B ONBOARDING) */}
+          {/* PAGE 3: PENDING APPLICATIONS QUEUE (MANUAL REVIEW) */}
           {/* ========================================================================= */}
           {activePage === "applications" && (
             <div>
               <div style={{ marginBottom: 16 }}>
                 <h2 style={{ fontSize: 22, fontWeight: 800, color: "#10263B", margin: "0 0 6px" }}>
-                  {isAm ? "የዴይኬር ማመልከቻዎች (Plan B ግምገማ)" : "Daycare Applications (Plan B Review)"}
+                  {isAm ? "የዴይኬር ማመልከቻዎች (የእጅ ግምገማ)" : "Daycare Applications"}
                 </h2>
                 <p style={{ color: "var(--muted)", fontSize: 14, margin: 0 }}>
                   {isAm
-                    ? "ክፍያቸው በራስ-ሰር የተረጋገጠ ዴይኬሮች ወዲያውኑ ይነቃሉ (Plan A)። የክፍያ ማረጋገጫ ችግር የገጠማቸው ምዝገባዎች ሁሉ እዚህ እንደ ማመልከቻ ተቀምጠው ዋና አስተዳዳሪው ዝርዝራቸውን አይቶ ያጸድቃቸዋል።"
-                    : "Verified paid registrations activate automatically (Plan A). Registrations with payment verification issues are saved here as applications so you can inspect center details and approve them from this page."}
+                    ? "ክፍያቸው በራስ-ሰር የተረጋገጠ ዴይኬሮች ወዲያውኑ ይነቃሉ። የክፍያ ማረጋገጫ ችግር የገጠማቸው ምዝገባዎች ሁሉ እዚህ እንደ ማመልከቻ ተቀምጠው ዋና አስተዳዳሪው ዝርዝራቸውን አይቶ ያጸድቃቸዋል።"
+                    : "Verified paid registrations activate automatically. Registrations with payment verification issues are saved here as applications so you can inspect center details and approve them from this page."}
                 </p>
               </div>
 
               <div className="p-tabs" style={{ marginBottom: 20 }}>
                 <button className={applicationTab === "pending" ? "active" : ""} onClick={() => setApplicationTab("pending")}>
-                  {isAm ? "በግምገማ ላይ (Plan B)" : "Pending Plan B Review"} ({applicationsList.length ? applicationsList.filter((a) => a.status === "pending").length : pendingDaycares.length})
+                  {isAm ? "በግምገማ ላይ" : "Pending Review"} ({applicationsList.length ? applicationsList.filter((a) => a.status === "pending").length : pendingDaycares.length})
                 </button>
                 <button className={applicationTab === "approved" ? "active" : ""} onClick={() => setApplicationTab("approved")}>
                   {isAm ? "የጸደቁ" : "Approved"} ({applicationsList.filter((a) => a.status === "approved").length})
@@ -2166,7 +2166,7 @@ export default function SuperAdmin() {
                     </div>
                     <h3 style={{ fontSize: 20, marginBottom: 16 }}>
                       {applicationTab === "pending"
-                        ? (isAm ? "ለግምገማ የቀረበ Plan B ማመልከቻ የለም" : "No Plan B applications awaiting review")
+                        ? (isAm ? "ለግምገማ የቀረበ ማመልከቻ የለም" : "No applications awaiting review")
                         : (isAm ? "በዚህ ማጣሪያ ምንም ማመልከቻ አልተገኘም" : "No applications match this status")}
                     </h3>
                     <Button variant="secondary" onClick={() => setActivePage("daycares")}>
@@ -2182,7 +2182,7 @@ export default function SuperAdmin() {
                       title={d.name}
                       action={
                         <Badge
-                          value={d.status === "pending" ? (isAm ? "Plan B ግምገማ" : "Pending Plan B Review") : d.status}
+                          value={d.status === "pending" ? (isAm ? "ግምገማ ይጠብቃል" : "Pending Review") : d.status}
                           tone={d.status === "pending" ? "gold" : d.status === "approved" ? "green" : "red"}
                         />
                       }

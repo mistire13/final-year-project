@@ -703,8 +703,8 @@ function PaymentReview({
   >
     <p className="j-muted" style={{ marginTop: 0 }}>
       {isAm
-        ? 'የሁሉንም የምዝገባ እና የእድሳት ክፍያዎች ሙሉ ታሪክ፣ የባንክ ማረጋገጫ ውጤቶች እና ሁኔታዎች እዚህ ይከታተሉ። የአዲስ ዴይኬር Plan B ምዝገባዎች የሚጸድቁት በማመልከቻዎች ገጽ ላይ ነው።'
-        : 'Audit subscription payment histories, bank verification outcomes, and statuses. Plan B daycare onboarding registrations are reviewed and approved on the Applications page.'}
+        ? 'የሁሉንም የምዝገባ እና የእድሳት ክፍያዎች ሙሉ ታሪክ፣ የባንክ ማረጋገጫ ውጤቶች እና ሁኔታዎች እዚህ ይከታተሉ። የአዲስ ዴይኬር የእጅ ግምገማ ምዝገባዎች የሚጸድቁት በማመልከቻዎች ገጽ ላይ ነው።'
+        : 'Audit subscription payment histories, bank verification outcomes, and statuses. Registrations awaiting manual payment review are reviewed and approved on the Applications page.'}
     </p>
 
     <div className="p-chart-summary-line" style={{ marginBottom: 16 }}>

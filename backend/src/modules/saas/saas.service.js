@@ -249,7 +249,7 @@ const registerDaycare = async (data) => {
     };
   }
 
-  logger.info(`New daycare application staged for Plan B manual payment review: "${app.daycare_name}" (Application ID: ${app.id})`);
+  logger.info(`New daycare application staged for manual payment review: "${app.daycare_name}" (Application ID: ${app.id})`);
 
   return {
     message: 'Registration submitted for Super Admin review because automatic payment verification did not complete.',
