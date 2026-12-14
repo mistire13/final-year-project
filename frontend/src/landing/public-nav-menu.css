@@ -1,5 +1,5 @@
-:is(.centered-home-experiment,.ankelba-pricing-page) .ankelba-home-nav .public-nav-desktop { display: flex; gap: 22px; }
-.ankelba-home-nav .public-nav-desktop a { white-space: nowrap; font-size: .88rem; }
+:is(.centered-home-experiment,.ankelba-pricing-page) .ankelba-home-nav .public-nav-desktop { display: flex; gap: 20px; margin-inline: auto; justify-self: center; }
+.ankelba-home-nav .public-nav-desktop a { white-space: nowrap; font-size: .855rem; }
 .public-nav-desktop a[aria-current="page"] { color: var(--ankelba-green); }
 .public-nav-mobile { display: none; position: relative; }
 .public-nav-mobile > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--ankelba-border); border-radius: var(--radius-pill); color: var(--ankelba-navy); background: var(--ankelba-card); font-size: .9rem; font-weight: 700; cursor: pointer; list-style: none; }

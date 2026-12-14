@@ -1175,8 +1175,8 @@
 .centered-home-experiment .ankelba-home-why { padding: 80px 40px; background: var(--ankelba-cream); margin-top: 64px; }
 .centered-home-experiment .ankelba-home-faq { padding: 80px 56px; max-width: 1200px; }
 .centered-home-experiment .ankelba-home-cta-banner { margin: 0 40px 56px; padding: 56px 32px; }
-@media(max-width:1100px) { .centered-home-experiment .ankelba-home-nav { margin-inline: 20px; } .centered-home-experiment .ankelba-home-nav-actions > button:nth-child(2) { display: none; } }
-@media(max-width:800px) { .centered-home-experiment { width: 100%; margin: 0; border-radius: 0; } .centered-home-experiment .ankelba-home-nav { margin: 16px 16px 0; padding: 10px 14px; flex-wrap: nowrap; } .centered-home-experiment .ankelba-home-menu { display: none; } .centered-home-experiment .ankelba-home-nav-actions { width: auto; } .centered-home-experiment .ankelba-home-hero { padding: 118px 24px 40px; gap: 28px; } .centered-home-experiment .ankelba-home-hero-image img { aspect-ratio: 1.8 / 1; } .value-grid { grid-template-columns: 1fr; } .value-visual { min-height: 210px; } .centered-home-experiment .ankelba-home-value,.centered-home-experiment .ankelba-home-audiences,.centered-home-experiment .ankelba-home-why { padding: 56px 24px; } .centered-home-experiment .ankelba-home-connection { padding: 56px 24px; gap: 28px; } .centered-home-experiment .ankelba-home-features { padding: 48px 24px; margin-inline: 0; } .centered-home-experiment .ankelba-home-journey { padding: 48px 24px; } .centered-home-experiment .ankelba-home-safety { margin: 0 20px; padding: 32px 24px; } .centered-home-experiment .ankelba-home-faq { padding: 56px 24px; } .centered-home-experiment .ankelba-home-cta-banner { margin: 0 20px 40px; padding: 40px 24px; } }
+@media(max-width:1100px) { .centered-home-experiment .ankelba-home-nav { margin: 0; } .centered-home-experiment .ankelba-home-nav-actions > button:nth-child(2) { display: none; } }
+@media(max-width:800px) { .centered-home-experiment { width: 100%; margin: 0; border-radius: 0; } .centered-home-experiment .ankelba-home-nav { margin: 0; width: 100%; border-radius: 0; border-inline: 0; padding: 10px 16px; flex-wrap: nowrap; } .centered-home-experiment .ankelba-home-menu { display: none; } .centered-home-experiment .ankelba-home-nav-actions { width: auto; } .centered-home-experiment .ankelba-home-hero { padding: 100px 24px 40px; gap: 28px; } .centered-home-experiment .ankelba-home-hero-image img { aspect-ratio: 1.8 / 1; } .value-grid { grid-template-columns: 1fr; } .value-visual { min-height: 210px; } .centered-home-experiment .ankelba-home-value,.centered-home-experiment .ankelba-home-audiences,.centered-home-experiment .ankelba-home-why { padding: 56px 24px; } .centered-home-experiment .ankelba-home-connection { padding: 56px 24px; gap: 28px; } .centered-home-experiment .ankelba-home-features { padding: 48px 24px; margin-inline: 0; } .centered-home-experiment .ankelba-home-journey { padding: 48px 24px; } .centered-home-experiment .ankelba-home-safety { margin: 0 20px; padding: 32px 24px; } .centered-home-experiment .ankelba-home-faq { padding: 56px 24px; } .centered-home-experiment .ankelba-home-cta-banner { margin: 0 20px 40px; padding: 40px 24px; } }
 @media(max-width:540px) { .centered-home-experiment .hero-title { font-size: 38px; } .centered-home-experiment .hero-subtitle { font-size: 14px; } .centered-home-experiment .hero-cta-group { flex-direction: column; } .centered-home-experiment .hero-benefits { gap: 10px; } .centered-home-experiment .ankelba-home-hero-image { padding: 7px; border-radius: 20px; } .centered-home-experiment .ankelba-home-hero-image img { aspect-ratio: 1.3 / 1; border-radius: 14px; } .centered-home-experiment .ankelba-home-nav-actions .btn-pill { font-size: 10px; padding: 10px 12px; } .centered-home-experiment .hero-benefits span { font-size: 9px; } }
 /* Full-width canvas with visible, diffused warmth rather than a presentation frame. */
 .centered-home-experiment .ankelba-home-hero {
@@ -1259,20 +1259,24 @@
 /* Comfortable ~88% desktop visual density at 100% PC zoom without breaking sticky positioning */
 @media (min-width: 901px) {
   .centered-home-experiment .ankelba-home-nav {
-    margin: 14px auto 0;
-    max-width: 1380px;
-    width: calc(100% - 48px);
-    padding: 9px 24px;
-    gap: 28px;
+    margin: 0;
+    max-width: none;
+    width: 100%;
+    top: 0;
+    border-radius: 0;
+    border-inline: 0;
+    border-top: 0;
+    padding: 11px 28px;
+    gap: 24px;
   }
-  .centered-home-experiment .ankelba-home-brand { flex-shrink: 0; margin-right: 12px; }
-  .centered-home-experiment .ankelba-home-nav-actions { flex-shrink: 0; gap: 10px; }
-  .centered-home-experiment .ankelba-home-menu { gap: 20px; margin-inline: auto; }
-  .centered-home-experiment .ankelba-home-menu a { font-size: 0.875rem; }
-  .centered-home-experiment .ankelba-home-nav-actions .btn-pill { padding: 8px 13px; font-size: 11px; }
+  .centered-home-experiment .ankelba-home-brand { flex-shrink: 0; margin-right: 0; justify-self: start; }
+  .centered-home-experiment .ankelba-home-nav-actions { flex-shrink: 0; gap: 8px; justify-self: end; }
+  .centered-home-experiment .ankelba-home-menu { gap: 18px; margin-inline: auto; justify-self: center; }
+  .centered-home-experiment .ankelba-home-menu a { font-size: 0.855rem; }
+  .centered-home-experiment .ankelba-home-nav-actions .btn-pill { padding: 7px 12px; font-size: 11px; }
   .centered-home-experiment .ankelba-home-hero {
-    margin-top: -64px;
-    padding: 108px 32px 50px;
+    margin-top: -58px;
+    padding: 100px 32px 50px;
     gap: 22px;
   }
   .centered-home-experiment .hero-content { max-width: 700px; }
@@ -1312,4 +1316,14 @@
     gap: 56px;
     margin-bottom: 40px;
   }
+}
+
+@media (min-width: 1360px) {
+  .centered-home-experiment .ankelba-home-nav {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 11px 36px;
+  }
+  .centered-home-experiment .ankelba-home-menu { gap: 22px; }
 }

@@ -540,10 +540,10 @@ html.lang-am .ankelba-portal .p-stat b {
    Page Content & Header
    ========================================================================== */
 .p-content {
-  padding: 32px 40px 48px;
-  max-width: 1600px;
+  padding: 24px 28px 44px;
+  max-width: none;
   width: 100%;
-  margin: 0 auto;
+  margin: 0;
   flex: 1;
   animation: p-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -2176,7 +2176,7 @@ html.lang-am .ankelba-portal .p-stat b {
 
 @media (min-width: 1500px) {
   .p-content {
-    padding-top: 42px;
+    padding: 30px 36px 48px;
   }
 }
 
@@ -2849,11 +2849,18 @@ html.lang-am .ankelba-portal .p-stat b {
 .ankelba-portal .email-verification-form { margin-top: 16px; max-width: 520px; }
 
 /* Headers grow with translated labels and browser zoom instead of clipping. */
-.ankelba-portal .p-topbar { height: auto; min-height: 72px; padding-block: 12px; flex-wrap: wrap; }
-.ankelba-portal .p-breadcrumb { flex: 1 1 280px; min-width: 0; flex-wrap: wrap; line-height: 1.5; overflow-wrap: anywhere; }
-.ankelba-portal .p-top-actions { flex-wrap: wrap; row-gap: 12px; }
-.ankelba-portal .p-operator-actions { flex: 1 1 380px; justify-content: flex-end; margin-left: auto; gap: 12px; }
-.ankelba-portal .p-operator-actions > * { max-width: 100%; }
+.ankelba-portal .p-topbar { width: 100%; height: auto; min-height: 68px; padding: 10px 28px; gap: 20px; justify-content: space-between; flex-wrap: wrap; }
+.ankelba-portal .p-breadcrumb { flex: 0 1 auto; min-width: 0; margin-right: auto; flex-wrap: wrap; line-height: 1.5; overflow-wrap: anywhere; }
+.ankelba-portal .p-top-actions { flex: 0 1 auto; gap: 10px; row-gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.ankelba-portal .p-operator-actions { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; gap: 10px; }
+.ankelba-portal .p-operator-actions > * { max-width: 100%; white-space: nowrap; }
+@media (min-width: 1180px) {
+  .ankelba-portal .p-top-actions,
+  .ankelba-portal .p-operator-actions { flex-wrap: nowrap; }
+  .ankelba-portal .p-search input { width: clamp(125px, 12vw, 200px); }
+  .ankelba-portal .p-person { min-width: 0; }
+  .ankelba-portal .p-admin-person { padding-left: 14px; }
+}
 .ankelba-portal .journey { display: grid; gap: 20px; min-width: 0; }
 .ankelba-portal .journey .j-actions { row-gap: 12px; }
 .ankelba-portal .j-payment-search { grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-bottom: 16px; }
