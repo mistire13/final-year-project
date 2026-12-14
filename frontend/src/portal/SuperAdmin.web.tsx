@@ -797,22 +797,14 @@ export default function SuperAdmin() {
             </button>
           </form>
 
-          <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid #eeece6" }}>
+          <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid #eeece6", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: 14, color: "var(--muted)" }}>
             <a href="/reset-password">{dict.desk.forgotPassword}</a>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--muted)" }}>
-              <a
-                href="/"
-                style={{ cursor: "pointer", color: "#10263B", textDecoration: "underline", fontWeight: 600 }}
-              >
-                {dict.landing.returnHome}
-              </a>
-              <a
-                href="/admin"
-                style={{ cursor: "pointer", color: "#417B61", textDecoration: "underline", fontWeight: 600 }}
-              >
-                {dict.desk.adminPortal} →
-              </a>
-            </div>
+            <a
+              href="/"
+              style={{ cursor: "pointer", color: "#10263B", textDecoration: "underline", fontWeight: 600 }}
+            >
+              {dict.landing.returnHome}
+            </a>
           </div>
         </div>
       </div>
@@ -1184,7 +1176,10 @@ export default function SuperAdmin() {
             <section className="pf-section">
               <div className="journey j-panel" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: "16px 18px" }}>
                 <p style={{ margin: "0 0 8px" }}>{isAm ? <>ለ<strong>{approveModal.daycare.admin_email}</strong> አስተዳዳሪ <strong>{approveModal.daycare.name}</strong>ን አጽድቅ።</> : <>Approve <strong>{approveModal.daycare.name}</strong> for administrator <strong>{approveModal.daycare.admin_email}</strong>.</>}</p>
-                <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14 }}>{dict.portal.pages.licenseLabel}: <strong>{approveModal.daycare.license_number || (isAm ? "መደበኛ ምዝገባ" : "Standard Registration")}</strong> · {dict.portal.pages.physicalAddressLabel}: <strong>{approveModal.daycare.address || (isAm ? "አዲስ አበባ" : "Addis Ababa")}</strong></p>
+                <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14 }}>
+                  {approveModal.daycare.business_name ? <><strong>{approveModal.daycare.business_name}</strong> · </> : null}
+                  TIN: <strong>{approveModal.daycare.tin_number || approveModal.daycare.license_number || (isAm ? "መደበኛ ምዝገባ" : "Standard Registration")}</strong> · {dict.portal.pages.physicalAddressLabel}: <strong>{approveModal.daycare.address || (isAm ? "አዲስ አበባ" : "Addis Ababa")}</strong>
+                </p>
                 <p style={{ margin: 0, color: "#166534", fontSize: 14, fontWeight: 600 }}>
                   {approveModal.daycare.payment_status === "verification_pending"
                     ? (isAm ? "የእጅ ግምገማ፦ ራስ-ሰር የባንክ ማረጋገጫ ስላልተጠናቀቀ ከማጽደቅዎ በፊት ክፍያውንና ተቀባይ ሂሳቡን በግል ያረጋግጡ።" : "Manual review: Automatic verification did not finish. Independently confirm the payment reference, amount, and receiving account before activating.")
@@ -2734,7 +2729,9 @@ export default function SuperAdmin() {
                     {health?.environment || "development"}
                   </div>
                   <div style={{ fontSize: 14, color: "var(--muted)", fontWeight: 700 }}>{isAm ? "የስራ አካባቢ" : "Environment Mode"}</div>
-                  <div style={{ fontSize: 14, color: "#e07a5f", marginTop: 4 }}>REST API Port 5000</div>
+                  <div style={{ fontSize: 14, color: "#e07a5f", marginTop: 4 }}>
+                    {health?.environment === "production" ? (isAm ? "አንቀልባ ደመና API" : "Ankelba Cloud API") : (isAm ? "አንቀልባ የአካባቢ API" : "Ankelba Local API")}
+                  </div>
                 </div>
               </div>
 

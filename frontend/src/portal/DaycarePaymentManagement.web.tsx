@@ -27,7 +27,7 @@ export default function DaycarePaymentManagement({onSettled, initialStatus, shop
     initialStatus === 'review_pending' || initialStatus === 'verified_unapplied' || initialStatus === 'applied' ? initialStatus : '',
   );
   const [purpose, setPurpose] = useState<ReceiptPurpose | ''>(
-    initialStatus === 'tuition' ? 'invoice' : (shopEnabled && initialStatus === 'shop-orders') ? 'order' : '',
+    initialStatus === 'tuition' ? 'invoice' : '',
   );
   const [requestsLoaded, setRequestsLoaded] = useState(false);
   const [resolution,setResolution]=useState({outcome:'refund_recorded',reason:'',evidence_reference:'',amount_confirmed:false});
@@ -78,7 +78,6 @@ export default function DaycarePaymentManagement({onSettled, initialStatus, shop
       }}>
         <option value="">{isAm?"ሁሉም ክፍያዎች":"All payments"}</option>
         <option value="invoice">{isAm?"ወርሃዊ ክፍያ":"Tuition"}</option>
-        {shopEnabled && <option value="order">{isAm?"የሱቅ ትዕዛዞች":"Shop orders"}</option>}
       </select>
     </label>
     <label className="p-receipt-filter">{isAm?"የደረሰኝ ሁኔታ":"Receipt status"}

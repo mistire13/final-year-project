@@ -617,8 +617,8 @@ export default function SubscriptionPayment({ onPaid, onManualReviewReady, resum
                     <p style={{ margin: exhausted ? '0 0 12px' : 0, fontSize: 14 }}>
                       {exhausted
                         ? (locale === 'am'
-                            ? 'ማመልከቻዎ፣ የንግድ ፈቃድዎ እና የክፍያ መረጃዎ ለዋና አስተዳዳሪ ግምገማ ሊላኩ ይችላሉ።'
-                            : 'Submit your completed application and business license for Super Admin manual review.')
+                            ? 'ማመልከቻዎ፣ የንግድ እና የTIN መረጃዎ እንዲሁም የክፍያ መረጃዎ ለዋና አስተዳዳሪ ግምገማ ሊላኩ ይችላሉ።'
+                            : 'Submit your completed application, business details, and TIN for Super Admin manual review.')
                         : (locale === 'am'
                             ? `ወደ እጅ ግምገማ ከመላኩ በፊት ${remaining} ሙከራ(ዎች) ቀርተዋል። የደረሰኝ ሊንኩን ወይም ቁጥሩን አረጋግጠው ከታች እንደገና ይሞክሩ።`
                             : `${remaining} automatic attempt${remaining === 1 ? '' : 's'} left before switching to manual Super Admin review. Check your receipt link or reference below and retry.`)}
