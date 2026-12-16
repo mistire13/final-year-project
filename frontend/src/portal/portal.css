@@ -2850,16 +2850,18 @@ html.lang-am .ankelba-portal .p-stat b {
 
 /* Headers grow with translated labels and browser zoom instead of clipping. */
 .ankelba-portal .p-topbar { width: 100%; height: auto; min-height: 68px; padding: 10px 28px; gap: 20px; justify-content: space-between; flex-wrap: wrap; }
-.ankelba-portal .p-breadcrumb { flex: 0 1 auto; min-width: 0; margin-right: auto; flex-wrap: wrap; line-height: 1.5; overflow-wrap: anywhere; }
+.ankelba-portal .p-breadcrumb { flex: 1 1 160px; min-width: 0; margin-right: auto; flex-wrap: wrap; line-height: 1.5; overflow-wrap: anywhere; }
 .ankelba-portal .p-top-actions { flex: 0 1 auto; gap: 10px; row-gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .ankelba-portal .p-operator-actions { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; gap: 10px; }
 .ankelba-portal .p-operator-actions > * { max-width: 100%; white-space: nowrap; }
-@media (min-width: 1180px) {
+.ankelba-portal .p-person { min-width: 0; }
+.ankelba-portal .p-admin-person { padding-left: 14px; }
+@media (min-width: 960px) {
+  .ankelba-portal .p-topbar { flex-wrap: nowrap; }
+  .ankelba-portal .p-breadcrumb { flex: 0 1 auto; }
   .ankelba-portal .p-top-actions,
   .ankelba-portal .p-operator-actions { flex-wrap: nowrap; }
-  .ankelba-portal .p-search input { width: clamp(125px, 12vw, 200px); }
-  .ankelba-portal .p-person { min-width: 0; }
-  .ankelba-portal .p-admin-person { padding-left: 14px; }
+  .ankelba-portal .p-search input { width: clamp(110px, 11vw, 190px); }
 }
 .ankelba-portal .journey { display: grid; gap: 20px; min-width: 0; }
 .ankelba-portal .journey .j-actions { row-gap: 12px; }

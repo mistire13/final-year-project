@@ -1433,7 +1433,18 @@ export default function Portal() {
       detail: isAm ? 'ለልጆች አስፈላጊ እቃዎችን ያቅርቡ፣ ክምችትን ይከታተሉ እና የወላጆችን ትዕዛዝ ይቀበሉ።' : 'Publish essential supplies, track stock movements, receive family orders and record cash returns.',
     },
   };
-  const routeFailure=workspaceRouteFailure(window.location.pathname,String(actor.role),[...nav.flatMap(group=>group.items.map(item=>item[0])),'dashboard','workspace','users','email-settings','account-settings','profile'],available);
+  const knownWorkspacePages = [
+    ...nav.flatMap((group) => group.items.map((item) => item[0])),
+    ...navigation.flatMap((group) => group.items.map((item) => item[0])),
+    ...Object.keys(plusNavigationFeatures),
+    'dashboard',
+    'workspace',
+    'users',
+    'email-settings',
+    'account-settings',
+    'profile',
+  ];
+  const routeFailure = workspaceRouteFailure(window.location.pathname, String(actor.role), knownWorkspacePages, available);
   const plusFeature=plusPageFeature[selected];
   const displayState = subscriptionDisplayState(visibleData.daycare);
   const isTrial = displayState === 'trial' || displayState === 'expired_trial';
