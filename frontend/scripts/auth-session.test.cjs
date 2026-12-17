@@ -92,7 +92,7 @@ test('apiClient skips bearer token on login, avoids session expiry on credential
       deleteItemAsync: async (key) => { store.delete(key); },
     },
     'react-native': { Platform: { OS: 'android' } },
-    '../utils/host': { getApiBaseUrl: () => 'https://ankelba.ethiodeploy.app/api' },
+    '../utils/host': { getApiBaseUrl: () => 'https://ankelba.ethiodeploy.xyz/api' },
     '../i18n': { getActiveLocale: () => 'en' },
   });
 
@@ -188,10 +188,10 @@ test('installWakeupRetry retries 503 wakeup errors and GET network drops without
 test('realtimeUrl converts https/http API URLs cleanly without mutating URL setters', () => {
   const rt = loadTsModule('../src/services/realtime.ts', {
     'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, Platform: { OS: 'android' } },
-    '../utils/host': { getApiBaseUrl: () => 'https://ankelba.ethiodeploy.app/api' },
+    '../utils/host': { getApiBaseUrl: () => 'https://ankelba.ethiodeploy.xyz/api' },
     '../notifications/notificationService': { notifyIncomingMessage: async () => {}, notifyChildActivity: async () => {} },
   });
-  assert.equal(rt.realtimeUrl('https://ankelba.ethiodeploy.app/api'), 'wss://ankelba.ethiodeploy.app/api/realtime');
+  assert.equal(rt.realtimeUrl('https://ankelba.ethiodeploy.xyz/api'), 'wss://ankelba.ethiodeploy.xyz/api/realtime');
   assert.equal(rt.realtimeUrl('http://192.168.1.12:5000/api'), 'ws://192.168.1.12:5000/api/realtime');
 });
 

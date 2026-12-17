@@ -106,7 +106,7 @@ test('production CORS allows same-origin web assets/API and rejects foreign API 
     req.on('error', reject);
     req.end();
   });
-  const publicHost = 'ankelba.ethiodeploy.app';
+  const publicHost = 'ankelba.ethiodeploy.xyz';
   assert.equal((await send('/readyz', {})).status, 503);
   const standby = await send('/api/auth/me', {});
   assert.equal(standby.status, 503);

@@ -2,7 +2,7 @@ import { NativeModules, Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 // Default production backend host
-const PRODUCTION_ORIGIN = 'https://ankelba.ethiodeploy.app';
+const PRODUCTION_ORIGIN = 'https://ankelba.ethiodeploy.xyz';
 
 /**
  * Resolves the host IP or domain of the dev server / host machine.

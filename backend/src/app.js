@@ -72,6 +72,10 @@ const defaultAllowedOrigins = [
   'http://ankelba.pro.et',
   'https://www.ankelba.pro.et',
   'http://www.ankelba.pro.et',
+  'https://ankelba.ethiodeploy.xyz',
+  'http://ankelba.ethiodeploy.xyz',
+  'https://www.ankelba.ethiodeploy.xyz',
+  'http://www.ankelba.ethiodeploy.xyz',
   'http://localhost:3000',
   'http://localhost:8081',
   'http://localhost:5000',
@@ -125,10 +129,15 @@ function isAllowedOrigin(req, origin) {
   const allowed = new Set([...configured, ...defaultAllowedOrigins]);
   if (allowed.has(origin)) return true;
 
-  // Also match ankelba.pro.et and any subdomains (*.ankelba.pro.et)
+  // Also match ankelba.pro.et, ankelba.ethiodeploy.xyz, and their subdomains
   try {
     const parsed = new URL(origin);
-    if (parsed.hostname === 'ankelba.pro.et' || parsed.hostname.endsWith('.ankelba.pro.et')) {
+    if (
+      parsed.hostname === 'ankelba.pro.et' ||
+      parsed.hostname.endsWith('.ankelba.pro.et') ||
+      parsed.hostname === 'ankelba.ethiodeploy.xyz' ||
+      parsed.hostname.endsWith('.ankelba.ethiodeploy.xyz')
+    ) {
       return true;
     }
   } catch {}
