@@ -1,0 +1,9 @@
+Node.js (v22.11.0) is outdated and unsupported. Please update to a newer Node.js LTS version (required: >=22.13.0)
+Go to: https://nodejs.org/en/download
+
+Starting Metro Bundler
+
+Android Bundled 16967ms index.ApkSnapshot.ts (1498 modules)
+Writing bundle output to: C:\Users\Mistire\Desktop\final year project\tmp\apk-dec22\release.js
+Copying 41 asset files
+Done writing bundle output
