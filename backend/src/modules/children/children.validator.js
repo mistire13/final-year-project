@@ -55,7 +55,7 @@ const updateChildSchema = Joi.object({
 const addGuardianSchema = Joi.object({
   user_id: Joi.number().integer().required(),
   relationship: Joi.string().max(80).required(),
-  pickup_authorized: Joi.boolean().default(false),
+  pickup_authorized: Joi.boolean().valid(false).default(false),
 });
 
 const contactSchema = Joi.object({child_version:Joi.number().integer().positive().optional(),name:Joi.string().trim().max(150).required(),relationship:Joi.string().trim().max(80).required(),phone:Joi.string().trim().max(30).pattern(/^[+0-9() -]{7,30}$/).required()});

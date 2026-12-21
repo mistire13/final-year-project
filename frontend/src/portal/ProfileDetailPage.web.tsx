@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { Locale } from "../i18n";
+import { Locale, translateStatus } from "../i18n";
 import { portalClient } from "./api";
 import { Dataset, Row, dayOf, initials, label, localDay, localTime } from "./model";
 import { PageContext, childName, groupName, userName } from "./pages.web";
@@ -672,7 +672,7 @@ export default function ProfileDetailPage({
                     <strong>{g.name}</strong>
                     <div className="p-desk-muted">{g.relationship} · {g.phone}</div>
                   </div>
-                  <Badge value={g.status === "approved" ? dict.common.status.approved : g.status === "pending" ? dict.portal.pages.pendingReviewBadge : dict.common.status.rejected} tone={g.status === "approved" ? "green" : "gold"} />
+                  <Badge value={g.status === "pending" ? dict.portal.pages.pendingReviewBadge : g.status === "revoked" ? (isAm ? "ፈቃዱ ተሰርዟል" : "Revoked") : translateStatus(g.status, dict)} tone={g.status === "approved" ? "green" : "gold"} />
                 </div>
               ))}
             </div>

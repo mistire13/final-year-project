@@ -1,3 +1,4 @@
+import { useChild } from "../../context/ChildContext";
 import { usePackageFeatures } from '../../context/PackageFeaturesContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatLocalizedDate, translateApiError, translateStatus } from '../../i18n';
@@ -353,6 +354,7 @@ export function OrdersScreen({ navigation }: any) {
 export function NotificationsScreen({ navigation }: any) {
   const { dict, locale } = useLanguage();
   const isAm = locale === "am";
+  const { childrenList, setSelectedChild } = useChild();
   const [inbox, setInbox] = useState<any>(null);
   const [read, setRead] = useState<number[]>([]);
   const [readAnnouncements, setReadAnnouncements] = useState<number[]>([]);
@@ -386,7 +388,7 @@ export function NotificationsScreen({ navigation }: any) {
   }, [load, navigation]);
   useRealtime(event => {
     if ((event.type === 'ready' && event.reconnected) || event.type === 'message.changed' || event.type === 'message.read' || event.type === 'pickup.recorded' ||
-      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'attendance', 'billing', 'finances'].includes(event.resource))) void load(true);
+      (event.type === 'resource.changed' && ['children', 'guardians', 'announcements', 'health', 'alerts', 'attendance', 'billing', 'finances'].includes(event.resource))) void load(true);
   });
   return (
     <Page title={dict.profile.notifications} back refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }}>
@@ -399,6 +401,22 @@ export function NotificationsScreen({ navigation }: any) {
         <ActivityIndicator />
       ) : (
         <>
+          {inbox.pickup_requests?.map((request: any) => {
+            const child = childrenList.find(c => c.id === request.child_id);
+            return (
+              <Card key={`request-${request.id}`}>
+                <Text weight="semibold">{request.child_name} · {request.name}</Text>
+                <Text>{request.status === "pending"
+                  ? (isAm ? "የመውሰድ ፈቃድዎን ይጠብቃል" : "Your pickup approval is needed")
+                  : (isAm ? "የመውሰድ ፈቃድ ተሰርዟል" : "Pickup permission revoked")}</Text>
+                <Button title={dict.biometric.verifyPickupTitle} disabled={!child} onPress={() => {
+                  if (!child) return;
+                  setSelectedChild(child);
+                  navigation.push("PickupVerification", { guardianKey: `pickup:${request.id}` });
+                }} />
+              </Card>
+            );
+          })}
           {inbox.billing?.recent && inbox.billing.recent.length > 0 && (
             <>
               <Text size={18} weight="bold" style={{ marginBottom: 4 }}>
@@ -622,6 +640,8 @@ export function SecurityScreen() {
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const nextPassword = useRef<React.ElementRef<typeof TextInput>>(null);
+  const confirmPassword = useRef<React.ElementRef<typeof TextInput>>(null);
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -661,7 +681,7 @@ export function SecurityScreen() {
   };
 
   return (
-    <Page title={dict.profile.security} back>
+    <Page title={dict.profile.security} keyboardAware back>
       <EmailVerificationCard />
       <Card style={{ marginTop: 16 }}>
         <Text size={13} color="#767F8C" style={{ marginBottom: 14 }}>
@@ -685,6 +705,9 @@ export function SecurityScreen() {
               setCurrent(v);
               setError("");
             }}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => nextPassword.current?.focus()}
             secureTextEntry={!showCurrent}
             autoComplete="current-password"
           />
@@ -710,6 +733,10 @@ export function SecurityScreen() {
               setPassword(v);
               setError("");
             }}
+            ref={nextPassword}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => confirmPassword.current?.focus()}
             secureTextEntry={!showNew}
             autoComplete="new-password"
           />
@@ -735,6 +762,8 @@ export function SecurityScreen() {
               setConfirm(v);
               setError("");
             }}
+            ref={confirmPassword}
+            returnKeyType="done"
             secureTextEntry={!showConfirm}
             autoComplete="new-password"
             onSubmitEditing={save}

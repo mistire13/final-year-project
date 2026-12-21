@@ -261,7 +261,7 @@ export interface GuardianRecord {
   biometric_enrolled: boolean;
   created_at: string;
   phone?: string;
-  status?: 'pending' | 'approved' | 'rejected' | 'revoked';
+  status?: 'pending' | 'approved' | 'rejected' | 'revoked' | 'expired';
   review_note?: string;
 }
 

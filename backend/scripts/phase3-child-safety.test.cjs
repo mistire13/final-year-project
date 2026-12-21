@@ -162,11 +162,50 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
     const f = await fixture(db);
     const mod = setupContext(pool);
 
+    await t.test('Legacy requests expire without losing records and can be resubmitted', async () => {
+      await require('./verify-pickup-schema.cjs').verifyPickupSchema(pool);
+      const trx = await db.transaction();
+      try {
+        // Simulate the pre-081 schema inside this isolated, rolled-back fixture.
+        await trx.raw('ALTER TABLE guardian_links DROP COLUMN can_review_pickups, DROP COLUMN prior_pickup_authorized');
+        const legacy = { daycare_id: f.adminA.daycare_id, child_id: f.childA.id,
+          requested_by: f.parentA.id, name: 'Legacy Contact', relationship: 'Aunt',
+          phone: '0900000001', request_key: 'legacy-contact-test', request_hash: 'legacy' };
+        const [old] = await trx('pickup_guardians').insert(legacy).returning('*');
+        const [adminRequest] = await trx('pickup_guardians').insert({ ...legacy, name: 'Pending Admin Contact',
+          requested_by: f.adminA.id, request_key: 'admin-pending-test' }).returning('*');
+        const [account] = await trx('users').insert({ name: 'Extra', role_id: 3, daycare_id: f.adminA.daycare_id,
+          status: 'active', email: 'extra@example.invalid', password_hash: 'unused' }).returning('*');
+        const [extra] = await trx('guardian_links').insert({ child_id: f.childA.id, user_id: account.id,
+          relationship: 'Parent', pickup_authorized: true, created_by: f.adminA.id }).returning('*');
+        await trx('audit_logs').insert({ actor_id: f.adminA.id, action: 'GUARDIAN_LINKED',
+          target_table: 'guardian_links', target_id: extra.id, daycare_id: f.adminA.daycare_id,
+          metadata: { child_id: f.childA.id } });
+        await require('../src/db/migrations/081_pickup_review_scope').up(trx);
+        const archived = await trx('pickup_guardians').where({ id: old.id }).first();
+        assert.equal(archived.status, 'expired');
+        assert.equal(archived.requested_by, f.parentA.id);
+        assert.equal((await trx('pickup_guardians').where({ id: adminRequest.id }).first()).status, 'pending');
+        const restricted = await trx('guardian_links').where({ id: extra.id }).first();
+        assert.equal(restricted.can_review_pickups, false);
+        assert.equal(restricted.pickup_authorized, false);
+        assert.equal(restricted.prior_pickup_authorized, true);
+        assert.equal((await trx('guardian_links').where({ id: f.linkA.id }).first()).pickup_authorized, true);
+        await trx('pickup_guardians').insert({ ...legacy, requested_by: f.adminA.id, request_key: 'admin-resubmission' });
+      } finally { await trx.rollback(); }
+    });
+
     await t.test('Pickup contacts require an independent linked parent decision', async () => {
       const service = require('../src/modules/children/pickup-guardians.service');
       const child = f.childA.id;
       const body = { name: 'Test Aunt', relationship: 'Aunt', phone: '0900000000', request_key: randomBytes(12).toString('hex') };
       await assert.rejects(service.request(child, body, f.parentA), { statusCode: 403 });
+      await db('guardian_links').where({ id: f.linkA.id }).update({ can_review_pickups: false });
+      try {
+        await assert.rejects(service.request(child, body, f.adminA), { statusCode: 409 });
+      } finally {
+        await db('guardian_links').where({ id: f.linkA.id }).update({ can_review_pickups: true });
+      }
       const pending = await service.request(child, body, f.adminA);
       const decide = (actor, record, decision) => service.review(child, record.id,
         { version: record.version, decision, review_note: 'Test decision note' }, actor);
@@ -175,6 +214,13 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
       }
       const [other] = await db('users').insert({ name: 'Unlinked', role_id: 3, daycare_id: f.adminA.daycare_id,
         status: 'active', email: 'unlinked@example.invalid', password_hash: 'unused' }).returning('*');
+      await assert.rejects(decide(other, pending, 'approved'), { statusCode: 403 });
+      const link = { user_id: other.id, relationship: 'Parent' };
+      await assert.rejects(mod.childrenService.addGuardian(child, { ...link, pickup_authorized: true }, f.adminA), { statusCode: 422 });
+      const extra = await mod.childrenService.addGuardian(child, link, f.adminA);
+      assert.equal(extra.pickup_authorized, false);
+      assert.equal(extra.can_review_pickups, false);
+      assert.deepEqual(await service.list(child, other), { data: [] });
       await assert.rejects(decide(other, pending, 'approved'), { statusCode: 403 });
       const approved = await decide(f.parentA, pending, 'approved');
       assert.equal(approved.reviewed_by, f.parentA.id);

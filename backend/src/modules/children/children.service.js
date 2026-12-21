@@ -386,17 +386,20 @@ const addGuardian = async (childId, body, actor) => {
     throw err;
   }
 
+  if (body.pickup_authorized) {
+    throw Object.assign(new Error('Send a separate pickup request for parent approval.'), { statusCode: 422 });
+  }
   try {
     return await auditedWrite(actor, 'GUARDIAN_LINKED', 'guardian_links', async client => {
       const { rows } = await client.query(
-        `INSERT INTO guardian_links (child_id, user_id, relationship, pickup_authorized, created_by)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO guardian_links (child_id, user_id, relationship, pickup_authorized, can_review_pickups, created_by)
+         VALUES ($1, $2, $3, FALSE, FALSE, $4)
          RETURNING *`,
-        [cId, targetUserId, body.relationship, body.pickup_authorized ?? false, actorId]
+        [cId, targetUserId, body.relationship, actorId]
       );
 
       return rows[0];
-    }, { child_id: cId, pickup_authorized: !!body.pickup_authorized }, daycareId);
+    }, { child_id: cId, pickup_authorized: false }, daycareId);
   } catch (err) {
     if (err.code === '23505') {
       const dupErr = new Error('This parent is already linked to the child');

@@ -948,7 +948,7 @@ export default function Portal() {
         const body = {
           user_id: num(values.user_id),
           relationship: values.relationship,
-          pickup_authorized: !!values.pickup_authorized,
+          pickup_authorized: false,
         };
         await mutate(
           "/children/" + row.id + "/guardians",

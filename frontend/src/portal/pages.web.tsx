@@ -1596,7 +1596,14 @@ export function Monitoring(ctx: PageContext & { page: string }) {
             {key:"child_name",title:dict.overview.childColTitle}, {key:"phone",title:dict.portal.pages.phoneCol},
             {key:"status",title:dict.portal.pages.decisionCol,render:r=><Badge value={r.status}/>},
             {key:"review_note",title:dict.portal.pages.reviewReasonCol},
-            {key:"actions",title:dict.portal.pages.reviewBtn,render:r=>r.status==='pending'?<span>{dict.portal.pages.pendingReviewBadge}</span>:r.status==='approved'?<Button variant="quiet" onClick={()=>open("guardian-request-review",r)}>{dict.portal.pages.revokePermissionBtn}</Button>:<span>{dict.portal.pages.decisionRecorded}</span>},
+            { key: "actions", title: dict.portal.pages.actionsCol, render: r => {
+              if (r.status === "pending") return <span>{dict.portal.pages.pendingReviewBadge}</span>;
+              if (r.status === "approved") return <Button variant="quiet" onClick={() => open("guardian-request-review", r)}>{dict.portal.pages.revokePermissionBtn}</Button>;
+              if (r.status === "expired") return <Button variant="quiet" onClick={() => open("guardian-request-create", {
+                id: 0, child_id: r.child_id, name: r.name, phone: r.phone, relationship: r.relationship, email: r.email,
+              })}>{locale === "am" ? "እንደገና ላክ" : "Resend for approval"}</Button>;
+              return <span>{dict.portal.pages.decisionRecorded}</span>;
+            } },
           ]}/>
         </Card>
         <Card>

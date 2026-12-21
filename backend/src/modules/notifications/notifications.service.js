@@ -95,7 +95,7 @@ const getNotifications = async (user) => {
       `SELECT pg.id, pg.child_id, pg.name, c.full_name AS child_name, pg.status
        FROM pickup_guardians pg JOIN children c ON c.id=pg.child_id AND c.daycare_id=pg.daycare_id
        JOIN guardian_links gl ON gl.child_id=c.id AND gl.daycare_id=c.daycare_id
-       WHERE gl.user_id=$1 AND pg.daycare_id=$2 AND (pg.status='pending' OR
+       WHERE gl.user_id=$1 AND gl.can_review_pickups AND pg.daycare_id=$2 AND (pg.status='pending' OR
          (pg.status='revoked' AND pg.reviewed_at > NOW() - INTERVAL '7 days'))
        ORDER BY pg.created_at DESC`, [userId, user.daycare_id]));
     // Recent child pickup notifications (last 7 days) so parents see pickups even without FCM

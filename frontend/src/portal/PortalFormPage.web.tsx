@@ -664,7 +664,8 @@ export default function PortalFormPage({
   } else if (kind === "guardian") {
     title = `${dict.portal.pages.linkGuardianBtn} · ${row.full_name}`;
     initial = { relationship: "parent", pickup_authorized: false };
-    fields = [field("user_id", isAm ? "የወላጅ አካውንት" : "Parent account", "select", true, { options: options(data.users.filter((u) => u.role === "parent" && u.status === "active" && !data.guardians.some((g) => g.child_id === row.id && g.user_id === u.id))) }), field("relationship", isAm ? "ዝምድና" : "Relationship"), field("pickup_authorized", isAm ? "ልጅ እንዲወስድ ፍቀድ" : "Authorize pickup", "checkbox", false)];
+    fields = [field("user_id", isAm ? "የወላጅ አካውንት" : "Parent account", "select", true, { options: options(data.users.filter((u) => u.role === "parent" && u.status === "active" && !data.guardians.some((g) => g.child_id === row.id && g.user_id === u.id))) }), field("relationship", isAm ? "ዝምድና" : "Relationship")];
+    detail = <p>{isAm ? "አካውንት ማገናኘት ልጁን የመውሰድ ወይም ፈቃድ የመስጠት መብት አይሰጥም። የተለየ ጥያቄ ይላኩ።" : "Linking a parent account does not grant pickup or approval rights. Send a separate pickup request to the enrolled parent."}</p>;
   } else if (kind === "guardian-request-create") {
     title = isAm ? "ልጅ የሚወስድ ሰው ማጽደቂያ ጠይቅ" : "Request pickup guardian approval";
     fields = [field("child_id", dict.overview.childColTitle, "select", true, { options: options(data.children, "full_name") }), field("name", isAm ? "የተቀባይ ስም" : "Guardian name"), field("relationship", isAm ? "ዝምድና" : "Relationship"), field("phone", isAm ? "ስልክ ቁጥር" : "Phone number", "tel"), field("email", isAm ? "ኢሜይል አድራሻ" : "Email address", "email", false)];

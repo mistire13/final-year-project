@@ -142,6 +142,15 @@ async function boot() {
   delete process.env.SUPER_ADMIN_NAME;
   // The HTTP process needs the destination but never the migration credentials.
   const destination = databaseConnection('tenant');
+  await waitForDatabase(destination);
+  const check = new Client({ ...destination, connectionTimeoutMillis: 5000 });
+  try {
+    await check.connect();
+    await require('./verify-pickup-schema.cjs').verifyPickupSchema(check);
+    console.log('[startup] Pickup consent schema verified (080, 081).');
+  } finally {
+    await check.end().catch(() => {});
+  }
   process.env.DB_HOST = destination.host;
   process.env.DB_PORT = String(destination.port);
   process.env.DB_NAME = destination.database;
