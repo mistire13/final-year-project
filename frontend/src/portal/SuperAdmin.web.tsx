@@ -1717,55 +1717,8 @@ export default function SuperAdmin() {
                 </div>
               </div>
 
-              {/* Middle Section: Platform Breakdowns */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 24, marginBottom: 28 }}>
-                {/* Subscription Plans Card */}
-                <Card title={isAm ? "የዴይኬር ፈቃድ እና እውቅና ሁኔታ" : "Center Licensing & Accreditation Status"}>
-                  <div style={{ padding: "10px 0" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14, fontWeight: 700 }}>
-                      <span>{isAm ? "የስራ ፈቃድ ያላቸው" : "Verified Regulatory Licenses"}</span>
-                      <span>{daycares.filter((d) => d.license_number).length} {isAm ? "ዴይኬሮች" : "Centers"}</span>
-                    </div>
-                    <div style={{ height: 8, background: "#eeece6", borderRadius: 999, overflow: "hidden", marginBottom: 16 }}>
-                      <div
-                        style={{
-                          height: "100%",
-                          background: "#417B61",
-                          width: `${(daycares.filter((d) => d.license_number).length / (daycares.length || 1)) * 100}%`,
-                        }}
-                      />
-                    </div>
-
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14, fontWeight: 700 }}>
-                      <span>{isAm ? "ሙሉ በሙሉ ስራ ላይ ያሉ" : "Fully Operational Centers"}</span>
-                      <span>{daycares.filter((d) => d.status === "active").length} {isAm ? "ዴይኬሮች" : "Centers"}</span>
-                    </div>
-                    <div style={{ height: 8, background: "#eeece6", borderRadius: 999, overflow: "hidden", marginBottom: 16 }}>
-                      <div
-                        style={{
-                          height: "100%",
-                          background: "#3b82f6",
-                          width: `${(daycares.filter((d) => d.status === "active").length / (daycares.length || 1)) * 100}%`,
-                        }}
-                      />
-                    </div>
-
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14, fontWeight: 700 }}>
-                      <span>{isAm ? "ግምገማ ላይ ያሉ ማመልከቻዎች" : "Applications Under Review"}</span>
-                      <span>{daycares.filter((d) => d.status === "pending").length} {isAm ? "ዴይኬሮች" : "Centers"}</span>
-                    </div>
-                    <div style={{ height: 8, background: "#eeece6", borderRadius: 999, overflow: "hidden", marginBottom: 10 }}>
-                      <div
-                        style={{
-                          height: "100%",
-                          background: "#f4a261",
-                          width: `${(daycares.filter((d) => d.status === "pending").length / (daycares.length || 1)) * 100}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </Card>
-
+              {/* Middle Section: Tenant Health */}
+              <div style={{ marginBottom: 28 }}>
                 {/* Tenant Operational Status Card */}
                 <Card title={isAm ? "የዴይኬሮች የስራ ሁኔታ" : "Tenant Access & Health Overview"}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "8px 0" }}>
