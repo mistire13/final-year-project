@@ -39,8 +39,8 @@ import { X } from "phosphor-react-native/src/icons/X";
 import Svg, { Defs, RadialGradient, Stop, Rect } from "react-native-svg";
 import { colors, fonts, getFontFamily, radii, shadows } from "../../theme/tokens";
 import { useAuth } from "../../context/AuthContext";
-import { apiClient } from "../../api/client";
-import { useRealtime } from "../../hooks/useRealtime";
+import { useNotificationCounts } from "../../context/NotificationCounts";
+
 import { useLanguage } from "../../context/LanguageContext";
 import { hasEthiopicScript } from "../../i18n";
 
@@ -253,27 +253,8 @@ export function Header({ onRefresh }: { onRefresh?: () => void } = {}) {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
   const { dict, locale } = useLanguage();
-  const [badgeCount, setBadgeCount] = React.useState(0);
-  const mounted = React.useRef(true);
-  const fetchBadges = React.useCallback(() => {
-    apiClient.get("/notifications").then(({ data }) => {
-      if (mounted.current) setBadgeCount(data.total_badges || 0);
-    }).catch(() => { });
-  }, []);
-  useRealtime(event => {
-    if (event.type === 'ready' || event.type === 'message.changed' || event.type === 'message.read' || event.type === 'pickup.recorded' ||
-      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'reports', 'attendance', 'billing', 'finances', 'store', 'events'].includes(event.resource))) fetchBadges();
-  });
-
-  React.useEffect(() => {
-    mounted.current = true;
-    fetchBadges();
-    const unsubscribe = navigation.addListener?.("focus", fetchBadges);
-    return () => {
-      mounted.current = false;
-      if (typeof unsubscribe === "function") unsubscribe();
-    };
-  }, [navigation, fetchBadges]);
+  const { total: badgeCount, refresh } = useNotificationCounts();
+  React.useEffect(() => navigation.addListener("focus", refresh), [navigation, refresh]);
 
   const daycareName = user?.daycare_name?.trim() || "";
   const daycareLogo = user?.daycare_logo_url || null;
@@ -867,6 +848,7 @@ export function BottomNavigation({
   const { user } = useAuth();
   const { dict, locale } = useLanguage();
   const { features } = usePackageFeatures();
+  const { unread } = useNotificationCounts();
   const visibleItems = (items || tabsForRole(user?.role)).filter(item => item.name !== "Shop" || features.shop);
   const tabMap: Record<string, string> = dict.tabs as unknown as Record<string, string>;
   return (
@@ -878,7 +860,7 @@ export function BottomNavigation({
             <MotionPressable
               key={name}
               accessibilityRole="tab"
-              accessibilityLabel={translatedLabel}
+              accessibilityLabel={name === "Messages" && unread > 0 ? translatedLabel + ", " + unread : translatedLabel}
               accessibilityState={{ selected: name === active }}
               aria-selected={name === active}
               onPress={() =>
@@ -894,11 +876,21 @@ export function BottomNavigation({
                   active === name && { backgroundColor: "#FFF1D5" },
                 ]}
               >
-                <Icon
-                  size={23}
-                  color={active === name ? colors.textPrimary : "#6B7280"}
-                  weight={active === name ? "bold" : "regular"}
-                />
+                <View>
+                  <Icon size={23} color={active === name ? colors.textPrimary : "#6B7280"}
+                    weight={active === name ? "bold" : "regular"} />
+                  {name === "Messages" && unread > 0 && (
+                    <View pointerEvents="none" style={{
+                      position: "absolute", left: 14, top: -5, minWidth: 18, height: 18,
+                      paddingHorizontal: 4, borderRadius: 10, backgroundColor: "#C71F36",
+                      borderWidth: 1, borderColor: "white", alignItems: "center", justifyContent: "center",
+                    }}>
+                      <NativeText allowFontScaling={false} style={{ fontSize: 10, fontWeight: "700", color: "white" }}>
+                        {unread > 99 ? "99+" : unread}
+                      </NativeText>
+                    </View>
+                  )}
+                </View>
                 <Text
                   size={locale === "am" ? 10 : 9}
                   numberOfLines={1}

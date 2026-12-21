@@ -25,10 +25,16 @@ test('push events are transactionally queued for intended guardians and never cr
     const runtime=await pool.connect();const controlRuntime=await pool.connect();
     await runtime.query('SET ROLE ankelba_tenant');await controlRuntime.query('SET ROLE ankelba_control');
     await runtime.query("SELECT set_config('app.daycare_id',$1,false),set_config('app.current_daycare_id',$1,false)",[String(a.id)]);
+    const activity=[];
+    await runtime.query('LISTEN ankelba_realtime');
+    runtime.on('notification', msg=>activity.push(JSON.parse(msg.payload)));
     await runtime.query("INSERT INTO daily_reports(child_id,caregiver_id,report_date,daycare_id) VALUES($1,$2,'2026-11-14',$3)",[child.id,caregiver.id,a.id]);
     await runtime.query("INSERT INTO attendance(child_id,recorded_by,event_type,daycare_id) VALUES($1,$2,'checkin',$3),($1,$2,'checkout',$3)",[child.id,caregiver.id,a.id]);
     await runtime.query("INSERT INTO announcements(author_id,title,body,audience,daycare_id) VALUES($1,'Test','Test','parents',$2),($1,'Staff','Test','caregivers',$2)",[admin.id,a.id]);
     await runtime.query("INSERT INTO messages(sender_id,recipient_id,body,daycare_id) VALUES($1,$2,'Hello',$3)",[caregiver.id,parent.id,a.id]);
+    await runtime.query('UNLISTEN ankelba_realtime');
+    assert.deepEqual(activity.map(n=>n.event.kind),['report','checkin','pickup','announcement']);
+    assert.ok(activity.every(n=>n.daycareId===a.id && n.userIds.length===1 && n.userIds[0]===parent.id));
     const events=await db('push_activity_deliveries').select('event_type','user_id','daycare_id').orderBy('id');
     assert.deepEqual(events.map(e=>e.event_type),['report','checkin','pickup','announcement']);
     assert.ok(events.every(e=>e.user_id===parent.id && e.daycare_id===a.id));
@@ -78,13 +84,29 @@ test('push events are transactionally queued for intended guardians and never cr
       await db('push_devices').where({user_id:parent.id}).update({session_kind:'modern',session_state:session.id,session_expires_at:session.expires_at});
       await runtime.query("INSERT INTO messages(sender_id,recipient_id,body,daycare_id) VALUES($1,$2,'Modern',$3)",[caregiver.id,parent.id,a.id]);
       await worker.deliver(a.id);assert.equal(delivered.length,7);
+      const notices=[];
+      await runtime.query('LISTEN ankelba_realtime');
+      runtime.on('notification', item=>notices.push(JSON.parse(item.payload)));
+      const order=(await runtime.query('INSERT INTO orders(daycare_id,parent_id,total) VALUES($1,$2,20) RETURNING id',[a.id,parent.id])).rows[0];
+      await runtime.query("UPDATE orders SET payment_status='paid',order_status='confirmed' WHERE id=$1",[order.id]);
+      await runtime.query("UPDATE orders SET order_status='ready_for_pickup' WHERE id=$1",[order.id]);
+      await runtime.query("INSERT INTO pickup_guardians(daycare_id,child_id,requested_by,name,relationship,phone,request_key,request_hash) VALUES($1,$2,$3,'Contact','Aunt','0900000000','test-request','test')",[a.id,child.id,admin.id]);
+      await runtime.query("INSERT INTO messages(sender_id,recipient_id,body,daycare_id) VALUES($1,$2,'Admin message',$3)",[admin.id,parent.id,a.id]);
+      await worker.deliver(a.id);
+      assert.deepEqual(notices.map(n=>n.event.kind),['order','order','order','pickup_request']);
+      assert.ok(notices.every(n=>n.daycareId===a.id && n.userIds.length===1 && n.userIds[0]===parent.id));
+      assert.deepEqual(delivered.slice(7).map(d=>d.data.type),['message','order','order','order','pickup_request']);
+      assert.match(delivered[9].body,/Payment successful/);
+      assert.match(delivered[10].body,/ready for pickup/);
+      assert.match(delivered[11].body,/approval/);
+      await runtime.query('UNLISTEN ankelba_realtime');
       await runtime.query("INSERT INTO messages(sender_id,recipient_id,body,daycare_id) VALUES($1,$2,'Revoked modern',$3)",[caregiver.id,parent.id,a.id]);
       await db('auth_sessions').where({id:session.id}).update({revoked_at:new Date()});
-      await worker.deliver(a.id);assert.equal(delivered.length,7);
+      await worker.deliver(a.id);assert.equal(delivered.length,12);
       const [adminSession]=await db('auth_sessions').insert({daycare_id:a.id,user_id:admin.id,token_hash:'b'.repeat(64),expires_at:new Date(Date.now()+3600000)}).returning('*');
       await db('push_devices').insert({daycare_id:a.id,user_id:admin.id,token:'ExpoPushToken[admintoken123]',session_kind:'modern',session_state:adminSession.id,session_expires_at:adminSession.expires_at});
       await runtime.query("INSERT INTO announcements(author_id,title,body,audience,daycare_id) VALUES($1,'Admin','Test','staff',$2)",[caregiver.id,a.id]);
-      await worker.deliver(a.id);assert.equal(delivered.length,7,'admin session without MFA must not receive pushes');
+      await worker.deliver(a.id);assert.equal(delivered.length,12,'admin session without MFA must not receive pushes');
       assert.deepEqual(errors,[]);
     } finally {await runtime.query('RESET ROLE');runtime.release();await controlRuntime.query('RESET ROLE');controlRuntime.release();}
     // Exercise the tenant runtime role and token reassignment, not only owner bypass.
@@ -255,7 +277,7 @@ test('075 delivers pushes across health, attendance absent, alerts, events, care
       );
       invA = (await client.query(
         `INSERT INTO child_invoices (daycare_id, child_id, parent_id, invoice_type, billing_period, title, amount, amount_paid, due_date, status)
-         VALUES ($1, $2, $3, 'care_fee', '2026-12', 'December Tuition', 3000.00, 0.00, (timezone('Africa/Addis_Ababa', now()))::date, 'pending') RETURNING *`,
+         VALUES ($1, $2, $3, 'care_fee', '2026-12', 'December Tuition', 3000.00, 0.00, DATE '2026-12-03', 'pending') RETURNING *`,
         [daycareA.id, childA.id, parentA.id],
       )).rows[0];
       await client.query(

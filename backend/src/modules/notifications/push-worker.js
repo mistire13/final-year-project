@@ -1,4 +1,5 @@
 'use strict';
+const { orderNotice } = require('./order-notice');
 const { withTenant } = require('../../db/tenant-pool');
 const { getMessages } = require('../../i18n/messages');
 const SEND_URL = 'https://exp.host/--/api/v2/push/send';
@@ -168,6 +169,10 @@ function createPushWorker({ pool, logger = console, fetchImpl = fetch }) {
               (SELECT 1 FROM child_payments cp JOIN child_invoices ci ON ci.id=cp.invoice_id AND ci.daycare_id=cp.daycare_id
                WHERE cp.id=$5 AND cp.daycare_id=p.daycare_id AND ci.child_id=$6
                  AND (ci.parent_id=u.id OR EXISTS(SELECT 1 FROM guardian_links gl WHERE gl.daycare_id=p.daycare_id AND gl.child_id=$6 AND gl.user_id=u.id))))
+            OR ($4='pickup_request' AND r.name='parent' AND EXISTS
+              (SELECT FROM pickup_guardians pg JOIN guardian_links gl ON gl.child_id=pg.child_id AND gl.daycare_id=pg.daycare_id
+               WHERE pg.daycare_id=p.daycare_id AND pg.id=$5 AND pg.child_id=$6 AND pg.status='pending'
+                 AND gl.can_review_pickups AND gl.user_id=u.id))
             OR ($4='order' AND r.name='parent' AND EXISTS
               (SELECT 1 FROM orders o WHERE o.id=$5 AND o.daycare_id=p.daycare_id AND o.parent_id=u.id))
             OR ($4='alert' AND r.name IN ('admin','caregiver','parent') AND EXISTS
@@ -186,6 +191,8 @@ function createPushWorker({ pool, logger = console, fetchImpl = fetch }) {
         [job.device_id,daycareId,job.user_id,job.event_type,job.event_id,job.child_id]);
         if(!row || !await validSession(row,daycareId)){await pool.query(`UPDATE ${table} SET status='cancelled',lease_until=NULL WHERE id=$1 AND status='sending'`,[job.id]);continue;}
         const pushActMsg = getMessages(row.preferred_language).push;
+        // Use the queued transition, not the order's possibly newer state.
+        const [, , orderState, payment] = (job.dedupe_key || '').split(':');
         const bodies={
           announcement:pushActMsg.announcement,
           report:pushActMsg.report,
@@ -195,7 +202,8 @@ function createPushWorker({ pool, logger = console, fetchImpl = fetch }) {
           health_record:pushActMsg.health_record || pushActMsg.healthUpdate,
           alert:pushActMsg.alert || pushActMsg.announcement,
           event:pushActMsg.event || pushActMsg.announcement,
-          order:pushActMsg.order || pushActMsg.billing,
+          order:orderNotice(orderState, payment, row.preferred_language === 'am'),
+          pickup_request:row.preferred_language === 'am' ? 'ልጅዎን ለመውሰድ የቀረበ ጥያቄ ፈቃድዎን ይጠብቃል።' : 'A new pickup contact needs your approval. Review the request in Ankelba.',
           care_receipt:pushActMsg.care_receipt || pushActMsg.billing,
           invoice:pushActMsg.invoice,
           payment_due:pushActMsg.payment_due,

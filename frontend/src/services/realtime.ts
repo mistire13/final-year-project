@@ -28,6 +28,18 @@ type Connection = {
 // Share one socket per signed-in session, even when several tabs are mounted.
 const connections = new Map<string, Connection>();
 
+// Both the live socket and the inbox catch-up use this per-session dedupe set.
+export function alertUnreadMessage(token: string, id: number, kind?: string) {
+  const connection = connections.get(token);
+  if (Platform.OS === 'web' || !connection?.appActive || !Number.isSafeInteger(id) ||
+      connection.notifiedMessages.has(id)) return;
+  connection.notifiedMessages.add(id);
+  if (connection.notifiedMessages.size > 200) {
+    connection.notifiedMessages.delete(connection.notifiedMessages.values().next().value!);
+  }
+  void notifyIncomingMessage(kind === 'health' || kind === 'billing' ? kind : 'message').catch(() => {});
+}
+
 export function realtimeUrl(baseUrl = getApiBaseUrl()): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, '');
   const match = /^(https?):\/\/([^/?#]+)/i.exec(trimmed);
@@ -69,26 +81,29 @@ function connect(token: string, connection: Connection) {
         publish(connection, { type: 'ready', reconnected });
       } else if (connection.ready && (data.type === 'message.changed' || data.type === 'message.read') &&
         Number.isSafeInteger(data.messageId) && Number.isSafeInteger(data.senderId) && Number.isSafeInteger(data.recipientId)) {
-        if (Platform.OS !== 'web' && data.type === 'message.changed' && data.recipientId === connection.userId &&
-          data.senderId !== connection.userId && !connection.notifiedMessages.has(data.messageId)) {
-          connection.notifiedMessages.add(data.messageId);
-          if (connection.notifiedMessages.size > 200) connection.notifiedMessages.delete(connection.notifiedMessages.values().next().value!);
-          void notifyIncomingMessage(data.notificationKind === 'health' ? 'health' : data.notificationKind === 'billing' ? 'billing' : 'message').catch(() => {});
+        if (data.type === 'message.changed' && data.recipientId === Number(connection.userId) &&
+            data.senderId !== data.recipientId) {
+          alertUnreadMessage(token, data.messageId, data.notificationKind);
         }
         publish(connection, data);
+      } else if (connection.ready && data.type === 'parent.activity' && Number.isSafeInteger(data.eventId)) {
+        const resources: Record<string,string> = {
+          checkin:'attendance', pickup:'attendance', absent:'attendance', report:'reports',
+          announcement:'announcements', order:'store', pickup_request:'guardians',
+        };
+        if (!Object.prototype.hasOwnProperty.call(resources, data.kind)) return;
+        if (Platform.OS !== 'web') {
+          void notifyChildActivity(data.kind, data.childId, data.eventId, data.orderStatus, data.paymentStatus).catch(() => {});
+        }
+        publish(connection, { type:'resource.changed', resource:resources[data.kind] });
       } else if (connection.ready && data.type === 'pickup.recorded' &&
         Number.isSafeInteger(data.eventId) && Number.isSafeInteger(data.childId)) {
-        if (Platform.OS !== 'web') {
-          void notifyChildActivity('pickup', data.childId, data.eventId).catch(() => {});
-        }
         publish(connection, { type: 'pickup.recorded', eventId: data.eventId, childId: data.childId });
       } else if (connection.ready && data.type === 'resource.changed' && typeof data.resource === 'string') {
         if (Platform.OS !== 'web') {
-          if (data.resource === 'reports') void notifyChildActivity('report').catch(() => {});
-          else if (data.resource === 'health') void notifyChildActivity('health').catch(() => {});
+          if (data.resource === 'health') void notifyChildActivity('health').catch(() => {});
           else if (data.resource === 'alerts') void notifyChildActivity('alert').catch(() => {});
           else if (data.resource === 'events') void notifyChildActivity('event').catch(() => {});
-          else if (data.resource === 'store') void notifyChildActivity('order').catch(() => {});
         }
         publish(connection, { type: 'resource.changed', resource: data.resource });
       } else if (connection.ready && data.type === 'typing' && Number.isSafeInteger(data.userId) && typeof data.active === 'boolean') {

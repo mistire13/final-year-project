@@ -40,12 +40,12 @@ const MESSAGES = {
     },
     push: {
       healthUpdate: "Your daycare shared a health update.",
-      newMessage: "You have a new message.",
+      newMessage: "You have a new message in Ankelba. Tap to read it.",
       billing: "You have a daycare care-fee billing update.",
       announcement: "A new announcement is available.",
-      report: "A new daily report is available.",
-      checkin: "A check-in was recorded.",
-      pickup: "A pickup was recorded.",
+      report: "Your child’s daily report is ready to read.",
+      checkin: "Your child has arrived at daycare.",
+      pickup: "Your child has been picked up from daycare.",
       absent: "An absence was recorded for today.",
       health_record: "Your daycare recorded a health or incident update.",
       alert: "An urgent daycare alert was posted. Open Ankelba to review.",
@@ -85,7 +85,7 @@ const MESSAGES = {
         "Use this link to reset your password within 30 minutes: {{url}}\nIf you did not request this, ignore this message.",
       newMessageSubject: "New message in Ankelba",
       newMessageText:
-        "You have a new message. Open Messages in Ankelba to read and reply.",
+        "You have a new message in Ankelba. Tap to read it. Open Messages in Ankelba to read and reply.",
       announcementSubject: "New daycare announcement",
       announcementText:
         "Your daycare posted an announcement. Open Announcements in Ankelba to read it.",

@@ -37,7 +37,56 @@ export default function DaycarePaymentManagement({onSettled, initialStatus, shop
   useEffect(() => {
     if (selected) reviewRegion.current?.focus();
   }, [selected]);
-  const loadSettings=async()=>{setLoading(true);try{const config=await portalClient.get('/daycare-payments/settings');if(!live.current)return;setAccounts({...emptyBanks(),...config.data.accounts});setVersion(config.data.version);setReason('');setSettingsDirty(false);setSettingsLoaded(true);}finally{if(live.current)setLoading(false);}};
+  const [saving, setSaving] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const pendingSettings = useRef<AbortController | null>(null);
+  const changeSettings = () => {
+    setSettingsDirty(true);
+    setSaved(false);
+    setSettingsError('');
+  };
+  const syncSettings = async (write: boolean) => {
+    if (pendingSettings.current) return;
+    const controller = new AbortController();
+    pendingSettings.current = controller;
+    const timer = setTimeout(() => controller.abort(), 20000);
+    if (write) setSaving(true);
+    else setLoading(true);
+    setSettingsError('');
+    setSaved(false);
+    try {
+      const options = { signal: controller.signal, timeout: 20000 };
+      const { data } = write
+        ? await portalClient.put('/daycare-payments/settings', { version, accounts, reason: reason.trim() }, options)
+        : await portalClient.get('/daycare-payments/settings', options);
+      if (!live.current || pendingSettings.current !== controller) return;
+      if (!Number.isInteger(data?.version) || !data.accounts || (write && data.version <= version)) {
+        throw new Error('Invalid settings response');
+      }
+      setAccounts({ ...emptyBanks(), ...data.accounts });
+      setVersion(data.version);
+      setReason('');
+      setSettingsDirty(false);
+      setSettingsLoaded(true);
+      setSaved(write);
+    } catch (err: any) {
+      if (!live.current || pendingSettings.current !== controller) return;
+      if (err?.response?.status === 409) {
+        setSettingsError(isAm ? 'መረጃው ተቀይሯል። እባክዎ እንደገና ይጫኑ።' : 'These accounts changed elsewhere. Reload the latest details before editing again.');
+      } else if (write && (!err?.response || err.response.status >= 500)) {
+        setSettingsError(isAm ? 'ለውጡ መቀመጡን ማረጋገጥ አልተቻለም። እባክዎ የተቀመጠውን መረጃ እንደገና ይጫኑ።' : 'Save could not be confirmed. Your edits are still here. Reload the saved accounts to check before retrying.');
+      } else {
+        setSettingsError(apiError(err) || (isAm ? 'እንደገና ይሞክሩ።' : 'Unable to update receiving settings. Please try again.'));
+      }
+    } finally {
+      clearTimeout(timer);
+      if (pendingSettings.current === controller) {
+        pendingSettings.current = null;
+        if (live.current) { setSaving(false); setLoading(false); }
+      }
+    }
+  };
   const loadRequests = async (nextOffset = offset, nextStatus = status, nextPurpose = purpose) => {
     setRequestsLoading(true);
     try {
@@ -54,9 +103,18 @@ export default function DaycarePaymentManagement({onSettled, initialStatus, shop
       if (live.current) setRequestsLoading(false);
     }
   };
-  useEffect(()=>{live.current=true;void Promise.allSettled([loadSettings(),loadRequests()]).then(results=>{if(live.current){const rejected=results.find(result=>result.status==='rejected');if(rejected?.status==='rejected')setError(apiError(rejected.reason));}});return()=>{live.current=false;};},[]);
+  useEffect(() => {
+    live.current = true;
+    void syncSettings(false);
+    void loadRequests().catch(err => { if (live.current) setError(apiError(err)); });
+    return () => {
+      live.current = false;
+      pendingSettings.current?.abort();
+      pendingSettings.current = null;
+    };
+  }, []);
   const action=async(work:()=>Promise<void>)=>{if(working.current)return;working.current=true;setBusy(true);setError('');setNotice('');try{await work();}catch(value){if(live.current)setError(apiError(value));}finally{working.current=false;if(live.current)setBusy(false);}};
-  const update=(provider:ReceiptProvider,patch:Partial<BankConfig>)=>{setSettingsDirty(true);setAccounts(current=>({...current,[provider]:{...current[provider],...patch}}));};
+  const update=(provider:ReceiptProvider,patch:Partial<BankConfig>)=>{changeSettings();setAccounts(current=>({...current,[provider]:{...current[provider],...patch}}));};
   const select=(request:DaycareReceiptRequest)=>{setSelected(request);setReview({...emptyReview(),confirmed_amount:String(request.amount),confirmed_recipient_name:request.expected.account_holder,confirmed_recipient_account:request.expected.account_number,verified_reference:request.submitted_reference||request.payment_reference||request.reference||''});setResolution({outcome:'refund_recorded',reason:'',evidence_reference:'',amount_confirmed:false});setError('');};
   const decide=(decision:'approve'|'reject')=>action(async()=>{
     if(!selected)return;
@@ -116,11 +174,25 @@ export default function DaycarePaymentManagement({onSettled, initialStatus, shop
   </Card>}
   </section>}
   <Card title={isAm?"የዴይኬር ተቀባይ ሂሳቦች":"Daycare receiving accounts"}><p>{showShopCopy ? (isAm?"እነዚህ ሂሳቦች የወርሃዊ ክፍያ እና የሱቅ ክፍያዎችን ይቀበላሉ። በባንክ ደረሰኙ ላይ እንደሚታየው የሂሳቡን ባለቤት ስም ያስገቡ።":"These accounts receive tuition and shop payments. Enter the account holder’s name as it appears on the bank receipt.") : (isAm?"እነዚህ ሂሳቦች የወርሃዊ የእንክብካቤ ክፍያዎችን ይቀበላሉ። በባንክ ደረሰኙ ላይ እንደሚታየው የሂሳቡን ባለቤት ስም ያስገቡ።":"These accounts receive monthly care fee (tuition) payments. Enter the account holder’s name as it appears on the bank receipt.")}</p>
-    {loading?<p role="status">{isAm?"የመቀበያ ቅንብሮችን በመጫን ላይ…":"Loading receiving settings…"}</p>:!settingsLoaded?<p>{isAm?"የመቀበያ ቅንብሮች ሊጫኑ አልቻሉም። ከማስተካከልዎ በፊት እንደገና ይሞክሩ።":"Receiving settings could not be loaded. Retry before editing."}</p>:<form className="j-form" onSubmit={event=>{event.preventDefault();void action(async()=>{const result=await portalClient.put('/daycare-payments/settings',{version,accounts,reason});if(!live.current)return;setVersion(result.data.version);setAccounts({...emptyBanks(),...result.data.accounts});setReason('');setSettingsDirty(false);setNotice(isAm?'የመቀበያ ቅንብሮች ተቀምጠዋል። ነባር የክፍያ ጥያቄዎች የተቀበሉትን ሂሳብ ይይዛሉ።':'Receiving settings saved. Existing payment requests retain their accepted recipient.');});}}>
-      {(Object.entries(banks) as [ReceiptProvider,string][]).map(([provider,label])=><fieldset key={provider} disabled={busy}><legend>{label}</legend><label><input type="checkbox" checked={accounts[provider].enabled} onChange={event=>update(provider,{enabled:event.target.checked})}/> {isAm?"ይህን ተቀባይ ሂሳብ አንቃ":"Enable this receiving account"}</label><div className="j-summary"><label>{isAm?"የሂሳብ ባለቤት ስም":"Account-holder name"}<input required={accounts[provider].enabled} maxLength={150} value={accounts[provider].account_holder} onChange={event=>update(provider,{account_holder:event.target.value})}/></label><label>{provider==='telebirr'?(isAm?'ተቀባይ ስልክ ቁጥር':'Receiving phone number'):(isAm?'ተቀባይ የሂሳብ ቁጥር':'Receiving account number')}<input required={accounts[provider].enabled} inputMode="numeric" autoComplete="off" maxLength={30} value={accounts[provider].account_number} onChange={event=>update(provider,{account_number:event.target.value})}/></label></div></fieldset>)}
-      <label>{isAm?"የተቀባይ መረጃን የመቀየር ምክንያት":"Reason for changing receiving details"}<textarea required minLength={12} maxLength={1000} disabled={busy} value={reason} onChange={event=>{setSettingsDirty(true);setReason(event.target.value);}}/></label><Button type="submit" disabled={busy||reason.trim().length<12}>{isAm?"ተቀባይ ሂሳቦችን አስቀምጥ":"Save receiving accounts"}</Button>
+    {loading?<p role="status">{isAm?"የመቀበያ ቅንብሮችን በመጫን ላይ…":"Loading receiving settings…"}</p>:!settingsLoaded?<p>{isAm?"የመቀበያ ቅንብሮች ሊጫኑ አልቻሉም። ከማስተካከልዎ በፊት እንደገና ይሞክሩ።":"Receiving settings could not be loaded. Retry before editing."}</p>:<form className="j-form" aria-busy={saving} onSubmit={event => {
+      event.preventDefault();
+      if (!saving && reason.trim().length >= 12) void syncSettings(true);
+    }}>
+      {(Object.entries(banks) as [ReceiptProvider,string][]).map(([provider,label])=><fieldset key={provider} disabled={saving}><legend>{label}</legend><label><input type="checkbox" checked={accounts[provider].enabled} onChange={event=>update(provider,{enabled:event.target.checked})}/> {isAm?"ይህን ተቀባይ ሂሳብ አንቃ":"Enable this receiving account"}</label><div className="j-summary"><label>{isAm?"የሂሳብ ባለቤት ስም":"Account-holder name"}<input required={accounts[provider].enabled} maxLength={150} value={accounts[provider].account_holder} onChange={event=>update(provider,{account_holder:event.target.value})}/></label><label>{provider==='telebirr'?(isAm?'ተቀባይ ስልክ ቁጥር':'Receiving phone number'):(isAm?'ተቀባይ የሂሳብ ቁጥር':'Receiving account number')}<input required={accounts[provider].enabled} inputMode="numeric" autoComplete="off" maxLength={30} value={accounts[provider].account_number} onChange={event=>update(provider,{account_number:event.target.value})}/></label></div></fieldset>)}
+      <label>{isAm ? "የለውጡ ምክንያት (ቢያንስ 12 ፊደላት)" : "Reason for changing receiving details (at least 12 characters)"}
+        <textarea required minLength={12} maxLength={1000} disabled={saving} value={reason}
+          onChange={event => { changeSettings(); setReason(event.target.value); }} />
+      </label>
+      <Button type="submit" disabled={saving || reason.trim().length < 12}
+        style={{ cursor: saving ? 'wait' : reason.trim().length < 12 ? 'not-allowed' : 'pointer' }}>
+        {saving ? (isAm ? "በማስቀመጥ ላይ…" : "Saving…") : (isAm ? "የመቀበያ ሂሳቦችን አስቀምጥ" : "Save receiving accounts")}
+      </Button>
+      {saved && <p role="status" style={{ color: '#166534', fontWeight: 600 }}>
+        {isAm ? "የመቀበያ ሂሳቦች ተቀምጠዋል። ቀድሞ የተላኩ የክፍያ ጥያቄዎች አይቀየሩም።" : "Receiving accounts saved. Existing payment requests keep their original recipient."}
+      </p>}
     </form>}
-    {error&&<Button variant="secondary" disabled={busy||loading} onClick={()=>void action(loadSettings)}>{settingsDirty?(isAm?'ለውጦችን ትተህ የመቀበያ ቅንብሮችን እንደገና ጫን':'Discard edits and reload receiving settings'):(isAm?'የመቀበያ ቅንብሮችን እንደገና ጫን':'Reload receiving settings')}</Button>}
+    {settingsError && <p role="alert" className="j-error">{settingsError}</p>}
+    {settingsError&&<Button variant="secondary" disabled={saving||loading} onClick={()=>void syncSettings(false)}>{settingsDirty?(isAm?'ለውጦችን ትተህ የመቀበያ ቅንብሮችን እንደገና ጫን':'Discard edits and reload receiving settings'):(isAm?'የመቀበያ ቅንብሮችን እንደገና ጫን':'Reload receiving settings')}</Button>}
   </Card>
   </div>;
 }

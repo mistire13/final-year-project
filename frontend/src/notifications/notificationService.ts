@@ -19,9 +19,10 @@ export async function unregisterNotifications(): Promise<void> {}
 export function subscribeNotificationResponses(_onResponse:(data:Record<string,unknown>)=>void):()=>void { return ()=>{}; }
 export async function notifyIncomingMessage(_kind:'message'|'health'|'billing'='message'): Promise<void> {}
 export async function notifyChildActivity(
-  _kind:'checkin'|'pickup'|'absent'|'report'|'health'|'alert'|'event'|'order'|'care_receipt'='pickup',
+  _kind:'checkin'|'pickup'|'absent'|'report'|'health'|'alert'|'event'|'order'|'care_receipt'|'announcement'|'pickup_request'='pickup',
   _childId?:number,
   _eventId?:number,
+  _orderStatus?:string, _paymentStatus?:string,
 ): Promise<void> {}
 export async function notifyBillingEvent(_kind:'invoice_generated'|'payment_due'|'payment_requested', _key:string, _invoiceId?:number, _childId?:number): Promise<void> {}
 export async function syncBillingNotifications(_userId:number, _daycareId:number): Promise<void> {}

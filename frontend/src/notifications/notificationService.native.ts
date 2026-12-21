@@ -1,3 +1,4 @@
+import { orderNotice } from './orderNotice';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
@@ -53,14 +54,12 @@ async function ensureChannels(): Promise<void> {
 async function permission(ask: boolean): Promise<boolean> {
   if (ask && permissionPrompt) return permissionPrompt;
   const run = async () => {
+    await ensureChannels();
     let result = await Notifications.getPermissionsAsync();
     if (!result.granted && ask && result.canAskAgain) {
       result = await Notifications.requestPermissionsAsync({
         ios: { allowAlert: true, allowBadge: true, allowSound: true },
       });
-    }
-    if (result.granted) {
-      await ensureChannels().catch(() => {});
     }
     return result.granted;
   };
@@ -126,6 +125,8 @@ async function register(generation:number,askPermission:boolean): Promise<void> 
       return;
     }
     const projectId = resolvedProjectId();
+    // Local notifications remain available on builds without an Expo project.
+    if (!projectId) return;
     if (generation!==registrationGeneration) return;
     let tokenResult: Notifications.ExpoPushToken;
     try {
@@ -205,11 +206,11 @@ export async function notifyIncomingMessage(kind:'message'|'health'|'billing'='m
           ? (am ? 'ዴይኬሩ ስለ ልጅዎ የጤና መረጃ ልኳል።' : 'Your daycare shared a health update.')
           : kind === 'billing'
           ? (am ? 'የዴይኬር ክፍያ ማሳወቂያ ደርሶዎታል።' : 'You have a daycare care-fee billing update.')
-          : (am ? 'አዲስ መልዕክት ደርሶዎታል።' : 'You have a new message.'),
+          : (am ? 'አዲስ መልዕክት ደርሶዎታል።' : 'You have a new message in Ankelba. Tap to read it.'),
         data:{type:kind==='billing'?'billing':kind==='health'?'health':'message'},
         sound:'default',
       },
-      trigger: Platform.OS==='android' ? {channelId:category,type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:1} : null,
+      trigger: Platform.OS==='android' ? {channelId:category} : null,
     });
   } catch { /* Live in-app messaging remains available if alerts are disabled. */ }
 }
@@ -293,15 +294,16 @@ export async function syncBillingNotifications(userId: number, daycareId: number
 }
 
 export async function notifyChildActivity(
-  kind:'checkin'|'pickup'|'absent'|'report'|'health'|'alert'|'event'|'order'|'care_receipt'='pickup',
+  kind:'checkin'|'pickup'|'absent'|'report'|'health'|'alert'|'event'|'order'|'care_receipt'|'announcement'|'pickup_request'='pickup',
   childId?:number,
   eventId?:number,
+  orderStatus?:string, paymentStatus?:string,
 ): Promise<void> {
   if (remoteRegistered || AppState.currentState !== 'active') return;
   try {
     const {data}=await apiClient.get('/notifications/preferences');
-    const channel = ['alert','event'].includes(kind) ? 'activity' : ['order','care_receipt'].includes(kind) ? 'billing' : 'activity';
-    const prefAllowed = ['alert','event'].includes(kind)
+    const channel = ['alert','event','announcement'].includes(kind) ? 'activity' : ['order','care_receipt'].includes(kind) ? 'billing' : 'activity';
+    const prefAllowed = ['alert','event','announcement'].includes(kind)
       ? data?.notifications?.announcements !== false
       : ['order','care_receipt'].includes(kind)
       ? (data?.notifications?.billing ?? data?.notifications?.messages) !== false
@@ -309,14 +311,16 @@ export async function notifyChildActivity(
     if (!prefAllowed || !await permission(false)) return;
     const am = getActiveLocale() === 'am';
     const bodies: Record<string, string> = {
-      pickup: am ? 'ልጅዎ ከዴይኬር በሰላም ተወስዷል።' : 'Your child was safely checked out at pickup.',
-      checkin: am ? 'ልጅዎ በዴይኬር ተቀብሏል።' : 'Your child has checked in at daycare.',
+      pickup: am ? 'ልጅዎ ከዴይኬር በሰላም ተወስዷል።' : 'Your child has been picked up from daycare.',
+      checkin: am ? 'ልጅዎ በዴይኬር ተቀብሏል።' : 'Your child has arrived at daycare.',
       absent: am ? 'ልጅዎ ዛሬ አለመገኘቱ ተመዝግቧል።' : 'An absence was recorded for today.',
-      report: am ? 'የዛሬ የልጅዎ ሪፖርት ደርሷል።' : 'A new daily report is ready.',
+      report: am ? 'የዛሬ የልጅዎ ሪፖርት ደርሷል።' : 'Your child’s daily report is ready to read.',
       health: am ? 'ዴይኬሩ ስለ ልጅዎ የጤና ወይም የሁኔታ መረጃ መዝግቧል።' : 'Your daycare recorded a health or incident update.',
       alert: am ? 'ከዴይኬሩ አስቸኳይ ማሳሰቢያ ደርሷል።' : 'An urgent daycare alert was posted.',
       event: am ? 'አዲስ የዴይኬር ዝግጅት ተጨምሯል።' : 'A new daycare event was added to the calendar.',
-      order: am ? 'የሱቅ ትዕዛዝዎ ሁኔታ ተዘምኗል።' : 'Your daycare shop order status was updated.',
+      order: orderNotice(orderStatus, paymentStatus, am),
+      announcement: am ? 'ዴይኬሩ አዲስ ማስታወቂያ ለጥፏል።' : 'Your daycare posted a new announcement. Tap to read it.',
+      pickup_request: am ? 'ልጅዎን ለመውሰድ የቀረበ ጥያቄ ፈቃድዎን ይጠብቃል።' : 'A new pickup contact needs your approval. Review the request in Ankelba.',
       care_receipt: am ? 'የወርሃዊ ክፍያዎ ተረጋግጧል።' : 'Your care fee payment was confirmed.',
     };
     await Notifications.scheduleNotificationAsync({
@@ -326,7 +330,7 @@ export async function notifyChildActivity(
         data:{type:kind, ...(childId ? {childId} : {}), ...(eventId ? {eventId} : {})},
         sound:'default',
       },
-      trigger: Platform.OS==='android' ? {channelId:channel,type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:1} : null,
+      trigger: Platform.OS==='android' ? {channelId:channel} : null,
     });
   } catch { /* In-app notifications remain available if alerts are disabled. */ }
 }

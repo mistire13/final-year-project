@@ -1,3 +1,4 @@
+import { NotificationCounts } from "../context/NotificationCounts";
 import { useAuth } from "../context/AuthContext";
 import { AnnouncementDetailScreen } from "../screens/messages/AnnouncementDetailScreen";
 import { StaffComposeScreen } from "../screens/profile/StaffScreens";
@@ -97,6 +98,7 @@ export function RootNavigator() {
     const id=Number(data.eventId);const childId=Number(data.childId);
     const validChild=Number.isSafeInteger(childId)&&childId>0?childId:undefined;
     if(data.type==='announcement' && Number.isSafeInteger(id) && id>0) navigationRef.navigate('AnnouncementDetail',{announcementId:id});
+    else if(data.type==='pickup_request' && user?.role==='parent') navigationRef.navigate('Notifications');
     else if(data.type==='alert') navigationRef.navigate('Notifications');
     else if(data.type==='event' && Number.isSafeInteger(id) && id>0) navigationRef.navigate('EventDetail',{eventId:id});
     else if(data.type==='event') navigationRef.navigate('CalendarPage');
@@ -106,7 +108,7 @@ export function RootNavigator() {
     else if((data.type==='checkin'||data.type==='pickup'||data.type==='absent') && user?.role==='parent') navigationRef.navigate('AttendanceHistory',{childId:validChild});
     else if((data.type==='billing'||data.type==='invoice'||data.type==='payment_due'||data.type==='payment_requested'||data.type==='care_receipt') && user?.role==='parent') navigationRef.navigate('ChildCareFees');
     else if(data.type==='order' && user?.role==='parent') navigationRef.navigate('Orders');
-    else if(data.type==='message') navigationRef.navigate('MainTabs',{screen:'Messages'});
+    else if(data.type==='message') navigationRef.navigate('MainTabs',{screen:'Messages',params:{tab:'Messages'}});
   };
   const notificationHandler=useRef(routeNotification);notificationHandler.current=routeNotification;
   useEffect(()=>{
@@ -127,6 +129,7 @@ export function RootNavigator() {
   const parent=user?.role === "parent";
   const staff=user?.role === "admin" || user?.role === "caregiver";
   return (
+    <NotificationCounts>
     <NavigationContainer
       ref={navigationRef}
       onReady={()=>{if(pendingNotification.current){const data=pendingNotification.current;pendingNotification.current=null;notificationHandler.current(data);}}}
@@ -195,5 +198,6 @@ export function RootNavigator() {
 
       </Stack.Navigator>
     </NavigationContainer>
+    </NotificationCounts>
   );
 }

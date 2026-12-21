@@ -167,6 +167,8 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
       const trx = await db.transaction();
       try {
         // Simulate the pre-081 schema inside this isolated, rolled-back fixture.
+        // Migration 082 depends on the column being introduced by 081.
+        await trx.raw('ALTER TABLE pickup_guardians DISABLE TRIGGER parent_activity_notice');
         await trx.raw('ALTER TABLE guardian_links DROP COLUMN can_review_pickups, DROP COLUMN prior_pickup_authorized');
         const legacy = { daycare_id: f.adminA.daycare_id, child_id: f.childA.id,
           requested_by: f.parentA.id, name: 'Legacy Contact', relationship: 'Aunt',

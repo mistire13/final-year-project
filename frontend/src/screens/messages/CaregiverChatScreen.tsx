@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { View, TextInput, Pressable, Image, ActivityIndicator } from "react-native";
+import { useNotificationCounts } from "../../context/NotificationCounts";
+import { AppState, View, TextInput, Pressable, Image, ActivityIndicator } from "react-native";
 import { ArrowLeft } from "phosphor-react-native/src/icons/ArrowLeft";
 import { ArrowsClockwise } from "phosphor-react-native/src/icons/ArrowsClockwise";
 import { PaperPlaneRight } from "phosphor-react-native/src/icons/PaperPlaneRight";
@@ -30,6 +31,7 @@ import { formatLocalizedTime } from "../../i18n";
 export function CaregiverChatScreen({ navigation, route }: any) {
   const { dict, locale } = useLanguage();
   const { user, token } = useAuth();
+  const { refresh: refreshCounts } = useNotificationCounts();
   const recipientId = Number(route.params?.recipientId);
   const validRecipient = Number.isSafeInteger(recipientId) && recipientId > 0;
   const [recipientRole,setRecipientRole]=useState<string | undefined>(route.params?.recipientRole);
@@ -78,15 +80,24 @@ export function CaregiverChatScreen({ navigation, route }: any) {
 
       // F13 fix: Mark unread incoming messages as read so badges clear immediately
       const unreadIncoming = list.filter((m) => m.recipient_id === user?.id && !m.read_at);
-      if (unreadIncoming.length > 0) {
+      if (unreadIncoming.length > 0 && navigation.isFocused() && AppState.currentState === "active") {
         await Promise.all(unreadIncoming.map((m) => markMessageAsRead(m.id)));
+        refreshCounts();
       }
     } catch (err: any) {
       if(revision===requestRevision.current)setErrorMessage("Could not load messages. Please check your connection.");
     } finally {
       if(revision===requestRevision.current)setLoading(false);
     }
-  }, [recipientId, validRecipient, user?.id]);
+  }, [recipientId, validRecipient, user?.id, navigation, refreshCounts]);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("focus", loadMessages);
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active" && navigation.isFocused()) void loadMessages();
+    });
+    return () => { unsubscribe(); subscription.remove(); };
+  }, [navigation, loadMessages]);
 
 
   useEffect(() => {

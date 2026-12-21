@@ -26,7 +26,7 @@ const getNotifications = async (user) => {
 
   // Recent unread messages (up to 5)
   const { rows: recentMessages } = await db.query(
-    `SELECT m.id, m.sender_id, u.name AS sender_name, m.subject, m.body, m.created_at
+    `SELECT m.id, m.sender_id, m.push_event_type, u.name AS sender_name, m.subject, m.body, m.created_at
      FROM messages m
      JOIN users u ON u.id = m.sender_id
      WHERE m.recipient_id = $1 AND m.daycare_id = $2 AND m.read_at IS NULL

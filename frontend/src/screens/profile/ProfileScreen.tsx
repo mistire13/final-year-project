@@ -322,23 +322,14 @@ export function ProfileScreen({ navigation }: any) {
           </MenuRow>
         ))}
       </Card>
-      {Platform.OS !== "web" && pushStatus && (!pushStatus.granted || !pushStatus.remoteRegistered) && (
+      {Platform.OS !== "web" && pushStatus && !pushStatus.granted && (
         <Card style={{ marginTop: 10 }}>
           <Text size={14} weight="semibold">
-            {!pushStatus.granted
-              ? (isAm ? "የስልክ ማሳወቂያዎች ታግደዋል" : "Device notifications are disabled")
-              : (isAm ? "የጀርባ የግፊት ማሳወቂያ መመዝገብ አልተቻለም" : "Background push registration incomplete")}
+            {isAm ? "የስልክ ማሳወቂያዎች ጠፍተዋል" : "Device notifications are disabled"}
           </Text>
           <Text size={12} color="#5A6679" style={{ marginTop: 4, lineHeight: 18 }}>
-            {!pushStatus.granted
-              ? (isAm
-                  ? "ሪፖርቶች፣ መልዕክቶች እና የክፍያ ማሳሰቢያዎች በስልክዎ ላይ እንዲደርሱ የማሳወቂያ ፍቃድ ይስጡ።"
-                  : "Allow notifications so reports, chat messages, and payment alerts reach your phone.")
-              : (pushStatus.lastError || (isAm
-                  ? "የFirebase ወይም የEAS ውቅር በዚህ መተግበሪያ ውስጥ ገና አልተጠናቀቀም።"
-                  : "Push token could not register with Expo/FCM in this build."))}
+            {isAm ? "ሪፖርቶችንና መልዕክቶችን ለማግኘት ማሳወቂያዎችን ይፍቀዱ።" : "Allow notifications for messages and daycare updates."}
           </Text>
-          {!pushStatus.granted ? (
             <Button
               title={
                 enablingPush
@@ -352,7 +343,7 @@ export function ProfileScreen({ navigation }: any) {
               onPress={() => void handleEnablePush()}
               style={{ marginTop: 12, minHeight: 42, paddingVertical: 8 }}
             />
-          ) : null}
+
         </Card>
       )}
       <Text
