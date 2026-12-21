@@ -27,7 +27,7 @@ export default function ReceiptPaymentCard({purpose,targetId,initialProvider,onA
   const [request,setRequest]=useState<DaycareReceiptRequest|null>(null),[reference,setReference]=useState(''),[suffix,setSuffix]=useState('');
   const [image,setImage]=useState<string|null>(null),[picking,setPicking]=useState(false);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  const [cancelOpen,setCancelOpen]=useState(false),[timeLeft,setTimeLeft]=useState<number|null>(null);
+  const [cancelOpen,setCancelOpen]=useState(false),[timeLeft,setTimeLeft]=useState<number|null>(null),[lastRejectedReason,setLastRejectedReason]=useState('');
   const active=useRef(true),generation=useRef(0),working=useRef(false),key=useRef(requestKey()),applied=useRef<string|null>(null),onAppliedRef=useRef(onApplied);
   onAppliedRef.current=onApplied;
   const accept=useCallback((value:DaycareReceiptRequest)=>{
@@ -42,6 +42,8 @@ export default function ReceiptPaymentCard({purpose,targetId,initialProvider,onA
       const saved=await receiptRequests(purpose,targetId);if(!active.current||generation.current!==current)return;
       const existing=saved.find(value=>!['rejected','expired','resolved','cancelled'].includes(value.status))
         || saved.find(value=>value.status==='expired'&&!!(value.submitted_reference||value.payment_reference||value.reference));
+      const latestRejected = saved.find(value => value.status === 'rejected');
+      setLastRejectedReason(latestRejected ? (latestRejected.review_reason || latestRejected.message || (isAm ? 'የቀረበው ደረሰኝ ውድቅ ተደርጓል።' : 'Your previous receipt proof was rejected by the daycare.')) : '');
       if(existing){accept(existing);setReference(existing.submitted_reference||existing.payment_reference||existing.reference||'');}
       else{
         setRequest(null);
@@ -52,7 +54,7 @@ export default function ReceiptPaymentCard({purpose,targetId,initialProvider,onA
       }
     }
     catch(value){if(active.current&&generation.current===current)setError(failure(value));}finally{if(active.current&&generation.current===current)setLoading(false);}
-  },[purpose,targetId,initialProvider,accept]);
+  },[purpose,targetId,initialProvider,accept,isAm]);
   useEffect(()=>{active.current=true;generation.current++;working.current=false;key.current=requestKey();applied.current=null;setRequest(null);setReference('');setSuffix('');setImage(null);setPicking(false);setCancelOpen(false);setProvider(null);setAccounts([]);setBusy(false);setNotice('');void load();return()=>{active.current=false;generation.current++;};},[load]);
   useEffect(()=>{
     if(!request||request.status!=='awaiting_proof'||!request.expires_at){setTimeLeft(null);return;}
@@ -142,6 +144,7 @@ export default function ReceiptPaymentCard({purpose,targetId,initialProvider,onA
     {!request&&<Text>{isAm ? 'ለዴይኬሩ ክፍያ ከፈጸሙ በኋላ ደረሰኝዎን እዚህ ያስገቡ።' : 'Transfer to your daycare, then submit your receipt.'}</Text>}
     {!!error&&<Notice tone="error">{error}</Notice>}{!!notice&&request?.status!=='applied'&&<Notice>{notice}</Notice>}
     {!request?<>
+      {!!lastRejectedReason&&<Notice tone="error">{isAm?`የቀድሞ ደረሰኝ ውድቅ ተደርጓል፦ ${lastRejectedReason}`:`Previous receipt rejected: ${lastRejectedReason}`}</Notice>}
       {!accounts.length?<Notice>{isAm ? 'ዴይኬርዎ የባንክ ሂሳብ ገና አላስገባም። ለክፍያ መመሪያ ቢሮውን ይጠይቁ።' : 'Your daycare has not enabled receiving accounts. Contact its office for payment instructions.'}</Notice>:<>
         <Text weight="semibold">{dict.checkout.paymentMethodLabel}</Text>
         {accounts.map(account=><Button key={account.provider} title={`${provider===account.provider?'✓ ':''}${account.institution}`} variant={provider===account.provider?'primary':'outline'} disabled={busy} onPress={()=>setProvider(account.provider)}/>)}

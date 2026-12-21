@@ -76,7 +76,7 @@ export function Summary({ value, showPlanBreakdown = false }: { value: any; show
           return <li key={key} className="j-cap-row"><span>{labelText}</span><span className={cls}>{stateText}</span></li>;
         })}
       </ul>
-      {code !== 'premium' && <p className="j-muted" style={{ marginTop: 12, marginBottom: 0 }}>{isAm ? `ዴይኬርዎ በStandard እቅድ (እስከ ${maxChildren} ንቁ ልጆች) ላይ ነው። ወደ Plus (እስከ 150 ልጆች፣ ሱቅ፣ የስራ ሪፖርቶች፣ ራስ-ሰር ክፍያ እና የፈረቃ መርሐግብር) ለማሳደግ የድጋፍ ቡድኑን ያነጋግሩ።` : `Your center is on Standard (up to ${maxChildren} active children). To upgrade to Plus (up to 150 children plus Shop, Business Reports, Billing Automation and Shift Scheduling), contact platform support to schedule next-period terms.`}</p>}
+      {code !== 'premium' && <p className="j-muted" style={{ marginTop: 12, marginBottom: 0 }}>{isAm ? `ዴይኬርዎ በStandard እቅድ (እስከ ${maxChildren} ንቁ ልጆች) ላይ ነው። ወደ Plus (እስከ 150 ልጆች፣ ሱቅ፣ የስራ ሪፖርቶች፣ ራስ-ሰር ክፍያ እና የፈረቃ መርሐግብር) ከታች ባለው የማሻሻያ ካርድ አሁኑኑ ማሳደግ ይችላሉ።` : `Your center is on Standard (up to ${maxChildren} active children). Use the Upgrade to Plus card below to unlock up to 150 children plus Shop, Business Reports, Billing Automation and Shift Scheduling.`}</p>}
     </div>
   </div>}
   {value.expiry_policy && <p>{value.expiry_policy}</p>}<ScheduledPackageSummary change={value.scheduled_change}/></>;
@@ -314,13 +314,31 @@ export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<v
   const [cancelIntentOpen, setCancelIntentOpen] = useState(false);
   const [cancelIntentAck, setCancelIntentAck] = useState(false);
   const [bankAccounts, setBankAccounts] = useState<{ provider: 'telebirr' | 'cbe' | 'abyssinia'; institution: string }[]>([]);
+  const [packages, setPackages] = useState<PackageOffer[]>([]);
+  const [upgradeCycle, setUpgradeCycle] = useState<Cycle>('monthly');
+  const [upgradeProvider, setUpgradeProvider] = useState('cbe');
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const [exportNotice, setExportNotice] = useState('');
   const [contactContext, setContactContext] = useState<ContactAdminContext | null>(null);
-  useEffect(() => { let active = true; portalApi.publicPaymentSettings().then(result => { if (active) { const accounts = result.accounts.filter((account: any) => ['telebirr', 'cbe', 'abyssinia'].includes(account.provider)); setBankAccounts(accounts); setProvider(accounts[0]?.provider || ''); } }).catch(reason => { if (active) setError(apiError(reason)); }); return () => { active = false; }; }, []);
+  useEffect(() => {
+    let active = true;
+    portalApi.publicPaymentSettings().then(result => {
+      if (active) {
+        const accounts = result.accounts.filter((account: any) => ['telebirr', 'cbe', 'abyssinia'].includes(account.provider));
+        setBankAccounts(accounts);
+        const first = accounts[0]?.provider || '';
+        setProvider(first);
+        setUpgradeProvider(first);
+      }
+    }).catch(reason => { if (active) setError(apiError(reason)); });
+    portalApi.packages().then(result => {
+      if (active) setPackages(Array.isArray(result) ? result : (result?.packages || []));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const load = async () => {
     try {
       const summary = await portalApi.subscription(); setValue(summary);
@@ -348,6 +366,18 @@ export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<v
   useEffect(() => { void load(); }, []);
   const saveIntent = (next: any) => { setIntent(next); try { if (value?.id) window.sessionStorage.setItem(`ankelba_renewal_${value.id}`, JSON.stringify(next)); } catch {} };
   const create = async () => { setBusy(true); setError(''); try { saveIntent(await portalApi.createRenewalIntent(provider as 'telebirr'|'cbe'|'abyssinia')); } catch (e) { setError(apiError(e)); } finally { setBusy(false); } };
+  const startUpgrade = async () => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const created = await portalApi.createUpgradeIntent({
+        provider: upgradeProvider as 'telebirr' | 'cbe' | 'abyssinia',
+        billing_cycle: upgradeCycle,
+        package_code: 'premium',
+      });
+      saveIntent(created);
+      await load();
+    } catch (e) { setError(apiError(e)); } finally { setBusy(false); }
+  };
   const check = async (verify: boolean) => {
     setBusy(true); setError('');
     try {
@@ -471,17 +501,22 @@ export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<v
   };
 
   const isCancelled = value?.subscription_status === 'cancelled' || value?.effective_status === 'cancelled';
+  const isStandard = value && (value.package_code || value.subscription_terms?.code || value.subscription_plan || 'standard') !== 'premium';
+  const plusOffer = packages.find(p => p.code === 'premium');
+  const plusPrice = plusOffer ? offerPrice(plusOffer, upgradeCycle) : null;
   const endMs = value?.subscription_ends_at ? Date.parse(value.subscription_ends_at) : NaN;
   const canSelfResume = isCancelled && Number.isFinite(endMs) && endMs > Date.now();
   const daysLeft = Number.isFinite(endMs) ? Math.max(0, Math.ceil((endMs - Date.now()) / 86400000)) : null;
   const expiredIntent = !!intent?.expires_at && new Date(intent.expires_at).getTime() <= Date.now();
   const mayRestart = !!intent && !['verified','consumed'].includes(intent.status) && (expiredIntent || ['rejected','resolved','cancelled'].includes(intent.status));
-  const mayCancelIntent = canCancelPaymentSession(intent) && !expiredIntent && !mayRestart;
+  const isUpgradeIntent = intent?.terms?.upgrade_mode === 'immediate';
+  const mayCancelIntent = (canCancelPaymentSession(intent) || (isUpgradeIntent && intent?.status === 'pending' && !intent?.payment_reference)) && !expiredIntent && !mayRestart;
   const cancelIntent = async () => {
     if (!intent || !cancelIntentAck || busy) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      await portalApi.cancelPaymentIntent(intent.id, intent.token);
+      if (isUpgradeIntent) await portalApi.cancelUpgradeIntent();
+      else await portalApi.cancelPaymentIntent(intent.id, intent.token);
       try { if (value?.id) window.sessionStorage.removeItem(`ankelba_renewal_${value.id}`); } catch {}
       setIntent(null);
       setReference('');
@@ -494,7 +529,39 @@ export function DaycareSubscription({ onUpdated }: { onUpdated?: () => Promise<v
     finally { setBusy(false); }
   };
   return <div className="journey">{value && <SubscriptionNotice value={value} onOpen={() => {}} hideAction />}<Card title={dict.portal.subCard.title}><p>{dict.portal.subCard.subtitle}</p>{error && <p role="alert" className="j-error">{error}</p>}{notice && <p role="status">{notice}</p>}{value && <><Summary value={value} showPlanBreakdown/><label>{dict.portal.subCard.paymentMethod}<select value={provider} disabled={busy || !!intent || isCancelled} onChange={event=>setProvider(event.target.value)}><option value="">{dict.portal.subCard.chooseMethod}</option>{bankAccounts.map(bank=><option key={bank.provider} value={bank.provider}>{bank.institution}</option>)}</select></label>{!bankAccounts.length&&<p>{isAm ? 'እድሳት ከመጀመርዎ በፊት የመቀበያ ሂሳብ ያዘጋጁ።' : 'Configure a receiving account before starting a renewal.'}</p>}{isCancelled && <p className="j-muted" style={{ marginTop: 4 }}>{isAm ? 'የእድሳት ክፍያ ለመጀመር መጀመሪያ ከታች አባልነትዎን መልሰው ያንቁ።' : 'Resume your subscription below before starting a renewal payment.'}</p>}<Button onClick={create} disabled={busy || !!intent || isCancelled || ['paid','blocked'].includes(value.scheduled_change?.status) || !bankAccounts.some(bank=>bank.provider===provider)}>{value.scheduled_change ? dict.portal.subCard.payScheduled : dict.portal.subCard.startRenewal}</Button></>}</Card>
-    {intent && <Card title={dict.portal.subCard.renewalTitle}><p>{isAm ? `${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} ወደ ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'የተዘጋጀው ሂሳብ'} ይክፈሉ። ${intent.terms?.recipient_provider==='cbe'?'ከዚያ የCBE ደረሰኝ ሊንክ ወይም FT ቁጥር ያስገቡ።':'ከዚያ የግብይት መለያ ቁጥርዎን ያስገቡ።'}` : `Pay ${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} to ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'the configured receiving account'}. ${intent.terms?.recipient_provider==='cbe'?'Then paste your CBE receipt link or enter your FT transaction reference.':'Then enter your transaction reference.'}`}</p><p role="status">{dict.portal.subCard.statusLabel}: {translateStatus(String(intent.status), dict)}</p>
+    {value && isStandard && !intent && !value.scheduled_change && !isCancelled && plusOffer && (
+      <Card title={isAm ? 'ወደ Plus እቅድ ያሳድጉ' : 'Upgrade to Plus'}>
+        <p className="j-muted" style={{ marginTop: 0 }}>
+          {isAm
+            ? `አሁኑኑ ከStandard ወደ Plus (${plusOffer.max_children} ልጆች፣ የዴይኬር ሱቅ፣ የስራ ሪፖርቶች፣ ራስ-ሰር ክፍያ እና የፈረቃ መርሐግብር) ያሳድጉ። ክፍያው እንደተረጋገጠ Plus ወዲያውኑ ይከፈታል።`
+            : `Switch immediately from Standard to Plus (up to ${plusOffer.max_children} active children plus Shop, Business Reports, Billing Automation, and Shift Scheduling). Your new Plus billing cycle starts as soon as payment is verified.`}
+        </p>
+        <div className="j-form">
+          <div className="j-summary">
+            <label>{isAm ? 'የክፍያ ጊዜ' : 'Billing cycle'}
+              <select value={upgradeCycle} disabled={busy} onChange={e => setUpgradeCycle(e.target.value as Cycle)}>
+                <option value="monthly">{isAm ? 'ወርሃዊ' : 'Monthly'} · {priceLabel(offerPrice(plusOffer, 'monthly'), 'monthly', locale)}</option>
+                <option value="six_month">{isAm ? 'የ6 ወር' : 'Six months'} · {priceLabel(offerPrice(plusOffer, 'six_month'), 'six_month', locale)}</option>
+                <option value="annual">{isAm ? 'ዓመታዊ' : 'Annual'} · {priceLabel(offerPrice(plusOffer, 'annual'), 'annual', locale)}</option>
+              </select>
+            </label>
+            <label>{dict.portal.subCard.paymentMethod}
+              <select value={upgradeProvider} disabled={busy} onChange={e => setUpgradeProvider(e.target.value)}>
+                <option value="">{dict.portal.subCard.chooseMethod}</option>
+                {bankAccounts.map(bank => <option key={bank.provider} value={bank.provider}>{bank.institution}</option>)}
+              </select>
+            </label>
+          </div>
+          {plusPrice != null && <p style={{ margin: 0 }}><strong>{isAm ? 'የሚከፈለው መጠን፦ ' : 'Upgrade total: '}{priceLabel(plusPrice, upgradeCycle, locale)}</strong></p>}
+          <div className="j-actions">
+            <Button onClick={() => void startUpgrade()} disabled={busy || !bankAccounts.some(b => b.provider === upgradeProvider) || plusPrice == null}>
+              {isAm ? 'ወደ Plus ማሻሻያ ክፍያ ጀምር' : 'Start Upgrade to Plus'}
+            </Button>
+          </div>
+        </div>
+      </Card>
+    )}
+    {intent && <Card title={isUpgradeIntent ? (isAm ? 'ወደ Plus የማሻሻያ ክፍያ' : 'Plus upgrade payment') : dict.portal.subCard.renewalTitle}><p>{isAm ? `${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} ወደ ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'የተዘጋጀው ሂሳብ'} ይክፈሉ። ${intent.terms?.recipient_provider==='cbe'?'ከዚያ የCBE ደረሰኝ ሊንክ ወይም FT ቁጥር ያስገቡ።':'ከዚያ የግብይት መለያ ቁጥርዎን ያስገቡ።'}` : `Pay ${priceLabel(intent.terms?.price, intent.terms?.billing_cycle, locale)} to ${[intent.recipient_institution,intent.recipient_name,intent.recipient].filter(Boolean).join(' · ') || 'the configured receiving account'}. ${intent.terms?.recipient_provider==='cbe'?'Then paste your CBE receipt link or enter your FT transaction reference.':'Then enter your transaction reference.'}`}</p><p role="status">{dict.portal.subCard.statusLabel}: {translateStatus(String(intent.status), dict)}</p>
       <VeritasReceiptDetails verification={intent.verification} status={intent.status} />
       {['verified','consumed'].includes(intent.status) ? <Button disabled={busy} onClick={apply}>{intent.status === 'consumed' ? (isAm ? 'የተመዘገበውን እድሳት አድስ' : 'Refresh recorded renewal') : (isAm ? 'የተረጋገጠውን እድሳት ተግብር' : 'Apply verified renewal')}</Button> : mayRestart ? <div className="j-panel">
         <p>{isAm ? 'ይህ የክፍያ ሂደት ከአሁን በኋላ ለማረጋገጫ ክፍት አይደለም። ቀድመው ከከፈሉ በድጋሚ አይክፈሉ፤ ደረሰኝዎን ይዘው የድጋፍ ቡድኑን ያነጋግሩ።' : 'This payment session is no longer available for verification. If you already paid, do not pay again; contact the platform team with your reference.'}</p>

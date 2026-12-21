@@ -68,6 +68,15 @@ export function OrdersScreen({ navigation }: any) {
     if (order.receipt_request_status === "verified_unapplied") {
       return locale === "am" ? "ክፍያ ተረጋግጧል · ማስታረቅ" : "Transfer confirmed · reconciling";
     }
+    if (order.receipt_request_status === "rejected") {
+      return locale === "am" ? "ደረሰኝ ውድቅ ተደርጓል" : "Receipt rejected";
+    }
+    if (order.receipt_request_status === "expired") {
+      return locale === "am" ? "የክፍያ ጊዜው አብቅቷል" : "Payment session expired";
+    }
+    if (order.receipt_request_status === "awaiting_proof") {
+      return locale === "am" ? "ደረሰኝ በመጠባበቅ ላይ" : "Awaiting receipt";
+    }
     return translateStatus(order.payment_status, dict);
   };
 

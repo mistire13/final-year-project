@@ -816,6 +816,104 @@ function createPaymentService(pool, options = {}) {
       return { message:'Recovery link sent to the payment session email address.' };
     });
   }
-  return { create, createRenewal, cancel, status, resumeRenewal, verify, list, review, recover, resolve, getSettings, updateSettings, publicSettings };
+  async function createUpgrade(daycareId, actorId = null, body = {}) {
+    const input = validate(Joi.object({
+      provider: Joi.string().valid(...providers).required(),
+      package_code: Joi.string().valid('premium').default('premium'),
+      billing_cycle: Joi.string().valid('monthly', 'six_month', 'annual').required(),
+    }), body);
+    const destination = await receivingAccount(input.provider);
+    return transaction(pool, async c => {
+      const daycare = (await c.query('SELECT * FROM daycares WHERE id=$1 FOR UPDATE', [daycareId])).rows[0];
+      if (!daycare || daycare.deleted_at) throw fail('Daycare not found.', 404);
+      if (daycare.status !== 'active' || daycare.subscription_status === 'cancelled') {
+        throw fail('Resume your subscription before upgrading to Plus.', 409);
+      }
+      if (daycare.subscription_plan === 'premium') {
+        throw fail('Your daycare is already on the Plus package.', 409);
+      }
+      if (await changes.openChange(c, daycareId, true)) {
+        throw fail('A package change is already open. Complete or cancel it before starting another upgrade.', 409);
+      }
+      if (await changes.conflictingPayment(c, daycareId)) {
+        throw fail('Complete or cancel your open renewal payment session before upgrading.', 409);
+      }
+      const offer = (await c.query("SELECT * FROM subscription_packages WHERE code='premium' AND available FOR SHARE")).rows[0];
+      if (!offer) throw fail('The Plus package is currently unavailable.', 404);
+      const price = offer[{ monthly: 'monthly_price', six_month: 'six_month_price', annual: 'annual_price' }[input.billing_cycle]];
+      if (price == null || cents(price) === null || cents(price) <= 0n) {
+        throw fail('The Plus package price for this billing cycle is not configured. Please contact support.', 503);
+      }
+      const now = new Date();
+      const changeId = crypto.randomUUID();
+      const intentId = crypto.randomUUID();
+      const token = crypto.randomBytes(32).toString('base64url');
+      const expiresAt = new Date(now.getTime() + 30 * 60000);
+      const baseTerms = {
+        code: offer.code,
+        name: offer.name,
+        version: offer.version,
+        billing_cycle: input.billing_cycle,
+        price: String(price),
+        currency: 'ETB',
+        max_children: offer.max_children,
+        features: catalogFeatures(offer.code),
+        feature_policy_version: FEATURE_POLICY_VERSION,
+        upgrade_mode: 'immediate',
+      };
+      const intentTerms = {
+        ...baseTerms,
+        recipient_institution: destination.institution,
+        recipient_name: destination.account_holder,
+        recipient_provider: destination.provider,
+      };
+      const reqKey = `upgrade-${changeId}`;
+      const reqHash = crypto.createHash('sha256').update(JSON.stringify({ daycareId, terms: baseTerms, provider: input.provider })).digest('hex');
+      const change = (await c.query(
+        `INSERT INTO subscription_package_changes(id,daycare_id,terms,effective_at,created_by,reason,request_key,request_hash)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [changeId, daycareId, JSON.stringify(baseTerms), now, actorId, 'Self-service immediate upgrade from Standard to Plus', reqKey, reqHash]
+      )).rows[0];
+      const row = (await c.query(
+        `INSERT INTO subscription_payment_intents
+         (id,secret_hash,email,terms,status,amount,currency,recipient,expires_at,daycare_id,created_by,provider,subscription_change_id,renewal_period_start)
+         VALUES($1,$2,$3,$4,'pending',$5,'ETB',$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+        [intentId, secretHash(token), daycare.contact_email, JSON.stringify(intentTerms), String(price), destination.account_number, expiresAt, daycareId, actorId, input.provider, changeId, now]
+      )).rows[0];
+      await c.query('UPDATE subscription_package_changes SET payment_intent_id=$2,updated_at=NOW() WHERE id=$1', [changeId, intentId]);
+      await changes.event(c, daycareId, actorId, 'package_change_scheduled', 'Self-service immediate upgrade from Standard to Plus initiated', {
+        request_hash: reqHash,
+        change_id: changeId,
+        payment_intent_id: intentId,
+        terms: baseTerms,
+        effective_at: now,
+      }, reqKey);
+      return { ...safeIntent(row), token, scheduled_change: change };
+    });
+  }
+  async function cancelUpgrade(daycareId, actorId = null) {
+    return transaction(pool, async c => {
+      const daycare = (await c.query('SELECT * FROM daycares WHERE id=$1 FOR UPDATE', [daycareId])).rows[0];
+      if (!daycare || daycare.deleted_at) throw fail('Daycare not found.', 404);
+      const change = await changes.openChange(c, daycareId, true);
+      if (!change) throw fail('No open upgrade session found.', 404);
+      if (change.terms?.upgrade_mode !== 'immediate') {
+        throw fail('Scheduled operator package changes must be cancelled by platform support.', 409);
+      }
+      if (change.payment_intent_id) {
+        const payment = (await c.query('SELECT * FROM subscription_payment_intents WHERE id=$1 FOR UPDATE', [change.payment_intent_id])).rows[0];
+        if (payment && (['verified', 'consumed'].includes(payment.status) || payment.payment_reference)) {
+          throw fail('A submitted or verified payment cannot be cancelled. Contact platform support if you already paid.', 409);
+        }
+        if (payment && ['pending', 'verification_pending'].includes(payment.status)) {
+          await c.query("UPDATE subscription_payment_intents SET status='cancelled',review_reason=$2,version=version+1,updated_at=NOW() WHERE id=$1", [payment.id, 'Cancelled by daycare admin before payment submission']);
+        }
+      }
+      const saved = (await c.query("UPDATE subscription_package_changes SET status='cancelled',cancel_reason=$2,cancelled_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING *", [change.id, 'Cancelled by daycare admin before payment submission'])).rows[0];
+      await changes.event(c, daycareId, actorId, 'package_change_cancelled', 'Cancelled unpaid self-service upgrade before payment submission', { change_id: change.id }, `upgrade-cancel-${crypto.randomUUID()}`);
+      return { cancelled: true, scheduled_change: saved, message: 'Upgrade session cancelled. Your Standard subscription is unchanged.' };
+    });
+  }
+  return { create, createRenewal, createUpgrade, cancelUpgrade, cancel, status, resumeRenewal, verify, list, review, recover, resolve, getSettings, updateSettings, publicSettings };
 }
 module.exports = { createPaymentService, verifySecret, secretHash, claimReferences, evaluateVerifiedPayment, matchesVerifiedPayment, lookupVeritas, canonicalReference, telebirrPhone };

@@ -4,12 +4,13 @@ import { useLanguage } from '../context/LanguageContext';
 import './journey.css';
 
 export interface SetupStep {
-  key: 'center' | 'caregivers' | 'rooms' | 'families' | 'assign' | 'duty';
+  key: 'center' | 'logo' | 'caregivers' | 'rooms' | 'families' | 'assign' | 'duty';
   title: string;
   hint: string;
   done: boolean;
   available: boolean;
   path: string;
+  optional?: boolean;
 }
 
 /** Derives center setup progress directly from live daycare records (SRS FR-SUB-08). */
@@ -20,6 +21,7 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
   const hasPickupDuty = activeDuties.some((d) => d.can_pickup);
   const dutiesConfigured = activeDuties.length > 0 && (hasAttendanceDuty || hasPickupDuty);
   const centerConfigured = !!(data.daycare?.contact_phone && data.daycare?.address);
+  const logoConfigured = Boolean(data.daycare?.logo_url && String(data.daycare.logo_url).trim());
   const activeCaregivers = (data.users || []).filter((u) => u.role === 'caregiver' && u.status === 'active');
   const caregiversConfigured = activeCaregivers.length > 0;
   const caregiverIds = new Set(activeCaregivers.map((caregiver) => Number(caregiver.id)));
@@ -38,6 +40,15 @@ export function getSetupSteps(data: Dataset): SetupStep[] {
       done: centerConfigured,
       available: true,
       path: 'settings',
+    },
+    {
+      key: 'logo',
+      title: 'Add your daycare logo',
+      hint: 'Optional: upload your logo so it appears on your portal and parent app.',
+      done: logoConfigured,
+      available: true,
+      path: 'settings',
+      optional: true,
     },
     {
       key: 'caregivers',
@@ -87,6 +98,7 @@ export default function SetupChecklist({ data }: { data: Dataset }) {
   const rawSteps = getSetupSteps(data);
   const localizedByKey = {
     center: { title: dict.setupChecklist.steps.centerTitle, hint: dict.setupChecklist.steps.centerHint },
+    logo: { title: dict.setupChecklist.steps.logoTitle, hint: dict.setupChecklist.steps.logoHint },
     caregivers: { title: dict.setupChecklist.steps.caregiversTitle, hint: dict.setupChecklist.steps.caregiversHint },
     rooms: { title: dict.setupChecklist.steps.roomsTitle, hint: dict.setupChecklist.steps.roomsHint },
     families: { title: dict.setupChecklist.steps.familiesTitle, hint: dict.setupChecklist.steps.familiesHint },
@@ -94,9 +106,12 @@ export default function SetupChecklist({ data }: { data: Dataset }) {
     duty: { title: dict.setupChecklist.steps.dutyTitle, hint: dict.setupChecklist.steps.dutyHint },
   } as const;
   const steps = rawSteps.map((s) => ({ ...s, ...localizedByKey[s.key] }));
+  const requiredSteps = steps.filter((s) => !s.optional);
+  const requiredDone = requiredSteps.filter((s) => s.done).length;
   const count = steps.filter((s) => s.done).length;
-  // Hide the onboarding checklist automatically once all center setup milestones are satisfied.
-  if (count === steps.length) return null;
+  const logoUrl = data.daycare?.logo_url ? String(data.daycare.logo_url).trim() : '';
+  // Hide the onboarding checklist automatically once all required center setup milestones are satisfied.
+  if (requiredDone === requiredSteps.length) return null;
 
   return (
     <section className="journey j-panel" style={{ marginBottom: 20 }}>
@@ -114,9 +129,18 @@ export default function SetupChecklist({ data }: { data: Dataset }) {
         {steps.map((s) => {
           const content = (
             <>
-              <span>
-                <strong>{s.title}</strong>
-                <small>{s.hint}</small>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {s.key === 'logo' && logoUrl ? (
+                  <img
+                    src={logoUrl}
+                    alt={s.title}
+                    style={{ width: 32, height: 32, borderRadius: 8, objectFit: 'cover', border: '1px solid #d5dbe2', flexShrink: 0 }}
+                  />
+                ) : null}
+                <span>
+                  <strong>{s.title}</strong>
+                  <small>{s.hint}</small>
+                </span>
               </span>
               <span className="j-checklist-action">
                 {s.done ? dict.setupChecklist.completeLabel : s.available ? dict.setupChecklist.continueLabel : dict.setupChecklist.nextLabel}

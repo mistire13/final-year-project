@@ -1062,6 +1062,8 @@ export const am: TranslationDictionary = {
     steps: {
       centerTitle: "የዴይኬርዎን መረጃ ያረጋግጡ",
       centerHint: "ስልክ እና አድራሻዎን ያስገቡ።",
+      logoTitle: "የዴይኬርዎን አርማ (ሎጎ) ያስገቡ",
+      logoHint: "አማራጭ፦ አርማዎን ይጫኑ በፖርታሉ እና በወላጆች መተግበሪያ ላይ እንዲታይ።",
       caregiversTitle: "አስተማሪዎችን ይመዝግቡ",
       caregiversHint: "የሰራተኞች አካውንት ይክፈቱ።",
       roomsTitle: "ክፍሎችን ይፍጠሩ እና ተጠሪ ይመድቡ",

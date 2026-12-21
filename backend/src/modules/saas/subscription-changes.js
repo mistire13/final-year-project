@@ -39,13 +39,16 @@ async function applyScheduledLocked(c,row,intent,actorId,{now=new Date()}={}){
   if(change.status==='activated'&&intent.status==='consumed')return {replayed:true,scheduled_change:change,subscription_ends_at:row.subscription_ends_at};
   if(change.status==='cancelled'||intent.status!=='verified'||!intent.payment_reference)throw fail('Future package payment is not available for activation.');
   const terms=change.terms;
-  if(!sameTime(intent.renewal_period_start,change.effective_at)||!sameTime(row.subscription_ends_at,change.effective_at)||
+  const isImmediate=terms?.upgrade_mode==='immediate';
+  if(!sameTime(intent.renewal_period_start,change.effective_at)||(!isImmediate&&!sameTime(row.subscription_ends_at,change.effective_at))||
     !['code','name','version','max_children','billing_cycle','currency','price'].every(k=>String(terms[k])===String(intent.terms?.[k]))||!sameFeatureTerms(terms,intent.terms)||Number(intent.amount)!==Number(terms.price)||intent.currency!==terms.currency)throw fail('Future payment no longer matches its accepted period or terms. Contact the operator.');
-  if(Date.parse(change.effective_at)>now.getTime()){
+  if(!isImmediate&&Date.parse(change.effective_at)>now.getTime()){
     if(change.status!=='paid')await c.query("UPDATE subscription_package_changes SET status='paid',blocked_reason=NULL,updated_at=NOW() WHERE id=$1",[change.id]);
     return {scheduled:true,scheduled_change:{...change,status:'paid'},effective_at:change.effective_at,subscription_ends_at:row.subscription_ends_at};
   }
-  const ends=require('./subscriptions.service').addBillingPeriod(change.effective_at,terms.billing_cycle,change.effective_at);
+  const periodStart=isImmediate?now:change.effective_at;
+  const ends=require('./subscriptions.service').addBillingPeriod(periodStart,terms.billing_cycle,periodStart);
+  const {upgrade_mode:_ignoredUpgradeMode,...storedTerms}=terms;
   const active=Number((await c.query('SELECT COALESCE(active_child_count,0) AS n FROM platform_child_census() WHERE daycare_id=$1',[row.id])).rows[0]?.n||0);
   const blocked=row.deleted_at||row.status!=='active'?'The daycare must be active before activation.':row.subscription_status==='cancelled'?'Resume renewal before activating the paid change.':active>Number(terms.max_children)?'Active enrollment exceeds the accepted next-period capacity.':ends.getTime()<=now.getTime()?'The accepted next period has already ended; operator resolution is required.':null;
   if(blocked){
@@ -55,10 +58,10 @@ async function applyScheduledLocked(c,row,intent,actorId,{now=new Date()}={}){
     }
     return {blocked:true,scheduled_change:{...change,status:'blocked',blocked_reason:blocked},message:blocked,subscription_ends_at:row.subscription_ends_at};
   }
-  await c.query("UPDATE daycares SET subscription_plan=$2,subscription_terms=$3,billing_cycle=$4,max_children=$5,subscription_started_at=$6,subscription_ends_at=$7,subscription_status='active',renewal_restart_authorization=NULL,legacy_shop_access_until=NULL,updated_at=NOW() WHERE id=$1",[row.id,terms.code,JSON.stringify(terms),terms.billing_cycle,terms.max_children,change.effective_at,ends]);
+  await c.query("UPDATE daycares SET subscription_plan=$2,subscription_terms=$3,billing_cycle=$4,max_children=$5,subscription_started_at=$6,subscription_ends_at=$7,subscription_status='active',renewal_restart_authorization=NULL,legacy_shop_access_until=NULL,updated_at=NOW() WHERE id=$1",[row.id,storedTerms.code,JSON.stringify(storedTerms),storedTerms.billing_cycle,storedTerms.max_children,periodStart,ends]);
   await c.query("UPDATE subscription_payment_intents SET status='consumed',version=version+1,updated_at=NOW() WHERE id=$1",[intent.id]);
   const saved=(await c.query("UPDATE subscription_package_changes SET status='activated',blocked_reason=NULL,activated_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING *",[change.id])).rows[0];
-  const recorded=await event(c,row.id,actorId||change.created_by,'package_change_activated','Verified next-period package payment activated',{change_id:change.id,payment_intent_id:intent.id,payment_reference:intent.payment_reference,amount:intent.amount,currency:intent.currency,terms,previous_end:row.subscription_ends_at,ends_at:ends},`change-activate-${change.id}`);
+  const recorded=await event(c,row.id,actorId||change.created_by,'package_change_activated',isImmediate?'Verified immediate upgrade to Plus activated':'Verified next-period package payment activated',{change_id:change.id,payment_intent_id:intent.id,payment_reference:intent.payment_reference,amount:intent.amount,currency:intent.currency,terms:storedTerms,previous_end:row.subscription_ends_at,ends_at:ends,upgrade_mode:isImmediate?'immediate':'scheduled'},`change-activate-${change.id}`);
   return {event:recorded,scheduled_change:saved,subscription_ends_at:ends};
 }
-module.exports={openChange,conflictingPayment,scheduleLocked,cancelLocked,applyScheduledLocked,sameTime};
+module.exports={openChange,conflictingPayment,event,scheduleLocked,cancelLocked,applyScheduledLocked,sameTime};

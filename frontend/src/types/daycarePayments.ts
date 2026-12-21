@@ -13,6 +13,7 @@ export type DaycareReceiptRequest={
   expected:{account_holder:string;account_number:string;institution:string;settings_version:number};
   valid_from:string;expires_at:string;payer_name:string;reference?:string;payment_reference?:string;
   submitted_reference?:string;
+  review_reason?:string|null;
   verification_source?:'provider_verified'|'independent_review'|null;verified_at?:string|null;payment_date?:string|null;
   message?:string;verification?:{code?:string;message?:string;reasons?:VerificationReason[];extracted?:ExtractedReceiptData|null}|null;
   resolution?:{outcome:string;reason:string;evidence_reference:string;amount:string|number;recorded_at:string};

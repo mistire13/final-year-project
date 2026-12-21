@@ -71,6 +71,8 @@ export const portalApi = {
   async cancelPaymentIntent(id: string, token: string) { return (await portalClient.post(`/saas/payment-intents/${id}/cancel`,{token,acknowledge_unpaid:true})).data; },
   async extractReceiptReference(id: number | string, token: string, file: File) { return (await portalClient.post(`/saas/payment-intents/${id}/ocr`,file,{headers:{'Content-Type':file.type,'x-payment-token':token},timeout:90000})).data; },
   async createRenewalIntent(provider:'telebirr'|'cbe'|'abyssinia') { return (await portalClient.post('/saas/subscription/payment-intents',{provider})).data; },
+  async createUpgradeIntent(body:{provider:'telebirr'|'cbe'|'abyssinia';billing_cycle:'monthly'|'six_month'|'annual';package_code?:'premium'}) { return (await portalClient.post('/saas/subscription/upgrade',{package_code:'premium',...body})).data; },
+  async cancelUpgradeIntent() { return (await portalClient.post('/saas/subscription/upgrade/cancel',{})).data; },
   async resumeRenewalIntent(id: number | string, token: string) { return (await portalClient.post(`/saas/subscription/payment-intents/${id}/resume`,{token})).data; },
   async applyRenewalIntent(id: number | string, token: string) { return (await portalClient.post(`/saas/subscription/payment-intents/${id}/apply`,{token})).data; },
   async applicationStatus(email: string, password: string) { return (await portalClient.post('/saas/application-status',{email,password})).data; },

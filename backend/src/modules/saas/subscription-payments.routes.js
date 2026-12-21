@@ -26,6 +26,8 @@ router.post('/payment-intents/:id/ocr', limited, id,
     return ocr.extract(req.body,req.get('content-type'));
   }));
 router.post('/subscription/payment-intents', auth, allowRoles('admin'), run(req => service.createRenewal(req.user.daycare_id,req.user.id,req.body)));
+router.post('/subscription/upgrade', auth, allowRoles('admin'), run(req => service.createUpgrade(req.user.daycare_id,req.user.id,req.body)));
+router.post('/subscription/upgrade/cancel', auth, allowRoles('admin'), run(req => service.cancelUpgrade(req.user.daycare_id,req.user.id)));
 router.post('/subscription/payment-intents/:id/resume', auth, allowRoles('admin'), id,
   run(req => service.resumeRenewal(req.user.daycare_id,req.params.id,req.body)));
 router.post('/subscription/payment-intents/:id/apply', auth, allowRoles('admin'), id, run(async req => {

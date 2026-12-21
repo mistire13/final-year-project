@@ -1060,6 +1060,8 @@ export const en = {
     steps: {
       centerTitle: "Confirm your center details",
       centerHint: "Add your phone and address.",
+      logoTitle: "Add your daycare logo",
+      logoHint: "Optional: upload your logo so it appears on your portal and parent app.",
       caregiversTitle: "Add your caregivers",
       caregiversHint: "Create active staff accounts.",
       roomsTitle: "Create classrooms and assign leads",

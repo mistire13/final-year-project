@@ -129,7 +129,7 @@ function CheckoutScreenContent({ navigation }: any) {
       }));
 
       const created = await placeStoreOrder(orderItems, note.trim(), orderKey.current);
-      const reference = `#ORD-${created.id}`;
+      const reference = `#ANK-${created.id}`;
 
       setOrder({
         reference,
@@ -172,6 +172,7 @@ function CheckoutScreenContent({ navigation }: any) {
                 orderRef: reference,
                 totalAmount: Number(created.total),
                 initialProvider: method as ReceiptProvider,
+                initialError: verified.message || undefined,
               });
             }
             return;

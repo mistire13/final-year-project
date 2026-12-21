@@ -25,8 +25,17 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
   const { dict, locale } = useLanguage();
   const isAm = locale === "am";
 
-  const orderRef = route.params?.orderRef || (order?.reference ? `#${order.reference}` : "#ORD-LATEST");
-  const totalAmount = route.params?.totalAmount || order?.total || 0;
+  const normalizedContextRef = order?.reference
+    ? (order.reference.startsWith("#") ? order.reference : `#${order.reference}`)
+    : "";
+  const orderRef = route.params?.orderRef || normalizedContextRef || "#ANK-LATEST";
+  const orderIdFromRef = (value: string) => value.replace(/^#(?:ORD|ANK)-/i, "");
+  const matchesContextOrder = Boolean(
+    order?.items?.length &&
+    normalizedContextRef &&
+    orderIdFromRef(normalizedContextRef) === orderIdFromRef(orderRef)
+  );
+  const totalAmount = route.params?.totalAmount || (matchesContextOrder ? order?.total : 0) || 0;
   const childName = selectedChild?.full_name || (isAm ? "ልጅ" : "Child");
   const groupName = selectedChild?.group_name || (isAm ? "ቀዳማይ ትምህርት" : "Early Learning");
 
@@ -110,7 +119,7 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
         </View>
       </Card>
 
-      {order && order.items && order.items.length > 0 ? (
+      {matchesContextOrder && order && order.items && order.items.length > 0 ? (
         <Card style={{ marginTop: 16, padding: 18 }}>
           <Text size={18} weight="semibold" style={{ marginBottom: 14 }}>
             {isAm ? "የታዘዙ እቃዎች" : "Order Items"}
@@ -168,6 +177,10 @@ export function OrderConfirmationScreen({ navigation, route }: any) {
             ? (isAm ? "ቴሌብር (Telebirr)" : "Telebirr")
             : route.params?.paymentMethod === 'abyssinia'
             ? (isAm ? "አቢሲኒያ ባንክ" : "Bank of Abyssinia")
+            : route.params?.paymentMethod === 'bank_transfer'
+            ? (isAm ? "የባንክ ዝውውር (ተረጋግጧል)" : "Verified Bank Transfer")
+            : route.params?.paymentMethod === 'demo'
+            ? (isAm ? "የሙከራ ክፍያ (ምንም ገንዘብ አልተላለፈም)" : "Demo Payment (no money transferred)")
             : totalAmount === 0
             ? (isAm ? "ነጻ" : "No charge")
             : (isAm ? "በዴይኬሩ መቀበያ ክፍል ይክፈሉ" : "Pay at Daycare Front Desk")}

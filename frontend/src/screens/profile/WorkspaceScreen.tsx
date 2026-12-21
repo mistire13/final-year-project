@@ -7,7 +7,7 @@ import { usePackageFeatures } from "../../context/PackageFeaturesContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { getWebPortalUrl } from "../../utils/host";
 
-export function WorkspaceScreen() {
+export function WorkspaceScreen({ navigation }: any) {
   const { user } = useAuth();
   const { features } = usePackageFeatures();
   const { dict, locale } = useLanguage();
@@ -28,13 +28,24 @@ export function WorkspaceScreen() {
     : [[dict.desk.frontDeskTitle, "workspace"]];
   return (
     <Page title={admin ? dict.portal.brandSubtitle : dict.desk.caregiverTitle}>
-      <Text style={{ marginBottom: 16 }}>{dict.landing.navPortal}</Text>
+      {admin && <Text style={{ marginBottom: 16 }}>{dict.landing.navPortal}</Text>}
+      {!admin && (
+        <Text style={{ marginBottom: 16 }} color="#5A6679">
+          {locale === "am"
+            ? "የእርስዎን የመግቢያ እና መውጫ ፈረቃ መርሐግብር እና የአሁኑን ምደባ ሁኔታ ይመልከቱ።"
+            : "View your front-desk duty schedule and current assignment status."}
+        </Text>
+      )}
       {!!error && <Text color="#B42318" style={{ marginBottom: 12 }}>{error}</Text>}
       <Card style={{ paddingVertical: 0 }}>
         {links.map(([title, path], index) => (
           <MenuRow key={path} title={title} icon={SquaresFour} last={index === links.length - 1}
             onPress={async () => {
               setError("");
+              if (!admin && path === "workspace") {
+                navigation.navigate("StaffFrontDesk");
+                return;
+              }
               const target = `/${admin ? "admin" : "staff"}/${path}`;
               if (Platform.OS === "web") {
                 window.location.assign(target);
