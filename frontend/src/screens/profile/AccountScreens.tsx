@@ -1,5 +1,4 @@
-import { useChild } from "../../context/ChildContext";
-import {usePackageFeatures} from '../../context/PackageFeaturesContext';
+import { usePackageFeatures } from '../../context/PackageFeaturesContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatLocalizedDate, translateApiError, translateStatus } from '../../i18n';
 import React, { useState, useEffect, useCallback, useRef } from "react";
@@ -31,11 +30,11 @@ import { useRemoteResource } from "../../hooks/useRemoteResource";
 import { getMyOrders, OrderRecord } from "../../api/parentApi";
 import { formatMoney } from "../store/catalog";
 import { ProductThumbnail } from "../store/ProductThumbnail";
-import {paymentProvenanceLabel} from '../../types/daycarePayments';
+import { paymentProvenanceLabel } from '../../types/daycarePayments';
 
 export function OrdersScreen({ navigation }: any) {
-  const {features}=usePackageFeatures();
-  const {dict,locale} = useLanguage();
+  const { features } = usePackageFeatures();
+  const { dict, locale } = useLanguage();
   const {
     data: orders,
     loading,
@@ -169,7 +168,7 @@ export function OrdersScreen({ navigation }: any) {
                   <Text size={12} color={o.payment_status === "paid" ? "#1E7E34" : "#8A919B"} weight={o.payment_status === "paid" ? "semibold" : "regular"}>
                     {locale === "am"
                       ? `ክፍያ፦ ${paymentDisplayLabel(o)}${o.payment_method === 'demo' ? ' · የሙከራ' : o.payment_method === 'no_charge' ? ' · ነጻ' : ''}`
-                      : `Payment: ${paymentDisplayLabel(o).toUpperCase()}${o.payment_method==='demo'?' · DEMO':o.payment_method==='no_charge'?' · NO CHARGE':''}`}
+                      : `Payment: ${paymentDisplayLabel(o).toUpperCase()}${o.payment_method === 'demo' ? ' · DEMO' : o.payment_method === 'no_charge' ? ' · NO CHARGE' : ''}`}
                   </Text>
                   <Text size={15} weight="bold" color="#10263D">
                     {formatMoney(Number(o.total))}
@@ -201,7 +200,7 @@ export function OrdersScreen({ navigation }: any) {
               ? (locale === "am" ? "በዴይኬሩ ሱቅ ውስጥ ያሉ ዩኒፎርሞችን፣ መጽሐፍትን፣ ዳይፐሮችን እና ቁሳቁሶችን ይመልከቱ።" : "Browse uniforms, books, diapers, and supplies available in the daycare store.")
               : (locale === "am" ? "የቀድሞ የአንቀልባ ትዕዛዞችዎ እና ደረሰኞችዎ እዚህ ይታያሉ።" : "Your existing daycare orders and receipts will appear here.")}
           </Text>
-          {features.shop&&<Button
+          {features.shop && <Button
             title={locale === "am" ? "ሱቁን ይጎብኙ" : "Visit Store"}
             onPress={() => navigation.navigate("DaycareStore")}
           />}
@@ -293,21 +292,21 @@ export function OrdersScreen({ navigation }: any) {
           {selectedOrder.note ? (
             <Notice>{locale === "am" ? `የትዕዛዝ ማስታወሻ፦ ${selectedOrder.note}` : `Order note: ${selectedOrder.note}`}</Notice>
           ) : null}
-          {selectedOrder.payment_method==='demo' && <Notice>{locale === "am" ? `የሙከራ ክፍያ · ምንም ገንዘብ አልተላለፈም። መለያ፦ ${selectedOrder.payment_reference}` : `SIMULATED PAYMENT · No money transferred. Reference: ${selectedOrder.payment_reference}`}</Notice>}
-          {selectedOrder.payment_method==='no_charge' && <Notice>{locale === "am" ? "ለዚህ ባዶ ድምር ትዕዛዝ ምንም ክፍያ አያስፈልግም።" : "No payment required for this zero-total order."}</Notice>}
-          {selectedOrder.payment_status==='paid'&&selectedOrder.payment_method!=='demo'&&selectedOrder.payment_method!=='no_charge'&&<Notice>{paymentProvenanceLabel(selectedOrder.verification_source, locale)}. {locale === "am" ? "ዋናው ደረሰኝ፦" : "Original receipt:"} {selectedOrder.payment_reference || (locale === "am" ? "ከዴይኬሩ ይገኛል" : "Available from daycare")}</Notice>}
-          {selectedOrder.refund&&<Card><Text weight="bold">{locale === "am" ? "በዴይኬርዎ የተመዘገበ የገንዘብ ተመላሽ" : "Cash return recorded by your daycare"}</Text><Text>{formatMoney(Number(selectedOrder.refund.amount))} · {new Date(selectedOrder.refund.refunded_at).toLocaleString(locale === "am" ? "am-ET" : "en-GB",{timeZone:'Africa/Addis_Ababa'})} ({locale === "am" ? "አዲስ አበባ" : "Addis Ababa"})</Text><Text>{locale === "am" ? `የተመላሽ ደረሰኝ፦ ${selectedOrder.refund.refund_reference}` : `Return receipt: ${selectedOrder.refund.refund_reference}`}</Text><Text>{locale === "am" ? `ዋናው ደረሰኝ፦ ${selectedOrder.refund.original_payment_reference}` : `Original receipt: ${selectedOrder.refund.original_payment_reference}`}</Text><Text>{selectedOrder.refund.reason}</Text><Text>{locale === "am" ? "ይህ ከአንቀልባ ውጭ የተመለሰ ጥሬ ገንዘብን ይመዘግባል። መተግበሪያው ገንዘብ አላስተላለፈም።" : "This records cash returned outside Ankelba. The app did not transfer money."}</Text></Card>}
+          {selectedOrder.payment_method === 'demo' && <Notice>{locale === "am" ? `የሙከራ ክፍያ · ምንም ገንዘብ አልተላለፈም። መለያ፦ ${selectedOrder.payment_reference}` : `SIMULATED PAYMENT · No money transferred. Reference: ${selectedOrder.payment_reference}`}</Notice>}
+          {selectedOrder.payment_method === 'no_charge' && <Notice>{locale === "am" ? "ለዚህ ባዶ ድምር ትዕዛዝ ምንም ክፍያ አያስፈልግም።" : "No payment required for this zero-total order."}</Notice>}
+          {selectedOrder.payment_status === 'paid' && selectedOrder.payment_method !== 'demo' && selectedOrder.payment_method !== 'no_charge' && <Notice>{paymentProvenanceLabel(selectedOrder.verification_source, locale)}. {locale === "am" ? "ዋናው ደረሰኝ፦" : "Original receipt:"} {selectedOrder.payment_reference || (locale === "am" ? "ከዴይኬሩ ይገኛል" : "Available from daycare")}</Notice>}
+          {selectedOrder.refund && <Card><Text weight="bold">{locale === "am" ? "በዴይኬርዎ የተመዘገበ የገንዘብ ተመላሽ" : "Cash return recorded by your daycare"}</Text><Text>{formatMoney(Number(selectedOrder.refund.amount))} · {new Date(selectedOrder.refund.refunded_at).toLocaleString(locale === "am" ? "am-ET" : "en-GB", { timeZone: 'Africa/Addis_Ababa' })} ({locale === "am" ? "አዲስ አበባ" : "Addis Ababa"})</Text><Text>{locale === "am" ? `የተመላሽ ደረሰኝ፦ ${selectedOrder.refund.refund_reference}` : `Return receipt: ${selectedOrder.refund.refund_reference}`}</Text><Text>{locale === "am" ? `ዋናው ደረሰኝ፦ ${selectedOrder.refund.original_payment_reference}` : `Original receipt: ${selectedOrder.refund.original_payment_reference}`}</Text><Text>{selectedOrder.refund.reason}</Text><Text>{locale === "am" ? "ይህ ከአንቀልባ ውጭ የተመለሰ ጥሬ ገንዘብን ይመዘግባል። መተግበሪያው ገንዘብ አላስተላለፈም።" : "This records cash returned outside Ankelba. The app did not transfer money."}</Text></Card>}
           <View style={{ marginBottom: 14 }}>
             <Text size={12} color="#6B7280" style={{ lineHeight: 17 }}>
               {locale === "am"
                 ? (selectedOrder.order_status === 'cancelled'
-                    ? 'ይህ ትዕዛዝ ተሰርዟል።'
-                    : selectedOrder.order_status === 'collected'
-                      ? 'በዴይኬሩ መውሰድዎ ተመዝግቧል።'
-                      : selectedOrder.order_status === 'ready_for_pickup'
-                        ? `ትዕዛዝ #ANK-${selectedOrder.id}ን ከዴይኬሩ ቢሮ መውሰድ ይችላሉ።`
-                        : 'ዴይኬርዎ እስኪያዘጋጀው በመጠባበቅ ላይ ነው።')
-                : (selectedOrder.order_status==='cancelled'?'This order was cancelled. No collection is due.':selectedOrder.order_status==='collected'?'Collection recorded by your daycare.':selectedOrder.order_status==='ready_for_pickup'?`Present Order #ANK-${selectedOrder.id} at the daycare office during collection hours.`:'Awaiting daycare preparation. Check the order status before visiting to collect.')}
+                  ? 'ይህ ትዕዛዝ ተሰርዟል።'
+                  : selectedOrder.order_status === 'collected'
+                    ? 'በዴይኬሩ መውሰድዎ ተመዝግቧል።'
+                    : selectedOrder.order_status === 'ready_for_pickup'
+                      ? `ትዕዛዝ #ANK-${selectedOrder.id}ን ከዴይኬሩ ቢሮ መውሰድ ይችላሉ።`
+                      : 'ዴይኬርዎ እስኪያዘጋጀው በመጠባበቅ ላይ ነው።')
+                : (selectedOrder.order_status === 'cancelled' ? 'This order was cancelled. No collection is due.' : selectedOrder.order_status === 'collected' ? 'Collection recorded by your daycare.' : selectedOrder.order_status === 'ready_for_pickup' ? `Present Order #ANK-${selectedOrder.id} at the daycare office during collection hours.` : 'Awaiting daycare preparation. Check the order status before visiting to collect.')}
             </Text>
             <Text
               size={12}
@@ -321,7 +320,7 @@ export function OrdersScreen({ navigation }: any) {
             </Text>
           </View>
 
-          {selectedOrder.payment_status !== "paid" && selectedOrder.order_status!=='cancelled' && (
+          {selectedOrder.payment_status !== "paid" && selectedOrder.order_status !== 'cancelled' && (
             <Button
               title={selectedOrder.receipt_request_status === "review_pending" || selectedOrder.receipt_request_status === "verified_unapplied"
                 ? (locale === "am" ? "የክፍያ ሁኔታን ይመልከቱ" : "Check Payment Verification")
@@ -354,7 +353,6 @@ export function OrdersScreen({ navigation }: any) {
 export function NotificationsScreen({ navigation }: any) {
   const { dict, locale } = useLanguage();
   const isAm = locale === "am";
-  const { childrenList, setSelectedChild } = useChild();
   const [inbox, setInbox] = useState<any>(null);
   const [read, setRead] = useState<number[]>([]);
   const [readAnnouncements, setReadAnnouncements] = useState<number[]>([]);
@@ -388,7 +386,7 @@ export function NotificationsScreen({ navigation }: any) {
   }, [load, navigation]);
   useRealtime(event => {
     if ((event.type === 'ready' && event.reconnected) || event.type === 'message.changed' || event.type === 'message.read' || event.type === 'pickup.recorded' ||
-      (event.type === 'resource.changed' && ['children', 'guardians', 'announcements', 'health', 'alerts', 'attendance', 'billing', 'finances'].includes(event.resource))) void load(true);
+      (event.type === 'resource.changed' && ['announcements', 'health', 'alerts', 'attendance', 'billing', 'finances'].includes(event.resource))) void load(true);
   });
   return (
     <Page title={dict.profile.notifications} back refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }}>
@@ -401,22 +399,6 @@ export function NotificationsScreen({ navigation }: any) {
         <ActivityIndicator />
       ) : (
         <>
-          {inbox.pickup_requests?.map((request: any) => {
-            const child = childrenList.find(c => c.id === request.child_id);
-            return (
-              <Card key={`request-${request.id}`}>
-                <Text weight="semibold">{request.child_name} · {request.name}</Text>
-                <Text>{request.status === "pending"
-                  ? (isAm ? "የመውሰድ ፈቃድዎን ይጠብቃል" : "Your pickup approval is needed")
-                  : (isAm ? "የመውሰድ ፈቃድ ተሰርዟል" : "Pickup permission revoked")}</Text>
-                <Button title={dict.biometric.verifyPickupTitle} disabled={!child} onPress={() => {
-                  if (!child) return;
-                  setSelectedChild(child);
-                  navigation.push("PickupVerification", { guardianKey: `pickup:${request.id}` });
-                }} />
-              </Card>
-            );
-          })}
           {inbox.billing?.recent && inbox.billing.recent.length > 0 && (
             <>
               <Text size={18} weight="bold" style={{ marginBottom: 4 }}>
@@ -640,8 +622,6 @@ export function SecurityScreen() {
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const nextPassword = useRef<React.ElementRef<typeof TextInput>>(null);
-  const confirmPassword = useRef<React.ElementRef<typeof TextInput>>(null);
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -681,7 +661,7 @@ export function SecurityScreen() {
   };
 
   return (
-    <Page title={dict.profile.security} keyboardAware back>
+    <Page title={dict.profile.security} back>
       <EmailVerificationCard />
       <Card style={{ marginTop: 16 }}>
         <Text size={13} color="#767F8C" style={{ marginBottom: 14 }}>
@@ -705,9 +685,6 @@ export function SecurityScreen() {
               setCurrent(v);
               setError("");
             }}
-            returnKeyType="next"
-            blurOnSubmit={false}
-            onSubmitEditing={() => nextPassword.current?.focus()}
             secureTextEntry={!showCurrent}
             autoComplete="current-password"
           />
@@ -733,10 +710,6 @@ export function SecurityScreen() {
               setPassword(v);
               setError("");
             }}
-            ref={nextPassword}
-            returnKeyType="next"
-            blurOnSubmit={false}
-            onSubmitEditing={() => confirmPassword.current?.focus()}
             secureTextEntry={!showNew}
             autoComplete="new-password"
           />
@@ -762,8 +735,6 @@ export function SecurityScreen() {
               setConfirm(v);
               setError("");
             }}
-            ref={confirmPassword}
-            returnKeyType="done"
             secureTextEntry={!showConfirm}
             autoComplete="new-password"
             onSubmitEditing={save}
