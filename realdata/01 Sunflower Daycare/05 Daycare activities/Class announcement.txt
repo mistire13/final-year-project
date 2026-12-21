@@ -1,0 +1,9 @@
+﻿Class announcement
+──────────────────────
+
+Title                     Please send a spare shirt
+Type                      General
+Classroom                 Sunflower Group
+Announcement              We will be mixing paint tomorrow. Please label a spare shirt with your child’s name and place it in their bag.
+
+ANKELBA   /   Fictional rehearsal data only

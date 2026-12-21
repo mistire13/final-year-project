@@ -1,0 +1,15 @@
+﻿Parent  /  Tsion Berhanu
+────────────────────────────
+
+Full name                 Tsion Berhanu
+Email address             tsion.berhanu@example.com
+Phone number              +251000000211
+Relationship              Mother
+Temporary password        Demo-Tree!317
+Home address              Gulele, Kechene, Addis Ababa
+Marital status            Married
+Photo                     Tsion Berhanu.jpg
+
+Use this account in the parent app after test enrollment.
+
+ANKELBA   /   Fictional rehearsal data only

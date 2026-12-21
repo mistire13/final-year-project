@@ -1,0 +1,16 @@
+{
+  "source": "local opened project",
+  "screenshots_are_saved_captures": true,
+  "application_modified": false,
+  "assets": [
+    "frontend/assets/ankelba-artwork.jpg",
+    "frontend/assets/design/04-export-0.jpg",
+    "frontend/assets/landing/app-guardians.png",
+    "frontend/assets/landing/app-home.png",
+    "frontend/assets/landing/app-messages.png",
+    "frontend/assets/landing/app-report.png",
+    "screenshots/02_daycare_admin_dashboard.png",
+    "screenshots/03_caregiver_frontdesk_attendance.png",
+    "screenshots/08_parent_guardian_pickup.png"
+  ]
+}

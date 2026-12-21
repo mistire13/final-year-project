@@ -1,0 +1,13 @@
+﻿Checkout  /  Yonas Nahom
+────────────────────────────
+
+Child                     Yonas Nahom
+On-duty caregiver         Hanan Yusuf
+Authorized adult          Nahom Girma
+Time in the story         16:50
+Method                    Manual ID
+Example reason            Demo only. The simulated ID matches the name of the approved father, Nahom Girma.
+
+In the test scenario, check the selected adult before confirming checkout. The sample portraits are for profiles only.
+
+ANKELBA   /   Fictional rehearsal data only

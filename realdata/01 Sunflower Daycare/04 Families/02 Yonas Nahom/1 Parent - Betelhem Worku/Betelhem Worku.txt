@@ -1,0 +1,15 @@
+﻿Parent  /  Betelhem Worku
+─────────────────────────────
+
+Full name                 Betelhem Worku
+Email address             betelhem.worku@example.com
+Phone number              +251000000203
+Relationship              Mother
+Temporary password        Demo-Moon!562
+Home address              Bole, Gerji, Addis Ababa
+Marital status            Married
+Photo                     Betelhem Worku.jpg
+
+Use this account in the parent app after test enrollment.
+
+ANKELBA   /   Fictional rehearsal data only

@@ -18,6 +18,7 @@ import {
   ActivityIndicator,
   Platform,
   KeyboardAvoidingView,
+  Keyboard,
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -409,6 +410,7 @@ export function Page({
   toolbar,
   scroll = true,
   scrollToEnd = false,
+  keyboardAware = false,
   decorative = false,
   contentStyle,
   refreshing = false,
@@ -425,6 +427,7 @@ export function Page({
   toolbar?: ReactNode;
   scroll?: boolean;
   scrollToEnd?: boolean;
+  keyboardAware?: boolean;
   decorative?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
   refreshing?: boolean;
@@ -436,6 +439,20 @@ export function Page({
   const compact = width < 360 ? { paddingHorizontal: 16 } : undefined;
   const scrollRef = React.useRef<React.ElementRef<typeof ScrollView>>(null);
   const reduceMotion = useReducedMotion();
+  const revealInput = React.useCallback(() => {
+    if (!keyboardAware || Platform.OS === "web") return;
+    requestAnimationFrame(() => {
+      const input = TextInput.State.currentlyFocusedInput();
+      if (input && scrollRef.current && Keyboard.isVisible()) {
+        scrollRef.current.scrollResponderScrollNativeHandleToKeyboard(input, 32, true);
+      }
+    });
+  }, [keyboardAware]);
+  React.useEffect(() => {
+    if (!keyboardAware || Platform.OS === "web") return;
+    const subscription = Keyboard.addListener("keyboardDidShow", revealInput);
+    return () => subscription.remove();
+  }, [keyboardAware, revealInput]);
   const heading = title ? (
     <View style={{ marginBottom: 16 }}>
       <View style={[s.row, { gap: 12 }]}>
@@ -476,13 +493,15 @@ export function Page({
       {header && <Header onRefresh={onRefresh} />}
       {toolbar}
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : keyboardAware && Platform.OS === "android" ? "height" : undefined}
         style={{ flex: 1 }}
       >
         <MotionView style={{ flex: 1 }}>
           {scroll ? (
             <ScrollView
               ref={scrollRef}
+              onFocus={keyboardAware ? revealInput : undefined}
+              keyboardDismissMode={keyboardAware ? "on-drag" : "none"}
               refreshControl={
                 onRefresh ? (
                   <RefreshControl
@@ -500,7 +519,7 @@ export function Page({
               }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={[s.content, compact, contentStyle]}
+              contentContainerStyle={[s.content, compact, keyboardAware && { paddingBottom: 96 }, contentStyle]}
             >
               {heading}
               {children}

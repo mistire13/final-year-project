@@ -1,0 +1,39 @@
+ANKELBA   /   Stay connected to their day.
+Launch film v1   |   Final review   |   PASS
+
+Delivery
+../Ankelba_Launch_v1.mp4
+19,676,876 bytes (19.68 MB)   |   Fast-start MP4
+30.000 seconds   |   900 frames   |   30 fps   |   12 shots
+1920 x 1080   |   16:9   |   H.264 High   |   progressive YUV 4:2:0   |   BT.709
+AAC-LC stereo   |   48 kHz   |   272 kb/s
+
+Sound
+Integrated loudness     -14.00 LUFS
+True peak               -1.66 dBTP
+Loudness range           4.30 LU
+The final AAC mix meets the -14 LUFS target and stays below the -1.5 dBTP ceiling.
+Original 120 BPM music runs for 60 beats. The typing and send click sit above
+the backing track. Drums drop out for the hug and return for the product reveal.
+The final click resolves into a short tail. No spoken narration.
+
+Picture and pacing
+Full decode passed. The black-frame scan found no black intervals at 0.04 s
+or longer. A comparison at 384 x 216 found 0 identical adjacent pairs.
+A sensitive freeze scan (-55 dB, 0.50 s) flagged only the closing hold from
+29.47 s to 30.00 s. This keeps the registration button readable after the click.
+No unintended freezes or repeated video segments found.
+
+Reviewed all 12 shot samples and the transitions. The logo, meal answer, nap
+duration, approved pickup and registration prompt read as the main story.
+Fine text in the original app screens supplies context. The key messages
+appear as large English titles and callouts. The button is a visual prompt.
+The opening meal returns for the answer. The mother, phone and brand mark recur
+for continuity. The family scenes use AI-generated stills. The day and the
+message exchange are illustrative, with screens drawn from the local project.
+
+Review materials
+contact_sheet.jpg covers the 12 shots. The keyframes folder contains one
+full-resolution still per shot. Frame numbers in edit_plan.json start at zero.
+
+SHA-256  c708c8bec8b056cdf263d857651515dbddb2c03c83fb49a827e76605c70391c7

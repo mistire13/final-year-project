@@ -1,0 +1,18 @@
+﻿Sunflower Daycare
+─────────────────────
+
+Daycare name              Sunflower Daycare
+Business name             Sunflower Early Years PLC
+TIN                       DEMO-ADD-101
+City / subcity            Bole, Addis Ababa
+Contact email             sunflower.office@example.com
+Contact phone             +251000000101
+Planned capacity          72
+Operating hours           07:00–18:00
+Plan                      Plus
+Center description        Weekday care with a morning art table, a quiet nap room and outdoor play.
+Logo file                 Sunflower Daycare.png
+
+Use for Liya’s story. Use test mode only. No real payment reference or verification is supplied.
+
+ANKELBA   /   Fictional rehearsal data only

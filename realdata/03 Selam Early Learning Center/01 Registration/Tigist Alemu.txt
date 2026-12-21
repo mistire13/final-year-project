@@ -1,0 +1,13 @@
+﻿Daycare admin  /  Tigist Alemu
+──────────────────────────────────
+
+Full name                 Tigist Alemu
+Email address             tigist.alemu@example.com
+Phone number              +251000000113
+Demo password             Demo-Book!461
+Daycare                   Selam Early Learning Center
+Profile photo             Tigist Alemu.jpg
+
+Use the proposed credentials only when creating a new test account. The photo can be added in the profile where supported.
+
+ANKELBA   /   Fictional rehearsal data only

@@ -1,0 +1,13 @@
+﻿Incident  /  Maya Yared
+───────────────────────────
+
+Child                     Maya Yared
+Caregiver                 Dawit Tadesse
+Record type               Incident
+Severity                  Low
+Description               Maya tripped on the edge of the play mat. She stood up, spoke with Dawit and returned to the drawing table.
+Parent notified           No
+
+Optional separate example. No notification has been sent.
+
+ANKELBA   /   Fictional rehearsal data only

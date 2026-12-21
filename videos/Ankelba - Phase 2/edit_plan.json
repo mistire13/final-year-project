@@ -1,0 +1,828 @@
+{
+  "version": "v1",
+  "status": "approved_and_rendered",
+  "mode": "promo",
+  "canvas": "1920x1080",
+  "aspect_ratio": "16:9",
+  "target": "Ankelba landing page",
+  "fps": 30,
+  "frame_count": 900,
+  "duration_target_sec": 30,
+  "output": "../Ankelba_Launch_v1.mp4",
+  "output_exists": true,
+  "source_pool": {
+    "symbol": "../Ankelba - Phase 1/sources/symbol.png",
+    "mother": "../Ankelba - Phase 1/sources/mother.png",
+    "art": "../Ankelba - Phase 1/sources/art.png",
+    "hug": "../Ankelba - Phase 1/sources/hug.png",
+    "lunch": "../Ankelba - Phase 1/sources/lunch.jpg",
+    "brushes": "../Ankelba - Phase 1/sources/brushes.jpg",
+    "sara": "../Ankelba - Phase 1/sources/sara.jpg",
+    "abel": "../Ankelba - Phase 1/sources/abel.jpg",
+    "hana": "../Ankelba - Phase 1/sources/hana.jpg",
+    "liya": "../Ankelba - Phase 1/sources/liya.jpg",
+    "home": "../Ankelba - Phase 1/sources/home.png",
+    "report": "../Ankelba - Phase 1/sources/report.png",
+    "arrived": "../Ankelba - Phase 1/sources/arrived.png",
+    "chat": "../Ankelba - Phase 1/sources/chat.png",
+    "approved": "../Ankelba - Phase 1/sources/approved.png",
+    "staff": "../Ankelba - Phase 1/sources/staff.png",
+    "checkin": "../Ankelba - Phase 1/sources/checkin.png",
+    "bluecloud": "../Ankelba - Phase 1/sources/bluecloud.png",
+    "cloud": "../Ankelba - Phase 1/sources/cloud.png",
+    "purplecloud": "../Ankelba - Phase 1/sources/purplecloud.png",
+    "sun": "../Ankelba - Phase 1/sources/sun.png",
+    "plane": "../Ankelba - Phase 1/sources/plane.png",
+    "letter5": "../Ankelba - Phase 1/sources/letter5.png",
+    "letter6": "../Ankelba - Phase 1/sources/letter6.png",
+    "letter10": "../Ankelba - Phase 1/sources/letter10.png",
+    "spark": "../Ankelba - Phase 1/sources/spark.png",
+    "crayons": "../Ankelba - Phase 1/sources/crayons.png",
+    "iForkKnife": "../Ankelba - Phase 1/sources/iForkKnife.png",
+    "iMoonStars": "../Ankelba - Phase 1/sources/iMoonStars.png",
+    "iCheckCircle": "../Ankelba - Phase 1/sources/iCheckCircle.png",
+    "iShieldCheck": "../Ankelba - Phase 1/sources/iShieldCheck.png"
+  },
+  "source_paths_relative_to": "edit_plan.json",
+  "source_range_rule": "Still layers use a local hold interval starting at zero. Out frames are exclusive.",
+  "assumptions": [
+    "No spoken narration.",
+    "English kinetic copy.",
+    "The family and recorded day are illustrative.",
+    "Real project screens and clearly staged message callouts."
+  ],
+  "design": {
+    "font": "Quicksand Bold",
+    "font_file": "../Ankelba - Phase 1/sources/Quicksand_700Bold.ttf",
+    "colors": {
+      "white": "#FFFFFF",
+      "charcoal": "#111111",
+      "navy": "#142D44",
+      "green": "#28744D",
+      "honey": "#FFBB41",
+      "lavender": "#CFB8FA"
+    },
+    "safe_margin_percent": 5,
+    "ease_out": [
+      0.16,
+      1,
+      0.3,
+      1
+    ],
+    "card_layers": {
+      "back": 0.35,
+      "middle": 0.7,
+      "foreground": 1
+    },
+    "input_style": "Live typing with a visible caret and a single click.",
+    "motion_rule": "Leave the subject still within each photo. Animate framing, letterforms, masks, pointers and interface layers."
+  },
+  "timeline": [
+    {
+      "id": "S01",
+      "t": 0,
+      "dur": 2,
+      "in_frame": 0,
+      "out_frame_exclusive": 60,
+      "first_beat": 1,
+      "beat_count": 4,
+      "role": "hook",
+      "title": "The question",
+      "energy": 9,
+      "source_id": "lunch",
+      "source_ids": [
+        "lunch",
+        "spark"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Begin on white with “Did she” already sharp. The plate snaps into the line at 0.50. Land “eat?” at 1.00 and draw the amber underline. Expand the plate rim into a circular wipe at 1.80.",
+      "purpose": "A quick question opens a loop that the meal entry will answer.",
+      "primary_text": "Did she eat?",
+      "notes": "Hold the full question for 0.80 s. Keep the opening silent enough for the click.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/01.jpg",
+      "audio": "Dry key tap, plate pop, rising sweep.",
+      "sfx_frames": [
+        0,
+        15,
+        30,
+        54
+      ],
+      "in": 0,
+      "out": 2,
+      "secondary_copy": [],
+      "final_keyframe": "keyframes/S01.jpg",
+      "review_frame": 40
+    },
+    {
+      "id": "S02",
+      "t": 2,
+      "dur": 2,
+      "in_frame": 60,
+      "out_frame_exclusive": 120,
+      "first_beat": 5,
+      "beat_count": 4,
+      "role": "hook",
+      "title": "The reveal",
+      "energy": 7,
+      "source_id": "symbol",
+      "source_ids": [
+        "symbol",
+        "spark"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Let the wipe bloom into mint and apricot. Resolve the carrier symbol first, then unmask the name left to right. Hold by 2.55. Lead the next cut with a soft breath.",
+      "purpose": "Introduce the Ethiopian carrier mark before the interface.",
+      "primary_text": "Ankelba",
+      "notes": "Retain the mark’s original cream ground inside the circle.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/02.jpg",
+      "audio": "Two-note brand motif on the downbeat.",
+      "sfx_frames": [
+        60
+      ],
+      "in": 0,
+      "out": 2,
+      "secondary_copy": [],
+      "final_keyframe": "keyframes/S02.jpg",
+      "review_frame": 92
+    },
+    {
+      "id": "S03",
+      "t": 4,
+      "dur": 2,
+      "in_frame": 120,
+      "out_frame_exclusive": 180,
+      "first_beat": 9,
+      "beat_count": 4,
+      "role": "setup",
+      "title": "Two places",
+      "energy": 5,
+      "source_id": "mother",
+      "source_ids": [
+        "mother"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Cut to the phone in Hana’s hand. Bring up “Hana’s” on the left, then “at work.” in honey. Move the camera 3% closer while holding her eyes clear. Fade the words into the message panel.",
+      "purpose": "Introduce the mother behind the opening question.",
+      "primary_text": "Hana’s at work.",
+      "notes": "Use an optical crop of the still. No simulated body or face motion.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/03.jpg",
+      "audio": "Filtered beat and a single phone buzz.",
+      "sfx_frames": [
+        120
+      ],
+      "in": 0,
+      "out": 2,
+      "secondary_copy": [],
+      "final_keyframe": "keyframes/S03.jpg",
+      "review_frame": 156
+    },
+    {
+      "id": "S04",
+      "t": 6,
+      "dur": 4,
+      "in_frame": 180,
+      "out_frame_exclusive": 300,
+      "first_beat": 13,
+      "beat_count": 8,
+      "role": "setup",
+      "title": "A direct message",
+      "energy": 7,
+      "source_id": "mother",
+      "source_ids": [
+        "mother",
+        "sara",
+        "chat"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Expand a translucent composer from the phone. Name Sara and her role first. Type the question over 1.5 s, blink once, then click Send at 8.50. At 9.00 match into the original Sara chat header and carry its edge into the attendance card.",
+      "purpose": "Show Hana asking a real caregiver about her daughter.",
+      "primary_text": "How’s Liya doing?",
+      "notes": "The enlarged field is a motion graphic for parent messaging. The sample question goes to Sara, never to an AI tool.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/04.jpg",
+      "audio": "Typing ticks, send click, short rising sweep.",
+      "sfx_frames": [
+        180,
+        195,
+        255,
+        270
+      ],
+      "in": 0,
+      "out": 4,
+      "secondary_copy": [
+        "Sara Bekele",
+        "Caregiver"
+      ],
+      "final_keyframe": "keyframes/S04.jpg",
+      "review_frame": 249
+    },
+    {
+      "id": "S05",
+      "t": 10,
+      "dur": 2.5,
+      "in_frame": 300,
+      "out_frame_exclusive": 375,
+      "first_beat": 21,
+      "beat_count": 5,
+      "role": "escalation",
+      "title": "The arrival",
+      "energy": 9,
+      "source_id": "home",
+      "source_ids": [
+        "home",
+        "checkin",
+        "bluecloud",
+        "sun",
+        "letter6"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Slide the parent phone in from the left. Lift the actual attendance entry forward on a separate depth plane. Settle at 10.65, pulse the check once and let the clock remain visible.",
+      "purpose": "Establish that Liya arrived and show the 8:04 AM record.",
+      "primary_text": "Liya checked in.",
+      "notes": "Use the captured time. Do not imply location tracking.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/05.jpg",
+      "audio": "Bass drop and confirmation bell.",
+      "sfx_frames": [
+        300,
+        330
+      ],
+      "in": 0,
+      "out": 2.5,
+      "capture_detail": {
+        "asset": "checkin",
+        "crop_xywh": [
+          52,
+          937,
+          706,
+          205
+        ]
+      },
+      "secondary_copy": [
+        "ATTENDANCE"
+      ],
+      "final_keyframe": "keyframes/S05.jpg",
+      "review_frame": 348
+    },
+    {
+      "id": "S06",
+      "t": 12.5,
+      "dur": 2.5,
+      "in_frame": 375,
+      "out_frame_exclusive": 450,
+      "first_beat": 26,
+      "beat_count": 5,
+      "role": "escalation",
+      "title": "Lunch answers the hook",
+      "energy": 8,
+      "source_id": "report",
+      "source_ids": [
+        "report",
+        "lunch"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Bring back the plate at three times its opening scale. Move the frosted lunch entry toward the lens as the plate swings in from the other side. Land “Yes.” one beat ahead of the meal.",
+      "purpose": "Answer the first question with a specific meal from the report.",
+      "primary_text": "Yes. Rice and lentils.",
+      "notes": "Use the real lunch row. Avoid claims about exactly how much she ate.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/06.jpg",
+      "audio": "Warm pluck, glass flick, soft rim tap.",
+      "sfx_frames": [
+        375,
+        390
+      ],
+      "in": 0,
+      "out": 2.5,
+      "capture_detail": {
+        "asset": "report",
+        "crop_xywh": [
+          56,
+          890,
+          697,
+          140
+        ]
+      },
+      "secondary_copy": [
+        "DAILY REPORT"
+      ],
+      "final_keyframe": "keyframes/S06.jpg",
+      "review_frame": 422
+    },
+    {
+      "id": "S07",
+      "t": 15,
+      "dur": 3,
+      "in_frame": 450,
+      "out_frame_exclusive": 540,
+      "first_beat": 31,
+      "beat_count": 6,
+      "role": "escalation",
+      "title": "A detail worth sharing",
+      "energy": 8,
+      "source_id": "art",
+      "source_ids": [
+        "art",
+        "brushes"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Push the lunch card behind the art photo. Begin with the paint tray for 0.40 s, open the frame onto Liya and Sara, then sketch a thin amber arrow to the blue dot. Give the smile a full beat.",
+      "purpose": "Show the small detail a parent would remember.",
+      "primary_text": "Paint on her cheek.",
+      "notes": "Leave both faces clear. Use a mask moving over the still, with no face warping.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/07.jpg",
+      "audio": "Brush swish, two light percussion taps, reverse swell.",
+      "sfx_frames": [
+        450,
+        525
+      ],
+      "in": 0,
+      "out": 3,
+      "secondary_copy": [],
+      "final_keyframe": "keyframes/S07.jpg",
+      "review_frame": 515
+    },
+    {
+      "id": "S08",
+      "t": 18,
+      "dur": 2,
+      "in_frame": 540,
+      "out_frame_exclusive": 600,
+      "first_beat": 37,
+      "beat_count": 4,
+      "role": "proof",
+      "title": "The nap",
+      "energy": 10,
+      "source_id": "report",
+      "source_ids": [
+        "report"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Hard cut to charcoal. Count 0 to 75 over 12 frames. A lavender pulse rises once and settles beside the report. The label “Nap time” stays fixed and the number holds for 1.6 s.",
+      "purpose": "Turn the reported nap length into a memorable number.",
+      "primary_text": "75 min",
+      "notes": "The pulse is decorative. It must never resemble live tracking. The figure belongs to one demo report.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/08.jpg",
+      "audio": "Sub hit with a brief kick stop, then a soft bell.",
+      "sfx_frames": [
+        540,
+        555
+      ],
+      "in": 0,
+      "out": 2,
+      "secondary_copy": [
+        "NAP TIME"
+      ],
+      "final_keyframe": "keyframes/S08.jpg",
+      "review_frame": 573
+    },
+    {
+      "id": "S09",
+      "t": 20,
+      "dur": 2,
+      "in_frame": 600,
+      "out_frame_exclusive": 660,
+      "first_beat": 41,
+      "beat_count": 4,
+      "role": "proof",
+      "title": "The approved adult",
+      "energy": 9,
+      "source_id": "approved",
+      "source_ids": [
+        "approved",
+        "abel",
+        "hana",
+        "sara",
+        "liya"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Fan four cast portraits toward the edges on separate depth planes. Scale Abel’s actual approved entry into focus. Hold the approval badge until the cut. Match his portrait to his face in the next shot.",
+      "purpose": "Connect the adults in the story to the authorized pickup list.",
+      "primary_text": "Dad’s approved for pickup.",
+      "notes": "The avatar group represents the family and caregiver. No customer ratings, usage figures or automatic release claim.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/09.jpg",
+      "audio": "A short tap and one approval tick.",
+      "sfx_frames": [
+        600,
+        615
+      ],
+      "in": 0,
+      "out": 2,
+      "capture_detail": {
+        "asset": "approved",
+        "crop_xywh": [
+          50,
+          960,
+          708,
+          166
+        ]
+      },
+      "secondary_copy": [],
+      "final_keyframe": "keyframes/S09.jpg",
+      "review_frame": 634
+    },
+    {
+      "id": "S10",
+      "t": 22,
+      "dur": 2,
+      "in_frame": 660,
+      "out_frame_exclusive": 720,
+      "first_beat": 45,
+      "beat_count": 4,
+      "role": "proof",
+      "title": "The reunion",
+      "energy": 5,
+      "source_id": "hug",
+      "source_ids": [
+        "hug"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Cut from Abel’s approved entry to the embrace. Set the story time to 4:30 PM. Draw one loose heart and hold the photo until the brand return.",
+      "purpose": "Give the family a human ending after the status check.",
+      "primary_text": "Then, the hug.",
+      "notes": "The time is from the fictional pickup story. It is not a screenshot of a completed checkout.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/10.jpg",
+      "audio": "Drop the drums, leave warm keys and a soft air tail.",
+      "sfx_frames": [
+        660
+      ],
+      "in": 0,
+      "out": 2,
+      "secondary_copy": [
+        "4:30 PM"
+      ],
+      "final_keyframe": "keyframes/S10.jpg",
+      "review_frame": 704
+    },
+    {
+      "id": "S11",
+      "t": 24,
+      "dur": 3,
+      "in_frame": 720,
+      "out_frame_exclusive": 810,
+      "first_beat": 49,
+      "beat_count": 6,
+      "role": "landing",
+      "title": "Both sides of the day",
+      "energy": 8,
+      "source_id": "staff",
+      "source_ids": [
+        "staff",
+        "home",
+        "plane",
+        "cloud",
+        "sun",
+        "letter5"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Bring the caregiver portal into a laptop first. The parent phone settles in front 0.35 s later. Trace the paper plane between them while the headline lands in two phrases. Let both screens breathe.",
+      "purpose": "Make the staff portal and parent experience understandable together.",
+      "primary_text": "From daycare to your phone.",
+      "notes": "The desktop and mobile screens use the same local demo. Keep the combined devices to the right of the headline.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/11.jpg",
+      "audio": "Beat returns with the brand motif and a stereo pass.",
+      "sfx_frames": [
+        720,
+        735
+      ],
+      "in": 0,
+      "out": 3,
+      "secondary_copy": [],
+      "final_keyframe": "keyframes/S11.jpg",
+      "review_frame": 777
+    },
+    {
+      "id": "S12",
+      "t": 27,
+      "dur": 3,
+      "in_frame": 810,
+      "out_frame_exclusive": 900,
+      "first_beat": 55,
+      "beat_count": 6,
+      "role": "landing",
+      "title": "The invitation",
+      "energy": 6,
+      "source_id": "symbol",
+      "source_ids": [
+        "symbol",
+        "bluecloud",
+        "cloud",
+        "letter6",
+        "letter10"
+      ],
+      "source_kind": "still_composite",
+      "speed": 1,
+      "visual_intent": "Resolve the symbol and name on the warm mesh. Reveal the tagline by 27.50 and the green “Register your daycare” button by 28.00. Click at 29.00, release at 29.17 and hold through frame 899.",
+      "purpose": "Leave one brand promise and one action for a daycare director.",
+      "primary_text": "Stay connected to their day.",
+      "notes": "Keep the button legible through the final frame. It is a visual cue. The host page supplies the actual link.",
+      "style_frame": "../Ankelba - Phase 1/storyboard/12.jpg",
+      "audio": "Two-note resolve, click and clean tail.",
+      "sfx_frames": [
+        810,
+        870,
+        885
+      ],
+      "in": 0,
+      "out": 3,
+      "secondary_copy": [
+        "Ankelba",
+        "Register your daycare"
+      ],
+      "final_keyframe": "keyframes/S12.jpg",
+      "review_frame": 878
+    }
+  ],
+  "audio_plan": {
+    "bgm_source_id": "original_score",
+    "production_status": "Mixed and mastered",
+    "tempo_bpm": 120,
+    "beats": 60,
+    "meter": "4/4",
+    "bars": 15,
+    "target_lufs": -14,
+    "true_peak_max_dbtp": -1.5,
+    "sample_rate": 48000,
+    "channels": 2,
+    "voiceover": false,
+    "dialogue_ducking_db": 0,
+    "optional_voiceover_ducking_db": -8,
+    "style": "Warm electronic pop. A syncopated plucked pentatonic figure, soft keys, rounded bass, punchy kick and dry percussion.",
+    "sfx_events": [
+      {
+        "t": 0,
+        "frame": 0,
+        "kind": "tap",
+        "purpose": "Start the question"
+      },
+      {
+        "t": 0.5,
+        "frame": 15,
+        "kind": "pop",
+        "purpose": "Plate appears"
+      },
+      {
+        "t": 1,
+        "frame": 30,
+        "kind": "key",
+        "purpose": "Land the verb"
+      },
+      {
+        "t": 1.8,
+        "frame": 54,
+        "kind": "whoosh",
+        "purpose": "Sweep into the mark"
+      },
+      {
+        "t": 2,
+        "frame": 60,
+        "kind": "brand motif",
+        "purpose": "Two plucked notes"
+      },
+      {
+        "t": 4,
+        "frame": 120,
+        "kind": "buzz",
+        "purpose": "Cut to Hana"
+      },
+      {
+        "t": 6,
+        "frame": 180,
+        "kind": "glass",
+        "purpose": "Open the composer"
+      },
+      {
+        "t": 6.5,
+        "frame": 195,
+        "kind": "typing",
+        "purpose": "Soft irregular taps until 8.0 s"
+      },
+      {
+        "t": 8.5,
+        "frame": 255,
+        "kind": "click",
+        "purpose": "Send to Sara"
+      },
+      {
+        "t": 9,
+        "frame": 270,
+        "kind": "riser",
+        "purpose": "Build over two beats"
+      },
+      {
+        "t": 10,
+        "frame": 300,
+        "kind": "drop",
+        "purpose": "Full bass, kick and hats"
+      },
+      {
+        "t": 11,
+        "frame": 330,
+        "kind": "chime",
+        "purpose": "Check-in pulse"
+      },
+      {
+        "t": 12.5,
+        "frame": 375,
+        "kind": "flick",
+        "purpose": "Lunch card arrives"
+      },
+      {
+        "t": 13,
+        "frame": 390,
+        "kind": "rim tap",
+        "purpose": "Plate lands"
+      },
+      {
+        "t": 15,
+        "frame": 450,
+        "kind": "brush",
+        "purpose": "Match into the artwork"
+      },
+      {
+        "t": 17.5,
+        "frame": 525,
+        "kind": "reverse",
+        "purpose": "Lead into proof"
+      },
+      {
+        "t": 18,
+        "frame": 540,
+        "kind": "sub drop",
+        "purpose": "Typography slams in"
+      },
+      {
+        "t": 18.5,
+        "frame": 555,
+        "kind": "bell",
+        "purpose": "Count settles on 75"
+      },
+      {
+        "t": 20,
+        "frame": 600,
+        "kind": "tap",
+        "purpose": "Portraits enter"
+      },
+      {
+        "t": 20.5,
+        "frame": 615,
+        "kind": "tick",
+        "purpose": "Approved entry comes into focus"
+      },
+      {
+        "t": 22,
+        "frame": 660,
+        "kind": "drum stop",
+        "purpose": "The hug"
+      },
+      {
+        "t": 24,
+        "frame": 720,
+        "kind": "motif",
+        "purpose": "Return to a full groove"
+      },
+      {
+        "t": 24.5,
+        "frame": 735,
+        "kind": "pass",
+        "purpose": "Carry the phone across the stereo field"
+      },
+      {
+        "t": 27,
+        "frame": 810,
+        "kind": "resolve",
+        "purpose": "Two-note logo signature"
+      },
+      {
+        "t": 29,
+        "frame": 870,
+        "kind": "click",
+        "purpose": "CTA compresses and rebounds"
+      },
+      {
+        "t": 29.5,
+        "frame": 885,
+        "kind": "tail",
+        "purpose": "Release to silence by the last frame"
+      }
+    ],
+    "automation": [
+      {
+        "start": 0,
+        "end": 2,
+        "delta_db": -5,
+        "reason": "Leave space for the hook"
+      },
+      {
+        "start": 6.5,
+        "end": 8,
+        "delta_db": -3,
+        "reason": "Typing"
+      },
+      {
+        "start": 8.4,
+        "end": 8.8,
+        "delta_db": -4,
+        "reason": "Send click"
+      },
+      {
+        "start": 22,
+        "end": 24,
+        "delta_db": -5,
+        "reason": "Hold the embrace without drums"
+      },
+      {
+        "start": 28.9,
+        "end": 29.25,
+        "delta_db": -3,
+        "reason": "CTA click"
+      }
+    ],
+    "measured_lufs": -14.0,
+    "measured_dbtp": -1.66
+  },
+  "text_plan": {
+    "subtitles": "burned_in_keywords_only",
+    "title_cards": [
+      {
+        "t": 0,
+        "dur": 2,
+        "text": "Did she eat?"
+      },
+      {
+        "t": 2,
+        "dur": 2,
+        "text": "Ankelba"
+      },
+      {
+        "t": 4,
+        "dur": 2,
+        "text": "Hana’s at work."
+      },
+      {
+        "t": 6,
+        "dur": 4,
+        "text": "How’s Liya doing?"
+      },
+      {
+        "t": 10,
+        "dur": 2.5,
+        "text": "Liya checked in."
+      },
+      {
+        "t": 12.5,
+        "dur": 2.5,
+        "text": "Yes. Rice and lentils."
+      },
+      {
+        "t": 15,
+        "dur": 3,
+        "text": "Paint on her cheek."
+      },
+      {
+        "t": 18,
+        "dur": 2,
+        "text": "75 min"
+      },
+      {
+        "t": 20,
+        "dur": 2,
+        "text": "Dad’s approved for pickup."
+      },
+      {
+        "t": 22,
+        "dur": 2,
+        "text": "Then, the hug."
+      },
+      {
+        "t": 24,
+        "dur": 3,
+        "text": "From daycare to your phone."
+      },
+      {
+        "t": 27,
+        "dur": 3,
+        "text": "Stay connected to their day."
+      }
+    ],
+    "cta": "Register your daycare"
+  },
+  "qc_targets": {
+    "duration_sec": 30,
+    "max_primary_copy_words": 5,
+    "unique_primary_assets_per_scene": false,
+    "max_static_non_title_sec": 1.5,
+    "min_full_cta_sec": 2,
+    "full_video_review": true
+  },
+  "render_gate": "Approved by user. Final export verified.",
+  "qc": "qc_report.txt"
+}

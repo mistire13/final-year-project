@@ -44,7 +44,15 @@ export default function DashboardAttention({ data, date, preview, go }: {
     return () => { active = false; };
   }, [preview]);
 
+  const decisions = (data.guardianRequests || []).filter(r =>
+    r.reviewed_at && Date.parse(r.reviewed_at) >= Date.now() - 7 * 86400000);
   const items: AttentionItem[] = [
+    ...(["approved", "rejected", "revoked"] as const).map(status => ({
+      title: (locale === "am" ? "የመውሰድ ፈቃድ · " : "Pickup requests · ") +
+        (locale === "am" ? { approved: "ተፈቅዷል", rejected: "ውድቅ ሆኗል", revoked: "ተሰርዟል" }[status] : status),
+      count: decisions.filter(r => r.status === status).length,
+      icon: "shield", action: dict.common.viewDetails, page: "biometric",
+    })),
     { title: dict.portal.pendingPickupApprovals, count: (data.guardianRequests || []).filter(request => request.status === "pending").length, icon: "shield", action: dict.common.viewDetails, page: "children" },
     { title: dict.portal.healthUpdatesToSend, count: data.health.filter(record => !record.parent_notified).length, icon: "heart", action: dict.portal.nav.health, page: "health" },
     ...receiptQueues.map(({ status, title, action }, index) => ({

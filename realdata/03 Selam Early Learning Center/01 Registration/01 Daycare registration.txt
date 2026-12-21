@@ -1,0 +1,18 @@
+﻿Selam Early Learning Center
+───────────────────────────────
+
+Daycare name              Selam Early Learning Center
+Business name             Selam Early Learning PLC
+TIN                       DEMO-ADD-103
+City / subcity            Bole, Addis Ababa
+Contact email             selam.office@example.com
+Contact phone             +251000000103
+Planned capacity          45
+Operating hours           07:30–18:00
+Plan                      Standard
+Center description        A new preschool offering stories in Amharic and English, music and free play.
+Logo file                 Selam Early Learning Center.png
+
+Sample application for review. Use test mode only. No real payment reference or verification is supplied.
+
+ANKELBA   /   Fictional rehearsal data only

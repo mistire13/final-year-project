@@ -162,6 +162,30 @@ test('Phase 3: Child Profile Protection & Safety Record Integrity', async (t) =>
     const f = await fixture(db);
     const mod = setupContext(pool);
 
+    await t.test('Pickup contacts require an independent linked parent decision', async () => {
+      const service = require('../src/modules/children/pickup-guardians.service');
+      const child = f.childA.id;
+      const body = { name: 'Test Aunt', relationship: 'Aunt', phone: '0900000000', request_key: randomBytes(12).toString('hex') };
+      await assert.rejects(service.request(child, body, f.parentA), { statusCode: 403 });
+      const pending = await service.request(child, body, f.adminA);
+      const decide = (actor, record, decision) => service.review(child, record.id,
+        { version: record.version, decision, review_note: 'Test decision note' }, actor);
+      for (const actor of [f.adminA, f.caregiverA1, f.parentB]) {
+        await assert.rejects(decide(actor, pending, 'approved'), { statusCode: actor === f.parentB ? 404 : 403 });
+      }
+      const [other] = await db('users').insert({ name: 'Unlinked', role_id: 3, daycare_id: f.adminA.daycare_id,
+        status: 'active', email: 'unlinked@example.invalid', password_hash: 'unused' }).returning('*');
+      await assert.rejects(decide(other, pending, 'approved'), { statusCode: 403 });
+      const approved = await decide(f.parentA, pending, 'approved');
+      assert.equal(approved.reviewed_by, f.parentA.id);
+      await assert.rejects(decide(f.parentA, pending, 'rejected'), { statusCode: 409 });
+      const revoked = await decide(f.adminA, approved, 'revoked');
+      assert.equal(revoked.decision_history[0].reviewed_by, f.parentA.id);
+      const second = await service.request(child, { ...body, request_key: randomBytes(12).toString('hex') }, f.adminA);
+      assert.equal((await decide(f.parentA, second, 'rejected')).status, 'rejected');
+      assert.ok((await service.list(child, f.parentA)).data.every(row => !row.pickup_authorized));
+    });
+
     // ─────────────────────────────────────────────────────────────────────────
     // 1. Transactional Care Instructions Replacement (B09)
     // ─────────────────────────────────────────────────────────────────────────

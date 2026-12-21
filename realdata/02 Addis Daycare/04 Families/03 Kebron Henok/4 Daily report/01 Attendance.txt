@@ -1,0 +1,14 @@
+﻿Attendance  /  Kebron Henok
+───────────────────────────────
+
+Daycare                   Addis Daycare
+Classroom                 Blue Nile
+Caregiver                 Dawit Tadesse
+Date                      Today in Addis Ababa
+Child                     Kebron Henok
+Arrival in the story      08:26
+Check-in note             Kebi arrived with Tsion.
+
+Use today’s actual check-in time when the portal timestamps attendance. Record pickup only after identity verification.
+
+ANKELBA   /   Fictional rehearsal data only

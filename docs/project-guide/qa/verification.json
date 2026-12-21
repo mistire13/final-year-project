@@ -1,0 +1,29 @@
+{
+  "page_count": 171,
+  "empty_pages": [],
+  "replacement_characters": 0,
+  "question_headings": 10,
+  "last_page_contains_final_answer": true,
+  "bookmark_count": 44,
+  "extracted_characters": 400318,
+  "characters_outside_page": [],
+  "outside_count": 0,
+  "rendered_sample_pages": [
+    1,
+    2,
+    3,
+    4,
+    6,
+    13,
+    42,
+    56,
+    76,
+    80,
+    96,
+    108,
+    154,
+    167,
+    170,
+    171
+  ]
+}

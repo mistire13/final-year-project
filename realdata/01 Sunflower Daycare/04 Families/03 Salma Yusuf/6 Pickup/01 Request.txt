@@ -1,0 +1,13 @@
+﻿Pickup request  /  Salma Yusuf
+──────────────────────────────────
+
+Requested by              Amina Ahmed
+Child                     Salma Yusuf
+Guardian name             Yusuf Ali
+Relationship              Father
+Phone                     +251000000206
+Email                     yusuf.ali@example.com
+
+Submit once through the parent app. If a pending request already exists, open it for review.
+
+ANKELBA   /   Fictional rehearsal data only

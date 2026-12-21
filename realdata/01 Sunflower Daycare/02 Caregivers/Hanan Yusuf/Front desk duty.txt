@@ -1,0 +1,14 @@
+﻿Front desk duty  /  Hanan Yusuf
+───────────────────────────────────
+
+Duty date                 Today in Addis Ababa
+Staff member              Hanan Yusuf
+Classroom                 Little Stars
+Start time                08:00
+End time                  17:15
+Manage attendance         Yes
+Verify pickups            Yes
+
+Adjust the start and end to cover the rehearsal. Both permissions matter for the live pickup demonstration.
+
+ANKELBA   /   Fictional rehearsal data only

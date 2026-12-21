@@ -1,0 +1,13 @@
+﻿Daycare admin  /  Rahel Getachew
+────────────────────────────────────
+
+Full name                 Rahel Getachew
+Email address             rahel.getachew@example.com
+Phone number              +251000000112
+Demo password             Demo-Leaf!352
+Daycare                   Addis Daycare
+Profile photo             Rahel Getachew.jpg
+
+Use the proposed credentials only when creating a new test account. The photo can be added in the profile where supported.
+
+ANKELBA   /   Fictional rehearsal data only

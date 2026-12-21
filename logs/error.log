@@ -1,0 +1,11 @@
+2026-12-11 09:54:38 [error]: Error: Not allowed by CORS
+    at C:\Users\Mistire\Desktop\final year project\backend\src\app.js:161:33
+    at corsMiddleware (C:\Users\Mistire\Desktop\final year project\backend\node_modules\cors\lib\index.js:204:7)
+    at Layer.handle [as handle_request] (C:\Users\Mistire\Desktop\final year project\backend\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (C:\Users\Mistire\Desktop\final year project\backend\node_modules\express\lib\router\index.js:328:13)
+    at C:\Users\Mistire\Desktop\final year project\backend\node_modules\express\lib\router\index.js:286:9
+    at Function.process_params (C:\Users\Mistire\Desktop\final year project\backend\node_modules\express\lib\router\index.js:346:12)
+    at next (C:\Users\Mistire\Desktop\final year project\backend\node_modules\express\lib\router\index.js:280:10)
+    at internalNext (C:\Users\Mistire\Desktop\final year project\backend\node_modules\helmet\index.cjs:537:6)
+    at xXssProtectionMiddleware (C:\Users\Mistire\Desktop\final year project\backend\node_modules\helmet\index.cjs:315:3)
+    at internalNext (C:\Users\Mistire\Desktop\final year project\backend\node_modules\helmet\index.cjs:535:6)

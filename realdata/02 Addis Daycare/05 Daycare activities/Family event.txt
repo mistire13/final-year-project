@@ -1,0 +1,12 @@
+﻿Family calendar
+───────────────────
+
+Event title               Family story circle
+Event date                2027-01-19
+Event time                16:00
+Event type                Meeting
+Description               Bring a short story or a song to share with the class. Families can share in Amharic or English.
+
+Move the example date forward if the rehearsal is after the event.
+
+ANKELBA   /   Fictional rehearsal data only

@@ -1,0 +1,26 @@
+﻿Child  /  Liya Hana
+───────────────────────
+
+Full name                 Liya Hana
+Preferred name            Liya
+Date of birth             2023-01-01
+Gender                    Female
+Classroom                 Sunflower Group
+Assigned caregiver        Sara Bekele
+Monthly care fee (ETB)    2000
+Daycare                   Sunflower Daycare
+Enrollment                Active
+Allergy / restriction     Leave blank
+Care instructions         She likes a story before her nap. Please send a short update after lunch.
+Secondary contact         Abel Tesfaye
+Secondary phone           +251000000202
+Pickup contact 1          Hana Tesfaye
+Pickup phone 1            +251000000201
+Registration date         2026-08-24
+Start date                2026-09-01
+Office note               Full day. Confirm the pickup adult before checkout.
+Photo                     Liya Hana.jpg
+
+Leave optional official documents empty. Use only simulated consent in the isolated test environment. Choose Save without fingerprint (Manual ID) for the non-biometric demo.
+
+ANKELBA   /   Fictional rehearsal data only

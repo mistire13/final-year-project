@@ -1,0 +1,26 @@
+﻿Child  /  Noah Natnael
+──────────────────────────
+
+Full name                 Noah Natnael
+Preferred name            Noah
+Date of birth             2024-06-20
+Gender                    Male
+Classroom                 Little Acacias
+Assigned caregiver        Hiwot Alemayehu
+Monthly care fee (ETB)    2300
+Daycare                   Addis Daycare
+Enrollment                Active
+Allergy / restriction     Leave blank
+Care instructions         He likes a quiet greeting and chooses a picture book after arrival.
+Secondary contact         Natnael Demissie
+Secondary phone           +251000000208
+Pickup contact 1          Mihret Kebede
+Pickup phone 1            +251000000207
+Registration date         2026-10-01
+Start date                2026-10-05
+Office note               Keep the green jacket on his peg.
+Photo                     Noah Natnael.jpg
+
+Leave optional official documents empty. Use only simulated consent in the isolated test environment. Choose Save without fingerprint (Manual ID) for the non-biometric demo.
+
+ANKELBA   /   Fictional rehearsal data only

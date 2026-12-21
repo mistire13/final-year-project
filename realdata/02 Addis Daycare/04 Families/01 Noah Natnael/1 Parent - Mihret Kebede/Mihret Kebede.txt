@@ -1,0 +1,15 @@
+﻿Parent  /  Mihret Kebede
+────────────────────────────
+
+Full name                 Mihret Kebede
+Email address             mihret.kebede@example.com
+Phone number              +251000000207
+Relationship              Mother
+Temporary password        Demo-Fern!943
+Home address              Gulele, Shiro Meda, Addis Ababa
+Marital status            Married
+Photo                     Mihret Kebede.jpg
+
+Use this account in the parent app after test enrollment.
+
+ANKELBA   /   Fictional rehearsal data only

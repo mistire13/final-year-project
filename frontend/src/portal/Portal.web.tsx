@@ -931,8 +931,8 @@ export default function Portal() {
         await mutate("/children/"+(row.id?(contact?"contacts/":"instructions/")+row.id:row.child_id+(contact?"/contacts":"/instructions")),body,upsert("children",{...child,[list]:updated}),row.id?"patch":"post");
       } else if (kind === "guardian-request-review") {
         await mutate(`/children/${row.child_id}/pickup-guardians/${row.id}`, {
-          decision: values.decision, version: row.version, review_note: values.review_note?.trim(),
-        }, upsert("guardianRequests", {...row,status:values.decision}), "patch");
+          decision: "revoked", version: row.version, review_note: values.review_note?.trim(),
+        }, upsert("guardianRequests", {...row,status:"revoked"}), "patch");
       } else if (kind === "guardian-request-create") {
         await mutate(`/children/${values.child_id}/pickup-guardians`, {
           name:values.name?.trim(),relationship:values.relationship?.trim(),phone:values.phone?.trim(),email:values.email?.trim(),

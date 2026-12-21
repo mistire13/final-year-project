@@ -1,0 +1,12 @@
+﻿Family calendar
+───────────────────
+
+Event title               Friday art walk
+Event date                2027-01-15
+Event time                15:30
+Event type                Activity Day
+Description               Join us for a short walk through the children’s art display. Please collect the labelled folder at pickup.
+
+Move the example date forward if the rehearsal is after the event.
+
+ANKELBA   /   Fictional rehearsal data only

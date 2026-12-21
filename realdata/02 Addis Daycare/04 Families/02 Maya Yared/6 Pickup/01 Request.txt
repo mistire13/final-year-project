@@ -1,0 +1,13 @@
+﻿Pickup request  /  Maya Yared
+─────────────────────────────────
+
+Requested by              Eden Mulugeta
+Child                     Maya Yared
+Guardian name             Yared Assefa
+Relationship              Father
+Phone                     +251000000210
+Email                     yared.assefa@example.com
+
+Submit once through the parent app. If a pending request already exists, open it for review.
+
+ANKELBA   /   Fictional rehearsal data only

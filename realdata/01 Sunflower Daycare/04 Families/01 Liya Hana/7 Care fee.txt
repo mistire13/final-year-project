@@ -1,0 +1,14 @@
+﻿Liya Hana  /  Care fee
+──────────────────────────
+
+Parent                    Hana Tesfaye
+Child                     Liya Hana
+Fee title                 December care fee
+Monthly fee in ETB        2000.00
+Billing period            2026-12
+Due date                  2026-12-28
+Scenario                  Pending payment
+
+Example billing values only. Use the current month in rehearsal and check for an existing invoice before creating another.
+
+ANKELBA   /   Fictional rehearsal data only

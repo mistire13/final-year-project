@@ -1,0 +1,43 @@
+﻿ANKELBA    /    DEMO FILES
+─────────────────────────────────────
+
+Each portrait, logo, activity photo and record is a separate file.
+Open the text file next to a photo to copy the matching details into Ankelba.
+Dates use the Gregorian calendar. Times are local to Addis Ababa.
+
+START WITH SUNFLOWER DAYCARE
+
+1   Registration
+    Use a test workspace. The first folder has the daycare and Selam Bekele’s
+    director details. If you already have a demo center, use its actual admin login.
+
+2   Staff and classroom
+    Create Sara Bekele, then Sunflower Group. Assign Sara as lead caregiver.
+    Set today’s duty to cover the actual demo time, including both permissions.
+
+3   Family enrollment
+    Open 04 Families, then 01 Liya Hana. Enter Hana, Abel and Liya in that order.
+    The first three folders each hold a separate profile and portrait.
+    For manual pickup, save without fingerprint. Leave optional documents empty.
+
+4   A day at daycare
+    Check Liya in as Sara. Her story starts at 08:04.
+    Open 4 Daily report. Add the meal and activity photos to their own entries.
+    Save the report. Open it as Hana and try the messages in order.
+
+5   Pickup
+    Open 6 Pickup. Hana requests Abel, Selam reviews and Sara verifies the adult.
+    The second-parent field does not grant permission. The story ends at 16:30.
+    Use the actual system time for attendance and checkout.
+
+ALSO AVAILABLE
+
+Addis Daycare is the Standard example with three separate families.
+Selam Early Learning Center is an example application for Super Admin review.
+Use your existing test Super Admin account. No account has been provisioned.
+
+All profiles are fictional. The individual photos are AI-generated.
+The placeholder contacts cannot be used for real verification. Do not call them.
+The passwords and TINs are examples for local demonstration only.
+No live records, consent forms, official identity files, payment evidence
+or fingerprint data are included. No real application or payment was submitted.

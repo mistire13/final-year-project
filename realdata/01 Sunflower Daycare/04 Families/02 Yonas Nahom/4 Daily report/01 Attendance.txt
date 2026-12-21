@@ -1,0 +1,14 @@
+﻿Attendance  /  Yonas Nahom
+──────────────────────────────
+
+Daycare                   Sunflower Daycare
+Classroom                 Little Stars
+Caregiver                 Hanan Yusuf
+Date                      Today in Addis Ababa
+Child                     Yonas Nahom
+Arrival in the story      08:12
+Check-in note             Yoni arrived with Betelhem.
+
+Use today’s actual check-in time when the portal timestamps attendance. Record pickup only after identity verification.
+
+ANKELBA   /   Fictional rehearsal data only

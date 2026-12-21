@@ -1,0 +1,26 @@
+﻿Child  /  Salma Yusuf
+─────────────────────────
+
+Full name                 Salma Yusuf
+Preferred name            Salma
+Date of birth             2022-10-07
+Gender                    Female
+Classroom                 Sunflower Group
+Assigned caregiver        Sara Bekele
+Monthly care fee (ETB)    2200
+Daycare                   Sunflower Daycare
+Enrollment                Active
+Allergy / restriction     No pork
+Care instructions         She enjoys counting in Amharic and English. Offer books during quiet time.
+Secondary contact         Yusuf Ali
+Secondary phone           +251000000206
+Pickup contact 1          Amina Ahmed
+Pickup phone 1            +251000000205
+Registration date         2026-08-17
+Start date                2026-08-24
+Office note               Collects her drawing folder on Fridays.
+Photo                     Salma Yusuf.jpg
+
+Leave optional official documents empty. Use only simulated consent in the isolated test environment. Choose Save without fingerprint (Manual ID) for the non-biometric demo.
+
+ANKELBA   /   Fictional rehearsal data only

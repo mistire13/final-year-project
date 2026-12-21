@@ -1,0 +1,14 @@
+﻿Attendance  /  Liya Hana
+────────────────────────────
+
+Daycare                   Sunflower Daycare
+Classroom                 Sunflower Group
+Caregiver                 Sara Bekele
+Date                      Today in Addis Ababa
+Child                     Liya Hana
+Arrival in the story      08:04
+Check-in note             Liya arrived with Hana.
+
+Use today’s actual check-in time when the portal timestamps attendance. Record pickup only after identity verification.
+
+ANKELBA   /   Fictional rehearsal data only

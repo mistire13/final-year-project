@@ -1,0 +1,12 @@
+﻿Second parent  /  Abel Tesfaye
+──────────────────────────────────
+
+Full name                 Abel Tesfaye
+Relationship              Father
+Phone number              +251000000202
+Email address             abel.tesfaye@example.com
+Photo                     Abel Tesfaye.jpg
+
+The secondary contact is recorded separately from pickup permission. The primary parent requests pickup approval in the app.
+
+ANKELBA   /   Fictional rehearsal data only

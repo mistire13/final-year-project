@@ -1,0 +1,14 @@
+﻿Attendance  /  Noah Natnael
+───────────────────────────────
+
+Daycare                   Addis Daycare
+Classroom                 Little Acacias
+Caregiver                 Hiwot Alemayehu
+Date                      Today in Addis Ababa
+Child                     Noah Natnael
+Arrival in the story      07:58
+Check-in note             Noah arrived with Mihret.
+
+Use today’s actual check-in time when the portal timestamps attendance. Record pickup only after identity verification.
+
+ANKELBA   /   Fictional rehearsal data only

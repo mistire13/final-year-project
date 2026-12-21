@@ -251,6 +251,8 @@ export const getStoreProducts = async (): Promise<StoreProduct[]> => {
 export interface GuardianRecord {
   guardian_link_id?: number;
   pickup_guardian_id?: number;
+  version?: number;
+  child_id?: number;
   user_id?: number;
   name: string;
   email: string;
@@ -275,6 +277,11 @@ export const getChildGuardians = async (childId: number): Promise<GuardianRecord
 
 export const requestPickupGuardian = async (childId: number, body: {name:string;phone:string;email:string;relationship:string;request_key:string}) =>
   (await apiClient.post(`/children/${childId}/pickup-guardians`,body)).data;
+
+export async function reviewPickup(childId: number, requestId: number, version: number,
+  decision: 'approved' | 'rejected' | 'revoked', review_note: string) {
+  await apiClient.patch(`/children/${childId}/pickup-guardians/${requestId}`, { decision, version, review_note });
+}
 
 /** Announcements */
 export interface DaycareAnnouncement {

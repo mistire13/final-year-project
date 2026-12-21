@@ -1,0 +1,314 @@
+{
+  "version": "2.0",
+  "status": "Rendered and verified",
+  "mode": "promo",
+  "canvas": [
+    1920,
+    1080
+  ],
+  "aspect_ratio": "16:9",
+  "fps": 60,
+  "frame_count": 1800,
+  "duration_target_sec": 30,
+  "output": "../Ankelba_Launch_v2.mp4",
+  "source_pool": {
+    "art": "../Ankelba - Phase 1/sources/art.png",
+    "mother": "../Ankelba - Phase 1/sources/mother.png",
+    "staff": "../Ankelba - Phase 1/sources/staff.png",
+    "home": "../Ankelba - Phase 1/sources/home.png",
+    "report": "../Ankelba - Phase 1/sources/report.png",
+    "lunch": "../Ankelba - Phase 1/sources/lunch.jpg",
+    "sara": "../Ankelba - Phase 1/sources/sara.jpg",
+    "brushes": "../Ankelba - Phase 1/sources/brushes.jpg",
+    "symbol": "../Ankelba - Phase 1/sources/symbol.png",
+    "cloud": "../Ankelba - Phase 1/sources/cloud.png",
+    "sun": "../Ankelba - Phase 1/sources/sun.png",
+    "iMoonStars": "../Ankelba - Phase 1/sources/iMoonStars.png",
+    "iForkKnife": "../Ankelba - Phase 1/sources/iForkKnife.png",
+    "letter6": "../Ankelba - Phase 1/sources/letter6.png",
+    "plane": "../Ankelba - Phase 1/sources/plane.png",
+    "garden": "sources/garden.png"
+  },
+  "assumptions": [
+    "No spoken narration.",
+    "English kinetic copy.",
+    "The family and recorded day are illustrative."
+  ],
+  "design": {
+    "type": "Quicksand Bold and a handwriting accent",
+    "motif": "Blue tempera flower, yellow center",
+    "movement": "One continuous report reveal. Match the questions and preserve the angle between the two home beats."
+  },
+  "timeline": [
+    {
+      "id": "S01",
+      "t": 0,
+      "dur": 2,
+      "in_frame": 0,
+      "out_frame_exclusive": 120,
+      "source_ids": [
+        "brushes"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Hook",
+      "energy": 8,
+      "primary_text": "How was daycare?",
+      "purpose": "Open on a familiar question. The blue stroke moves like a child’s paintbrush.",
+      "audio": "Two answering notes and the scratch of a brush",
+      "review_frame": 75,
+      "final_keyframe": "keyframes/S01.jpg"
+    },
+    {
+      "id": "S02",
+      "t": 2,
+      "dur": 1.5,
+      "in_frame": 120,
+      "out_frame_exclusive": 210,
+      "source_ids": [],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Reply",
+      "energy": 5,
+      "primary_text": "Good.",
+      "purpose": "A tiny answer fills the blue screen, then shrinks into a single golden dot.",
+      "audio": "Rounded pop and an early stop",
+      "review_frame": 163,
+      "final_keyframe": "keyframes/S02.jpg"
+    },
+    {
+      "id": "S03",
+      "t": 3.5,
+      "dur": 2.5,
+      "in_frame": 210,
+      "out_frame_exclusive": 360,
+      "source_ids": [
+        "sun",
+        "iMoonStars",
+        "iForkKnife"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Tension",
+      "energy": 6,
+      "primary_text": "A whole day. One word.",
+      "purpose": "The dot becomes the axle of a moving clock. Show how much time that word has to cover.",
+      "audio": "Wood taps and a rising chord",
+      "review_frame": 304,
+      "final_keyframe": "keyframes/S03.jpg"
+    },
+    {
+      "id": "S04",
+      "t": 6,
+      "dur": 2.5,
+      "in_frame": 360,
+      "out_frame_exclusive": 510,
+      "source_ids": [
+        "mother",
+        "symbol"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Choice",
+      "energy": 7,
+      "primary_text": "Today, I opened Ankelba.",
+      "purpose": "Hana at work. Her phone motivates a push into the parent app.",
+      "audio": "Main theme starts",
+      "review_frame": 434,
+      "final_keyframe": "keyframes/S04.jpg"
+    },
+    {
+      "id": "S05",
+      "t": 8.5,
+      "dur": 2.5,
+      "in_frame": 510,
+      "out_frame_exclusive": 660,
+      "source_ids": [
+        "staff",
+        "report"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Connection",
+      "energy": 8,
+      "primary_text": "Liya’s daily report",
+      "purpose": "Show a report moving from Sara’s portal to the parent app.",
+      "audio": "A screen transition and a two-note notification",
+      "review_frame": 571,
+      "final_keyframe": "keyframes/S05.jpg"
+    },
+    {
+      "id": "S06",
+      "t": 11,
+      "dur": 2.5,
+      "in_frame": 660,
+      "out_frame_exclusive": 810,
+      "source_ids": [
+        "report",
+        "lunch",
+        "iMoonStars"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Reassurance",
+      "energy": 8,
+      "primary_text": "Rice and lentils. A 75-minute nap.",
+      "purpose": "Meal and nap details move forward from the report.",
+      "audio": "Bowl tap, then a soft bell",
+      "review_frame": 741,
+      "final_keyframe": "keyframes/S06.jpg"
+    },
+    {
+      "id": "S07",
+      "t": 13.5,
+      "dur": 3.0,
+      "in_frame": 810,
+      "out_frame_exclusive": 990,
+      "source_ids": [
+        "sara",
+        "brushes"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Discovery",
+      "energy": 7,
+      "primary_text": "Liya shared her paintbrushes.",
+      "purpose": "The caregiver’s own observation is the key to the next question.",
+      "audio": "The backing drops for the note",
+      "review_frame": 916,
+      "final_keyframe": "keyframes/S07.jpg"
+    },
+    {
+      "id": "S08",
+      "t": 16.5,
+      "dur": 2.5,
+      "in_frame": 990,
+      "out_frame_exclusive": 1140,
+      "source_ids": [
+        "art"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Memory",
+      "energy": 9,
+      "primary_text": "So tonight, I asked…",
+      "purpose": "Pass through the paint into Liya’s classroom. Hold on her grin.",
+      "audio": "Warm high register and brush sounds",
+      "review_frame": 1062,
+      "final_keyframe": "keyframes/S08.jpg"
+    },
+    {
+      "id": "S09",
+      "t": 19,
+      "dur": 2.5,
+      "in_frame": 1140,
+      "out_frame_exclusive": 1290,
+      "source_ids": [],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "New question",
+      "energy": 6,
+      "primary_text": "Who did you paint with?",
+      "purpose": "Mirror the first frame. A hand-painted flower unfurls.",
+      "audio": "Pull back to the opening notes",
+      "review_frame": 1211,
+      "final_keyframe": "keyframes/S09.jpg"
+    },
+    {
+      "id": "S10",
+      "t": 21.5,
+      "dur": 1.5,
+      "in_frame": 1290,
+      "out_frame_exclusive": 1380,
+      "source_ids": [
+        "garden"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Answer",
+      "energy": 9,
+      "primary_text": "Mimi!",
+      "purpose": "Come home to mother and child. Bring back the little girl’s lettering.",
+      "audio": "Bright call and response",
+      "review_frame": 1338,
+      "final_keyframe": "keyframes/S10.jpg"
+    },
+    {
+      "id": "S11",
+      "t": 23,
+      "dur": 3,
+      "in_frame": 1380,
+      "out_frame_exclusive": 1560,
+      "source_ids": [
+        "garden"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Payoff",
+      "energy": 10,
+      "primary_text": "We made you a garden!",
+      "purpose": "Widen the same shot to discover the whole drawing.",
+      "audio": "Melody returns with a full chord",
+      "review_frame": 1486,
+      "final_keyframe": "keyframes/S11.jpg"
+    },
+    {
+      "id": "S12",
+      "t": 26,
+      "dur": 4,
+      "in_frame": 1560,
+      "out_frame_exclusive": 1800,
+      "source_ids": [
+        "home",
+        "staff",
+        "symbol",
+        "cloud",
+        "letter6",
+        "plane"
+      ],
+      "source_kind": "motion design with photographic and interface layers",
+      "role": "Invitation",
+      "energy": 6,
+      "primary_text": "Ankelba. Stay connected to their day. Register your daycare.",
+      "purpose": "The painted flowers land by the brand, with both sides of the product in view.",
+      "audio": "Resolve to brand notes, a soft tap and a natural tail",
+      "review_frame": 1715,
+      "final_keyframe": "keyframes/S12.jpg"
+    }
+  ],
+  "audio_plan": {
+    "tempo_bpm": 120,
+    "target_lufs": -14,
+    "true_peak_max_dbtp": -1.5,
+    "sample_rate": 48000,
+    "automation": [
+      {
+        "start": 0,
+        "end": 1.5,
+        "delta_db": -2.5
+      },
+      {
+        "start": 2.3,
+        "end": 3.5,
+        "delta_db": -7
+      },
+      {
+        "start": 13.6,
+        "end": 15.6,
+        "delta_db": -3
+      },
+      {
+        "start": 18.95,
+        "end": 21.42,
+        "delta_db": -4
+      },
+      {
+        "start": 29,
+        "end": 29.26,
+        "delta_db": -2
+      }
+    ],
+    "measured_lufs": -14.02,
+    "measured_dbtp": -1.74
+  },
+  "text_plan": {
+    "language": "English",
+    "subtitles": "burned-in copy with music. No spoken dialogue."
+  },
+  "qc_targets": {
+    "max_duration_sec": 30,
+    "title_readable_sec": 2,
+    "test": "decode, black, freeze, loudness, transitions, readability"
+  },
+  "output_exists": true,
+  "quality_report": "qc_report.txt"
+}

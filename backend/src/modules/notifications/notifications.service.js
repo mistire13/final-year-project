@@ -52,6 +52,7 @@ const getNotifications = async (user) => {
   let unnotifiedHealthCount = 0;
   let unpaidOrdersCount = 0;
   let unreadPickups = [];
+  let pickupRequests = [];
   let billingNotices = [];
   let subscriptionAlert = null;
 
@@ -90,6 +91,13 @@ const getNotifications = async (user) => {
     );
     unpaidOrdersCount = orderRows[0]?.count || 0;
 
+    ({ rows: pickupRequests } = await db.query(
+      `SELECT pg.id, pg.child_id, pg.name, c.full_name AS child_name, pg.status
+       FROM pickup_guardians pg JOIN children c ON c.id=pg.child_id AND c.daycare_id=pg.daycare_id
+       JOIN guardian_links gl ON gl.child_id=c.id AND gl.daycare_id=c.daycare_id
+       WHERE gl.user_id=$1 AND pg.daycare_id=$2 AND (pg.status='pending' OR
+         (pg.status='revoked' AND pg.reviewed_at > NOW() - INTERVAL '7 days'))
+       ORDER BY pg.created_at DESC`, [userId, user.daycare_id]));
     // Recent child pickup notifications (last 7 days) so parents see pickups even without FCM
     const readPickupIds = settings?.read_pickup_ids || [];
     const { rows: pickupRows } = await db.query(
@@ -141,6 +149,7 @@ const getNotifications = async (user) => {
     unreadAnnouncementsCount +
     unnotifiedHealthCount +
     unpaidOrdersCount +
+    pickupRequests.filter(r => r.status === 'pending').length +
     unreadPickups.length +
     billingNotices.filter(b => b.is_due_today || b.is_overdue).length +
     (subscriptionAlert ? 1 : 0);
@@ -152,6 +161,7 @@ const getNotifications = async (user) => {
       count: unreadMessagesCount,
       recent: recentMessages,
     },
+    pickup_requests: pickupRequests,
     pickups: {
       count: unreadPickups.length,
       recent: unreadPickups.slice(0, 10),

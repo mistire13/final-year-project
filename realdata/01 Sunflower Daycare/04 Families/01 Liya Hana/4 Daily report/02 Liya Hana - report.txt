@@ -1,0 +1,26 @@
+﻿Daily report  /  Liya Hana
+──────────────────────────────
+
+Daycare                   Sunflower Daycare
+Caregiver                 Sara Bekele
+Report date               Today in Addis Ababa
+Child                     Liya Hana
+Session                   End of day
+Mood                      Happy
+Breakfast                 Oatmeal and banana
+Breakfast portion         Good
+Lunch                     Vegetable rice and lentils
+Lunch portion             Good
+Learning · indoor         Mixing colors with paint
+Play · outdoor            Ball games
+Sleep duration (min)      75
+Sleep notes               Liya woke up rested and ready to play.
+General observations      Liya shared her paintbrushes and helped tidy the art table.
+Breakfast photo           Breakfast.jpg
+Lunch photo               Lunch.jpg
+Learning photo            Painting.jpg
+Play photo                Ball games.jpg
+
+Select Learning with Indoor, then Play with Outdoor. Skip any optional meal or photo fields that have no entry.
+
+ANKELBA   /   Fictional rehearsal data only

@@ -1,0 +1,26 @@
+﻿Child  /  Kebron Henok
+──────────────────────────
+
+Full name                 Kebron Henok
+Preferred name            Kebi
+Date of birth             2022-08-19
+Gender                    Male
+Classroom                 Blue Nile
+Assigned caregiver        Dawit Tadesse
+Monthly care fee (ETB)    2100
+Daycare                   Addis Daycare
+Enrollment                Active
+Allergy / restriction     Leave blank
+Care instructions         He enjoys leading a song. Give him a reminder before changing activities.
+Secondary contact         Henok Zewdu
+Secondary phone           +251000000212
+Pickup contact 1          Tsion Berhanu
+Pickup phone 1            +251000000211
+Registration date         2026-11-04
+Start date                2026-11-09
+Office note               Outdoor shoes are in the yellow bag.
+Photo                     Kebron Henok.jpg
+
+Leave optional official documents empty. Use only simulated consent in the isolated test environment. Choose Save without fingerprint (Manual ID) for the non-biometric demo.
+
+ANKELBA   /   Fictional rehearsal data only

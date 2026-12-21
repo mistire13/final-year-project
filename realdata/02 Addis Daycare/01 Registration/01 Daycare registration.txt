@@ -1,0 +1,18 @@
+﻿Addis Daycare
+─────────────────
+
+Daycare name              Addis Daycare
+Business name             Addis Little Steps PLC
+TIN                       DEMO-ADD-102
+City / subcity            Gulele, Addis Ababa
+Contact email             addis.office@example.com
+Contact phone             +251000000102
+Planned capacity          38
+Operating hours           07:30–17:30
+Plan                      Standard
+Center description        Neighbourhood daycare with garden games and small reading groups.
+Logo file                 Addis Daycare.png
+
+Compare records across centers. Use test mode only. No real payment reference or verification is supplied.
+
+ANKELBA   /   Fictional rehearsal data only

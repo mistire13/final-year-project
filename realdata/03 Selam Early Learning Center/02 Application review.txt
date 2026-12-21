@@ -1,0 +1,13 @@
+﻿Super Admin review
+──────────────────────
+
+Daycare                   Selam Early Learning Center
+Director                  Tigist Alemu
+Proposed plan             Standard
+Requested seats           45
+Scenario                  Pending application
+Review note               The requested 45 places fit the Standard plan. Review the application details before approval.
+
+Use the test Super Admin session. This example does not create a pending application or supply proof of payment.
+
+ANKELBA   /   Fictional rehearsal data only

@@ -1,3 +1,4 @@
+import { PickupDecision } from "./PickupDecision";
 import React, { useEffect } from "react";
 import { View } from "react-native";
 import { Fingerprint } from "phosphor-react-native/src/icons/Fingerprint";
@@ -52,7 +53,7 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
   const groupName = selectedChild?.group_name || dict.child.classroom;
 
   return (
-    <Page title={dict.biometric.title} back tabs activeTab="Profile" refreshing={refreshing} onRefresh={refresh}>
+    <Page title={dict.biometric.title} keyboardAware back tabs activeTab="Profile" refreshing={refreshing} onRefresh={refresh}>
       {!!error && <Notice tone="error">{error}</Notice>}
       <Card tint="#F4F5F8" style={{ alignItems: "center", paddingVertical: 24 }}>
         <Avatar
@@ -103,7 +104,7 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
 
       <Card style={{ marginTop: 18, padding: 18 }}>
         <Text size={16} weight="semibold" style={{ marginBottom: 14 }}>
-          {dict.profile.parentInfo}
+          {guardian.pickup_guardian_id ? dict.biometric.title : dict.profile.parentInfo}
         </Text>
         <View style={[s.row, { marginBottom: 12 }]}>
           <EnvelopeSimple size={18} color="#6C7380" />
@@ -113,6 +114,7 @@ export function GuardianDetailsScreen({ navigation, route }: any) {
           </View>
         </View>
         {guardian.phone ? <Text size={14}>{dict.biometric.phone}: {guardian.phone}</Text> : null}
+        <PickupDecision key={guardianRecordKey(guardian) + ":" + guardian.version} guardian={guardian} child={selectedChild} refresh={refresh} />
         {guardian.review_note ? <Text size={13} style={{ marginTop: 12 }}>{guardian.review_note}</Text> : null}
       </Card>
 

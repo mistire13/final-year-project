@@ -668,12 +668,12 @@ export default function PortalFormPage({
   } else if (kind === "guardian-request-create") {
     title = isAm ? "ልጅ የሚወስድ ሰው ማጽደቂያ ጠይቅ" : "Request pickup guardian approval";
     fields = [field("child_id", dict.overview.childColTitle, "select", true, { options: options(data.children, "full_name") }), field("name", isAm ? "የተቀባይ ስም" : "Guardian name"), field("relationship", isAm ? "ዝምድና" : "Relationship"), field("phone", isAm ? "ስልክ ቁጥር" : "Phone number", "tel"), field("email", isAm ? "ኢሜይል አድራሻ" : "Email address", "email", false)];
-    detail = <p>{isAm ? "ተቀባዩ ልጁን ከመውሰዱ በፊት ይህ ጥያቄ መጽደቅ አለበት።" : "This request must be reviewed before the guardian can collect a child."}</p>;
+    detail = <p>{dict.portal.pages.verifyPickupContactDesc}</p>;
   } else if (kind === "guardian-request-review") {
-    title = `${dict.portal.pages.reviewRequestBtn} · ${row.name}`;
-    initial = { ...row, decision: row.status === "approved" ? "revoked" : "approved", review_note: "" };
-    fields = [field("decision", dict.portal.pages.decisionCol, "select", true, { options: (row.status === "approved" ? ["revoked"] : ["approved", "rejected"]).map((v) => ({ value: v, label: label(v) })) }), field("review_note", isAm ? "የማረጋገጫ ማስታወሻ (ቢያንስ 12 ፊደል)" : "Verification notes (at least 12 characters)", "textarea", true, { wide: true })];
-    detail = <p>{row.relationship} · {row.phone}. {isAm ? "ከማጽደቅዎ በፊት የተቀባዩን ማንነትና ፈቃድ ያረጋግጡ።" : "Verify the guardian's identity and authorization before approving."}</p>;
+    title = `${dict.portal.pages.revokePermissionBtn} · ${row.name}`;
+    initial = { ...row, decision: "revoked", review_note: "" };
+    fields = [field("review_note", isAm ? "ምክንያት (ቢያንስ 12 ፊደላት)" : "Revocation reason (at least 12 characters)", "textarea", true, { wide: true })];
+    detail = <p>{row.relationship} · {row.phone}</p>;
   } else if (kind === "event") {
     title = row.id ? (isAm ? "ዝግጅት አስተካክል" : "Edit event") : dict.portal.pages.createEventBtn;
     initial = { event_type: "activity_day", event_date: date, ...row, ...(row.event_date ? { event_date: dayOf(row.event_date) } : {}) };

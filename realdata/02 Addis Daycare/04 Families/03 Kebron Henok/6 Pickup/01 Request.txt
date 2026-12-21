@@ -1,0 +1,13 @@
+﻿Pickup request  /  Kebron Henok
+───────────────────────────────────
+
+Requested by              Tsion Berhanu
+Child                     Kebron Henok
+Guardian name             Henok Zewdu
+Relationship              Father
+Phone                     +251000000212
+Email                     henok.zewdu@example.com
+
+Submit once through the parent app. If a pending request already exists, open it for review.
+
+ANKELBA   /   Fictional rehearsal data only

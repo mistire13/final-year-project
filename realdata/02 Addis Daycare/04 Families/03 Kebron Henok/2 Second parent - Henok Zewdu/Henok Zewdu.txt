@@ -1,0 +1,12 @@
+﻿Second parent  /  Henok Zewdu
+─────────────────────────────────
+
+Full name                 Henok Zewdu
+Relationship              Father
+Phone number              +251000000212
+Email address             henok.zewdu@example.com
+Photo                     Henok Zewdu.jpg
+
+The secondary contact is recorded separately from pickup permission. The primary parent requests pickup approval in the app.
+
+ANKELBA   /   Fictional rehearsal data only

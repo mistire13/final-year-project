@@ -1,3 +1,4 @@
+import { PickupDecision } from "./PickupDecision";
 import React, { useState } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { ShieldCheck } from "phosphor-react-native/src/icons/ShieldCheck";
@@ -45,10 +46,12 @@ export function PickupVerificationScreen({ route, navigation }: any) {
     },
     { attendance: [], guardians: [] },
   );
-  const guardian =
-    guardianKey === null
-      ? data.guardians[0]
-      : data.guardians.find((g) => guardianRecordKey(g) === guardianKey);
+  React.useEffect(() => {
+    setGuardianKey(route?.params?.guardianKey ?? null);
+  }, [childId, route?.params?.guardianKey]);
+  const guardian = guardianKey
+    ? data.guardians.find(g => guardianRecordKey(g) === guardianKey)
+    : data.guardians.find(g => g.status === "pending" && g.pickup_guardian_id) ?? data.guardians[0];
   const latest = [...data.attendance].sort(
     (a, b) => Date.parse(b.event_time) - Date.parse(a.event_time),
   )[0];
@@ -63,6 +66,7 @@ export function PickupVerificationScreen({ route, navigation }: any) {
   return (
     <Page
       title={dict.biometric.verifyPickupTitle}
+      keyboardAware
       back
       tabs
       activeTab="Profile"
@@ -111,7 +115,7 @@ export function PickupVerificationScreen({ route, navigation }: any) {
                   {data.guardians.map((g) => (
                     <Button
                       key={guardianRecordKey(g)}
-                      title={g.name}
+                      title={g.status === "pending" ? g.name + " · " + translateStatus(g.status, dict) : g.name}
                       variant={
                         guardian && guardianRecordKey(g) === guardianRecordKey(guardian)
                           ? "primary"
@@ -125,6 +129,7 @@ export function PickupVerificationScreen({ route, navigation }: any) {
                   <>
                     <Text weight="semibold">{guardian.name}</Text>
                     <Text>{translateRelationship(guardian.relationship, dict)}</Text>
+                    {!!guardian.phone && <Text>{guardian.phone}</Text>}
                     <Badge
                       title={
                         guardian.pickup_authorized
@@ -133,6 +138,7 @@ export function PickupVerificationScreen({ route, navigation }: any) {
                       }
                       tone={guardian.pickup_authorized ? "green" : "gold"}
                     />
+                    <PickupDecision key={guardianRecordKey(guardian) + ":" + guardian.version} guardian={guardian} child={selectedChild} refresh={refresh} />
                   </>
                 ) : (
                   <Notice>

@@ -26,9 +26,15 @@ test('every mounted legacy API route rejects missing/invalid sessions and forbid
   const add=(prefix,route)=>{for(const p of [].concat(route.path))for(const method of Object.keys(route.methods))inventory.push({method:method.toUpperCase(),path:prefix+p,roles:route.stack.map(x=>x.handle.allowedRoles).filter(Boolean).flat()});};
   for(const {prefix,router} of mounts)for(const p of [].concat(prefix))for(const layer of router.stack)if(layer.route)add(p,layer.route);
   for(const layer of app._router.stack)if(layer.route)add('',layer.route);
-  const publicRoutes=new Set(['/','/health','/favicon.ico','/api/auth/login','/api/auth/register','/api/auth/forgot-password','/api/auth/reset-password','/api/payments/webhook']);
+  const publicRoutes=new Set(['/','/health','/readyz','/healthz','/favicon.ico','/api/auth/login','/api/auth/register','/api/auth/forgot-password','/api/auth/reset-password','/api/payments/webhook']);
   for(const prefix of ['/api','/api/saas'])for(const suffix of ['/packages','/application-status','/register-daycare','/applications','/broadcast'])publicRoutes.add(prefix+suffix);
   const auth=require('../src/modules/auth/auth.service');const tokens={};
+  // These forms accept anonymous requests but must reject an empty payload.
+  const publicForms=new Set(['/api/email/request-code','/api/email/confirm-code']);
+  for(const prefix of ['/api','/api/saas']){
+   publicForms.add(prefix+'/support-messages');
+   publicForms.add(prefix+'/contact-admin');
+  }
   await assert.rejects(auth.login('superadmin@ankelba.com','1234'),{statusCode:401});
   for(const actor of actors)tokens[actor.name]=(await auth.login(actor.email,'Synthetic-matrix-password-123!')).token;
   const server=app.listen(0,'127.0.0.1');await once(server,'listening');
@@ -41,10 +47,20 @@ test('every mounted legacy API route rejects missing/invalid sessions and forbid
   };
   try{
    for(const route of inventory){
-    route.public=publicRoutes.has(route.path);if(route.public)continue;
+    if(route.method==='OPTIONS' && route.path==='*'){
+     // The wildcard is an Express pattern. Exercise it on a concrete API path.
+     const response=await fetch(base+'/api/auth/me',{method:'OPTIONS',headers:{Origin:'http://localhost:8081','Access-Control-Request-Method':'GET'}});
+     assert.equal(response.status,204);
+     route.public=true;
+     continue;
+    }
+    const publicForm=route.method==='POST' && publicForms.has(route.path);
+    route.public=publicForm || publicRoutes.has(route.path);
+    if(route.public && !publicForm)continue;
+    const expected=publicForm?422:401;
     for(const token of [undefined,'invalid-session']){
      const status=await request(route,token);checks++;
-     if(status!==401)failures.push(`${route.method} ${route.path}: ${token?'invalid':'missing'} session returned ${status}`);
+     if(status!==expected)failures.push(`${route.method} ${route.path}: ${token?'invalid':'missing'} session returned ${status}, expected ${expected}`);
     }
     for(const role of Object.keys(tokens))if(route.roles.length&&!route.roles.includes(role)){
      const status=await request(route,tokens[role]);checks++;
@@ -56,7 +72,7 @@ test('every mounted legacy API route rejects missing/invalid sessions and forbid
    const replacement=(await auth.login('parent@matrix.invalid','Synthetic-matrix-password-123!')).token;
    assert.equal(await request({method:'GET',path:'/api/auth/me'},replacement),200);
    fs.writeFileSync(path.resolve(__dirname,'../../docs/ENDPOINT_AUTHORIZATION_MATRIX_2026-10-31.json'),JSON.stringify({mode:'legacy active runtime',routes:inventory.length,checks,logoutRevocation:true,failures,inventory},null,2));
-   console.log(`Enumerated ${inventory.length} mounted endpoints; ${checks} authentication/role denial checks; ${failures.length} failures.`);
+   console.log(`Enumerated ${inventory.length} mounted endpoints; ${checks} session, role and validation checks; ${failures.length} failures.`);
    assert.deepEqual(failures,[]);
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
  });

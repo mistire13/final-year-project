@@ -1,0 +1,13 @@
+﻿Checkout  /  Kebron Henok
+─────────────────────────────
+
+Child                     Kebron Henok
+On-duty caregiver         Dawit Tadesse
+Authorized adult          Henok Zewdu
+Time in the story         16:55
+Method                    Manual ID
+Example reason            Demo only. The simulated ID matches the name of the approved father, Henok Zewdu.
+
+In the test scenario, check the selected adult before confirming checkout. The sample portraits are for profiles only.
+
+ANKELBA   /   Fictional rehearsal data only

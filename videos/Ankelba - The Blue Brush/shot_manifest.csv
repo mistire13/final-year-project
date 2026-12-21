@@ -1,0 +1,13 @@
+﻿shot,start,duration,energy,role,copy,assets,purpose,sound
+S01,0,2,8,Hook,How was daycare?,['brushes'],Open on a familiar question. The blue stroke moves like a child’s paintbrush.,Two answering notes and the scratch of a brush
+S02,2,1.5,5,Reply,Good.,[],"A tiny answer fills the blue screen, then shrinks into a single golden dot.",Rounded pop and an early stop
+S03,3.5,2.5,6,Tension,A whole day. One word.,"['sun', 'iMoonStars', 'iForkKnife']",The dot becomes the axle of a moving clock. Show how much time that word has to cover.,Wood taps and a rising chord
+S04,6,2.5,7,Choice,"Today, I opened Ankelba.","['mother', 'symbol']",Hana at work. Her phone motivates a push into the parent app.,Main theme starts
+S05,8.5,2.5,8,Connection,Liya’s daily report,"['staff', 'report']",Show a report moving from Sara’s portal to the parent app.,A screen transition and a two-note notification
+S06,11,2.5,8,Reassurance,Rice and lentils. A 75-minute nap.,"['report', 'lunch', 'iMoonStars']",Meal and nap details move forward from the report.,"Bowl tap, then a soft bell"
+S07,13.5,3.0,7,Discovery,Liya shared her paintbrushes.,"['sara', 'brushes']",The caregiver’s own observation is the key to the next question.,The backing drops for the note
+S08,16.5,2.5,9,Memory,"So tonight, I asked…",['art'],Pass through the paint into Liya’s classroom. Hold on her grin.,Warm high register and brush sounds
+S09,19,2.5,6,New question,Who did you paint with?,[],Mirror the first frame. A hand-painted flower unfurls.,Pull back to the opening notes
+S10,21.5,1.5,9,Answer,Mimi!,['garden'],Come home to mother and child. Bring back the little girl’s lettering.,Bright call and response
+S11,23,3,10,Payoff,We made you a garden!,['garden'],Widen the same shot to discover the whole drawing.,Melody returns with a full chord
+S12,26,4,6,Invitation,Ankelba. Stay connected to their day. Register your daycare.,"['home', 'staff', 'symbol', 'cloud', 'letter6', 'plane']","The painted flowers land by the brand, with both sides of the product in view.","Resolve to brand notes, a soft tap and a natural tail"

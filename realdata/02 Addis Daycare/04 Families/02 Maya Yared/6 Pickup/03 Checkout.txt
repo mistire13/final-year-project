@@ -1,0 +1,13 @@
+﻿Checkout  /  Maya Yared
+───────────────────────────
+
+Child                     Maya Yared
+On-duty caregiver         Dawit Tadesse
+Authorized adult          Yared Assefa
+Time in the story         16:20
+Method                    Manual ID
+Example reason            Demo only. The simulated ID matches the name of the approved father, Yared Assefa.
+
+In the test scenario, check the selected adult before confirming checkout. The sample portraits are for profiles only.
+
+ANKELBA   /   Fictional rehearsal data only

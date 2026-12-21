@@ -36,6 +36,8 @@ test('Tenant relationship constraints reject direct SQL cross-tenant writes',asy
  await t.test('categories have tenant-owned CRUD, scoped counts and immutable shared templates',async()=>{
   const categoryMigration=require('../src/db/migrations/020_tenant_product_categories');
   await db.transaction(tx=>categoryMigration.up(tx));
+  // This migration fixture predates subscription_terms. Plus is stored as premium.
+  await db('daycares').whereIn('id',[a.id,b.id]).update({status:'active',subscription_plan:'premium'});
   const dbFile=require.resolve('../src/config/db');require.cache[dbFile]={id:dbFile,filename:dbFile,loaded:true,exports:pool};
   const store=require('../src/modules/store/store.service');
   const actorA={id:ua.id,role:'admin',daycare_id:a.id},actorB={id:ub.id,role:'admin',daycare_id:b.id};

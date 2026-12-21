@@ -1,0 +1,14 @@
+﻿Attendance  /  Maya Yared
+─────────────────────────────
+
+Daycare                   Addis Daycare
+Classroom                 Blue Nile
+Caregiver                 Dawit Tadesse
+Date                      Today in Addis Ababa
+Child                     Maya Yared
+Arrival in the story      08:09
+Check-in note             Maya arrived with Eden.
+
+Use today’s actual check-in time when the portal timestamps attendance. Record pickup only after identity verification.
+
+ANKELBA   /   Fictional rehearsal data only

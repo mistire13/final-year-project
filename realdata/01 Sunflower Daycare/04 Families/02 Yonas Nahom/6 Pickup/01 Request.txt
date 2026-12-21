@@ -1,0 +1,13 @@
+﻿Pickup request  /  Yonas Nahom
+──────────────────────────────────
+
+Requested by              Betelhem Worku
+Child                     Yonas Nahom
+Guardian name             Nahom Girma
+Relationship              Father
+Phone                     +251000000204
+Email                     nahom.girma@example.com
+
+Submit once through the parent app. If a pending request already exists, open it for review.
+
+ANKELBA   /   Fictional rehearsal data only

@@ -1,0 +1,13 @@
+﻿Pickup request  /  Liya Hana
+────────────────────────────────
+
+Requested by              Hana Tesfaye
+Child                     Liya Hana
+Guardian name             Abel Tesfaye
+Relationship              Father
+Phone                     +251000000202
+Email                     abel.tesfaye@example.com
+
+Submit once through the parent app. If a pending request already exists, open it for review.
+
+ANKELBA   /   Fictional rehearsal data only

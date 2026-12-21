@@ -1,0 +1,15 @@
+﻿Parent  /  Amina Ahmed
+──────────────────────────
+
+Full name                 Amina Ahmed
+Email address             amina.ahmed@example.com
+Phone number              +251000000205
+Relationship              Mother
+Temporary password        Demo-Bead!813
+Home address              Bole, Hayahulet, Addis Ababa
+Marital status            Married
+Photo                     Amina Ahmed.jpg
+
+Use this account in the parent app after test enrollment.
+
+ANKELBA   /   Fictional rehearsal data only

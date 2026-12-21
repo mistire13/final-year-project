@@ -1,0 +1,9 @@
+﻿Class announcement
+──────────────────────
+
+Title                     Bring a favourite book
+Type                      General
+Classroom                 Blue Nile
+Announcement              Our reading corner opens tomorrow morning. Your child is welcome to bring a favourite picture book to share.
+
+ANKELBA   /   Fictional rehearsal data only

@@ -1,0 +1,15 @@
+﻿Parent  /  Eden Mulugeta
+────────────────────────────
+
+Full name                 Eden Mulugeta
+Email address             eden.mulugeta@example.com
+Phone number              +251000000209
+Relationship              Mother
+Temporary password        Demo-Petal!870
+Home address              Gulele, Addisu Gebeya, Addis Ababa
+Marital status            Separated
+Photo                     Eden Mulugeta.jpg
+
+Use this account in the parent app after test enrollment.
+
+ANKELBA   /   Fictional rehearsal data only

@@ -1,0 +1,1 @@
+Preliminary checks before export. Review text size, the report handoff, continuity of the two questions and the final painting reveal. Decode all frames and check length, freezes, black frames, audio levels and the end of the music. Compare contact-sheet samples with the final file.

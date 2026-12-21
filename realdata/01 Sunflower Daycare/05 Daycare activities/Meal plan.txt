@@ -1,0 +1,9 @@
+﻿Sunflower Group  /  Meal plan
+─────────────────────────────────
+
+Title                     Today’s meals
+Type                      Meal plan
+Classroom                 Sunflower Group
+Announcement              Breakfast is oatmeal with banana. Lunch is vegetable rice and lentils. We will serve papaya in the afternoon.
+
+ANKELBA   /   Fictional rehearsal data only

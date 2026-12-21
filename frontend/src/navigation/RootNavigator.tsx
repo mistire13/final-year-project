@@ -26,7 +26,6 @@ import { ChildProfileScreen } from "../screens/profile/ChildProfileScreen";
 import { ParentProfileScreen } from "../screens/profile/ParentProfileScreen";
 import { AuthorizedGuardiansScreen } from "../screens/profile/AuthorizedGuardiansScreen";
 import { GuardianDetailsScreen } from "../screens/profile/GuardianDetailsScreen";
-import { AddGuardianScreen } from "../screens/profile/AddGuardianScreen";
 import { PickupVerificationScreen } from "../screens/profile/PickupVerificationScreen";
 import { CaregiverChatScreen } from "../screens/messages/CaregiverChatScreen";
 import { AIGuideScreen } from "../screens/ai/AIGuideScreen";
@@ -70,8 +69,7 @@ export type RootStackParamList = {
   ParentProfile: undefined;
   AuthorizedGuardians: undefined;
   GuardianDetails: { guardianId: number; guardian?: any };
-  AddGuardian: undefined;
-  PickupVerification: { guardianId?: number } | undefined;
+  PickupVerification: { guardianKey?: string } | undefined;
   CaregiverChat: { threadId?: number; recipientId?: number; name?: string } | undefined;
   AIGuide: { initialPrompt?: string } | undefined;
   DaycareStore: undefined;
@@ -181,7 +179,6 @@ export function RootNavigator() {
           <Stack.Screen name="ChildProfile" component={ChildProfileScreen}/>
           <Stack.Screen name="ParentProfile" component={ParentProfileScreen}/>
           <Stack.Screen name="AuthorizedGuardians" component={AuthorizedGuardiansScreen}/>
-          <Stack.Screen name="AddGuardian" component={AddGuardianScreen}/>
           <Stack.Screen name="GuardianDetails" component={GuardianDetailsScreen}/>
           <Stack.Screen name="PickupVerification" component={PickupVerificationScreen}/>
           <Stack.Screen name="AIGuide" component={AIGuideScreen}/>

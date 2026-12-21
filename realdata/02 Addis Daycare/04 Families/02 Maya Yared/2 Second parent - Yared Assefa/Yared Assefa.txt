@@ -1,0 +1,12 @@
+﻿Second parent  /  Yared Assefa
+──────────────────────────────────
+
+Full name                 Yared Assefa
+Relationship              Father
+Phone number              +251000000210
+Email address             yared.assefa@example.com
+Photo                     Yared Assefa.jpg
+
+The secondary contact is recorded separately from pickup permission. The primary parent requests pickup approval in the app.
+
+ANKELBA   /   Fictional rehearsal data only

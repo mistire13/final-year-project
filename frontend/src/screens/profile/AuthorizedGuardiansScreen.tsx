@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { ShieldCheck } from "phosphor-react-native/src/icons/ShieldCheck";
-import { UserPlus } from "phosphor-react-native/src/icons/UserPlus";
 import { Fingerprint } from "phosphor-react-native/src/icons/Fingerprint";
 import { Users } from "phosphor-react-native/src/icons/Users";
 import {
@@ -140,9 +139,8 @@ export function AuthorizedGuardiansScreen({ navigation }: any) {
       )}
 
       <Button
-        title={dict.biometric.addGuardian}
-        icon={UserPlus}
-        onPress={() => navigation.navigate("AddGuardian")}
+        title={dict.biometric.verifyPickupTitle}
+        onPress={() => navigation.navigate("PickupVerification")}
         style={{ marginTop: 8 }}
       />
 
@@ -157,8 +155,8 @@ export function AuthorizedGuardiansScreen({ navigation }: any) {
           style={{ textAlign: "center", marginTop: 8, lineHeight: 18 }}
         >
           {locale === "am"
-            ? "ሰራተኞች ልጅን ሲወስዱ የአሳዳጊውን ፍቃድ እና ማንነት ያረጋግጣሉ። የጣት አሻራ መሳሪያው በቀጥታ ከዚህ መተግበሪያ ጋር አልተገናኘም።"
-            : "Staff confirm guardian approval and identity at pickup. Biometric device verification is not connected."}
+            ? "የመውሰድ ጥያቄዎችን እዚህ ይፍቀዱ ወይም ውድቅ ያድርጉ። ሰራተኞች ልጁን ከመስጠታቸው በፊት ማንነትን ያረጋግጣሉ።"
+            : "Open a pending contact to approve or reject pickup. Staff check identity before releasing your child."}
         </Text>
       </Card>
     </Page>

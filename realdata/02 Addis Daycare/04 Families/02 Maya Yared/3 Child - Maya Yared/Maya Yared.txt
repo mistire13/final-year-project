@@ -1,0 +1,26 @@
+﻿Child  /  Maya Yared
+────────────────────────
+
+Full name                 Maya Yared
+Preferred name            Maya
+Date of birth             2023-03-25
+Gender                    Female
+Classroom                 Blue Nile
+Assigned caregiver        Dawit Tadesse
+Monthly care fee (ETB)    2100
+Daycare                   Addis Daycare
+Enrollment                Active
+Allergy / restriction     Dairy-free meals
+Care instructions         She settles best after a few minutes at the drawing table.
+Secondary contact         Yared Assefa
+Secondary phone           +251000000210
+Pickup contact 1          Eden Mulugeta
+Pickup phone 1            +251000000209
+Registration date         2026-09-15
+Start date                2026-09-21
+Office note               Send the weekly art folder with the pickup adult.
+Photo                     Maya Yared.jpg
+
+Leave optional official documents empty. Use only simulated consent in the isolated test environment. Choose Save without fingerprint (Manual ID) for the non-biometric demo.
+
+ANKELBA   /   Fictional rehearsal data only

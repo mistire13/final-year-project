@@ -1,0 +1,13 @@
+﻿Checkout  /  Liya Hana
+──────────────────────────
+
+Child                     Liya Hana
+On-duty caregiver         Sara Bekele
+Authorized adult          Abel Tesfaye
+Time in the story         16:30
+Method                    Manual ID
+Example reason            Demo only. The simulated ID matches the name of the approved father, Abel Tesfaye.
+
+In the test scenario, check the selected adult before confirming checkout. The sample portraits are for profiles only.
+
+ANKELBA   /   Fictional rehearsal data only

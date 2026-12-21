@@ -1,0 +1,15 @@
+﻿Parent  /  Hana Tesfaye
+───────────────────────────
+
+Full name                 Hana Tesfaye
+Email address             hana.tesfaye@example.com
+Phone number              +251000000201
+Relationship              Mother
+Temporary password        Demo-Liya!428
+Home address              Bole, Atlas, Addis Ababa
+Marital status            Married
+Photo                     Hana Tesfaye.jpg
+
+Use this account in the parent app after test enrollment.
+
+ANKELBA   /   Fictional rehearsal data only

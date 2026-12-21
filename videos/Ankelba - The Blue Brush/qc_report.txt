@@ -1,0 +1,40 @@
+ANKELBA    /    The Blue Brush
+Launch film v2   |   Final review   |   PASS
+
+../Ankelba_Launch_v2.mp4
+27,902,209 bytes (27.90 MB) • fast-start MP4
+30.000 s • 1,800 frames • 60 fps • 12 story beats
+1920 × 1080 • 16:9 • H.264 High • BT.709 • YUV 4:2:0 progressive
+AAC-LC stereo • 48 kHz • 269 kb/s
+
+Sound
+Integrated loudness   -14.02 LUFS
+True peak             -1.74 dBTP
+Loudness range         4.50 LU
+
+The 120 BPM score echoes the opening melody for the second question.
+Brush sounds follow the painted strokes. The mix leaves space after the short
+reply and opens up for the garden reveal. English text carries the dialogue.
+There is no spoken track.
+
+Picture
+A full decode of the MP4 passed, with no black intervals of 0.04 s or longer.
+The sensitive freeze check (-55 dB, 0.50 s minimum) flagged 2.32–2.88 s.
+This is the planned pause on “Good.” No other freezes were detected.
+Checked the 12 keyframes and samples at all 11 cuts. The two questions share
+the same framing. The classroom picture opens out from the report and the
+reunion continues across two beats as the drawing comes into view. No clips
+were accidentally repeated. The largest cut matches the second answer.
+
+The main copy, note, logo and call to action are legible at preview size.
+Fine detail in the product screenshots is secondary. The button is a graphic.
+The staff portal and parent app use local project captures. Enlarged report
+cards are motion graphics. The family scenes use AI-generated photos.
+The characters and dialogue are fictional. The lunch, nap and observation
+about sharing paintbrushes come from Liya’s local demonstration report.
+
+Review materials
+The contact sheet and 12 full-size keyframes are from the encoded movie.
+The edit plan lists frame numbers starting at zero.
+
+File SHA-256  17ce7e9bb34b2426c05d6551df7aeb31992ebd95b9eedc45a9369174668e1951

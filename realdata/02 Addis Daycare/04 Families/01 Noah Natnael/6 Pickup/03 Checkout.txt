@@ -1,0 +1,13 @@
+﻿Checkout  /  Noah Natnael
+─────────────────────────────
+
+Child                     Noah Natnael
+On-duty caregiver         Hiwot Alemayehu
+Authorized adult          Natnael Demissie
+Time in the story         16:10
+Method                    Manual ID
+Example reason            Demo only. The simulated ID matches the name of the approved father, Natnael Demissie.
+
+In the test scenario, check the selected adult before confirming checkout. The sample portraits are for profiles only.
+
+ANKELBA   /   Fictional rehearsal data only

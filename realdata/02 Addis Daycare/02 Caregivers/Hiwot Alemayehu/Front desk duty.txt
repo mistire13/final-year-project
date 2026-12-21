@@ -1,0 +1,14 @@
+﻿Front desk duty  /  Hiwot Alemayehu
+───────────────────────────────────────
+
+Duty date                 Today in Addis Ababa
+Staff member              Hiwot Alemayehu
+Classroom                 Little Acacias
+Start time                07:45
+End time                  16:45
+Manage attendance         Yes
+Verify pickups            Yes
+
+Adjust the start and end to cover the rehearsal. Both permissions matter for the live pickup demonstration.
+
+ANKELBA   /   Fictional rehearsal data only

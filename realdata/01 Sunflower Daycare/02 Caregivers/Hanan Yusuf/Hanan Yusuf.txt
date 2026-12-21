@@ -1,0 +1,16 @@
+﻿Caregiver  /  Hanan Yusuf
+─────────────────────────────
+
+Full name                 Hanan Yusuf
+Email address             hanan.yusuf@example.com
+Phone number              +251000000122
+Job title                 Toddler caregiver
+Emergency contact         Samira Yusuf  +251000000132
+Temporary password        Demo-Star!754
+Profile photo             Hanan Yusuf.jpg
+Daycare                   Sunflower Daycare
+Classroom                 Little Stars
+
+Create this staff profile before the classroom. The qualifications upload is optional.
+
+ANKELBA   /   Fictional rehearsal data only

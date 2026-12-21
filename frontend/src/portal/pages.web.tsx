@@ -938,15 +938,6 @@ export function Children(ctx: PageContext & { initialGroup?: string }) {
                 title: dict.portal.pages.reviewStatusCol,
                 render: () => <Badge value={dict.portal.pages.pendingReviewBadge} tone="gold" />,
               },
-              {
-                key: "actions",
-                title: dict.portal.pages.actionsCol,
-                render: (r) => (
-                  <Button variant="secondary small" onClick={() => open("guardian-request-review", r)}>
-                    {dict.portal.pages.reviewRequestBtn}
-                  </Button>
-                ),
-              },
             ]}
           />
         </Card>
@@ -1605,7 +1596,7 @@ export function Monitoring(ctx: PageContext & { page: string }) {
             {key:"child_name",title:dict.overview.childColTitle}, {key:"phone",title:dict.portal.pages.phoneCol},
             {key:"status",title:dict.portal.pages.decisionCol,render:r=><Badge value={r.status}/>},
             {key:"review_note",title:dict.portal.pages.reviewReasonCol},
-            {key:"actions",title:dict.portal.pages.reviewBtn,render:r=>r.status==='pending'||r.status==='approved'?<Button variant="quiet" onClick={()=>open("guardian-request-review",r)}>{r.status==='pending'?dict.portal.pages.reviewRequestBtn:dict.portal.pages.revokePermissionBtn}</Button>:<span>{dict.portal.pages.decisionRecorded}</span>},
+            {key:"actions",title:dict.portal.pages.reviewBtn,render:r=>r.status==='pending'?<span>{dict.portal.pages.pendingReviewBadge}</span>:r.status==='approved'?<Button variant="quiet" onClick={()=>open("guardian-request-review",r)}>{dict.portal.pages.revokePermissionBtn}</Button>:<span>{dict.portal.pages.decisionRecorded}</span>},
           ]}/>
         </Card>
         <Card>
