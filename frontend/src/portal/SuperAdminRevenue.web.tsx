@@ -46,6 +46,13 @@ export interface PlatformRevenueData {
     payments_count: number;
     total_etb: number;
   }>;
+  user_monthly_trend?: Array<{
+    month: string;
+    label: string;
+    cumulative_users: number;
+    new_users: number;
+    cumulative_daycares: number;
+  }>;
   transactions: Array<{
     id: string;
     email: string;

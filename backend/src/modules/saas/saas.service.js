@@ -407,6 +407,7 @@ const getPlatformRevenue = async ({ limit = 50, offset = 0 } = {}) => {
     byCycleRes,
     byProviderRes,
     trendRes,
+    growthRes,
     txCountRes,
     txRes,
     atRiskRes,
@@ -528,6 +529,23 @@ const getPlatformRevenue = async ({ limit = 50, offset = 0 } = {}) => {
       GROUP BY m.month_start
       ORDER BY m.month_start ASC
     `),
+    db.query(`
+      WITH months AS (
+        SELECT GENERATE_SERIES(
+          DATE_TRUNC('month', (NOW() AT TIME ZONE 'Africa/Addis_Ababa')) - INTERVAL '5 months',
+          DATE_TRUNC('month', (NOW() AT TIME ZONE 'Africa/Addis_Ababa')),
+          INTERVAL '1 month'
+        ) AS month_start
+      )
+      SELECT
+        TO_CHAR(m.month_start, 'YYYY-MM') AS month,
+        TO_CHAR(m.month_start, 'Mon YYYY') AS label,
+        (SELECT COUNT(*)::int FROM users u WHERE (u.created_at AT TIME ZONE 'Africa/Addis_Ababa') < m.month_start + INTERVAL '1 month') AS cumulative_users,
+        (SELECT COUNT(*)::int FROM users u WHERE DATE_TRUNC('month', u.created_at AT TIME ZONE 'Africa/Addis_Ababa') = m.month_start) AS new_users,
+        (SELECT COUNT(*)::int FROM daycares d WHERE to_jsonb(d)->>'deleted_at' IS NULL AND (d.created_at AT TIME ZONE 'Africa/Addis_Ababa') < m.month_start + INTERVAL '1 month') AS cumulative_daycares
+      FROM months m
+      ORDER BY m.month_start ASC
+    `),
     db.query(`SELECT COUNT(*)::int AS total FROM subscription_payment_intents i WHERE ${CONFIRMED_PAYMENT_SQL}`),
     db.query(`
       SELECT
@@ -615,6 +633,7 @@ const getPlatformRevenue = async ({ limit = 50, offset = 0 } = {}) => {
     by_cycle: byCycleRes.rows,
     by_provider: byProviderRes.rows,
     monthly_trend: trendRes.rows,
+    user_monthly_trend: growthRes.rows,
     transactions: txRes.rows,
     transactions_total: txCountRes.rows[0].total,
     at_risk_daycares: atRiskRows,

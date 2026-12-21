@@ -10,6 +10,7 @@ import { formatTargetEntity, formatAuditDetails } from "./auditUtils";
 import { OperatorSubscriptions } from "./SubscriptionViews.web";
 import { AccountSecurity } from "./AccountSecurity.web";
 import { SuperAdminRevenue, PlatformRevenueData } from "./SuperAdminRevenue.web";
+import { PlatformGrowthChart } from "./PlatformGrowthChart.web";
 import DaycareProfilePage, { DaycareProfileRecord } from "./DaycareProfilePage.web";
 import SuperAdminMessages from "./SuperAdminMessages.web";
 import VeritasReceiptDetails from "./VeritasReceiptDetails.web";
@@ -1717,9 +1718,14 @@ export default function SuperAdmin() {
                 </div>
               </div>
 
-              {/* Middle Section: Tenant Health */}
-              <div style={{ marginBottom: 28 }}>
+              {/* Middle Section: Platform Growth & Tenant Health */}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 24, marginBottom: 28, alignItems: "stretch" }}>
+                <div style={{ flex: "1.6 1 440px", minWidth: 0 }}>
+                  <PlatformGrowthChart revenue={revenue} loading={dataLoading} />
+                </div>
+
                 {/* Tenant Operational Status Card */}
+                <div style={{ flex: "1 1 320px", minWidth: 0 }}>
                 <Card title={isAm ? "የዴይኬሮች የስራ ሁኔታ" : "Tenant Access & Health Overview"}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "8px 0" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", background: "#eef6f2", borderRadius: 10 }}>
@@ -1750,6 +1756,7 @@ export default function SuperAdmin() {
                     </div>
                   </div>
                 </Card>
+                </div>
               </div>
 
               {/* Recent Support Inquiries on Executive Dashboard */}
